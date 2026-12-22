@@ -1,0 +1,7 @@
+# virtax's own source, the tree the patches are written in and the one they are linted in
+/.virtax/
+/.lint/
+/.target/
+__pycache__/
+*.pyc
+/out/

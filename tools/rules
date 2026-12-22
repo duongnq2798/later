@@ -1,0 +1,14 @@
+#!/bin/bash
+# Runs the tests of the rules of skipping, which need neither KVM nor Linux:
+# the files hold no word of either, so that rustc alone builds them.
+#   tools/rules [TREE]
+set -euo pipefail
+here=$(cd "$(dirname "$0")/.." && pwd)
+tree=${1:-$here/.virtax}
+mkdir -p "$here/.target"
+for file in rules patience; do
+    source=$tree/worker/vmm/src/vm/skip/$file.rs
+    [ -e "$source" ] || { echo "$file.rs is not there yet"; continue; }
+    rustc --edition 2024 --test -D warnings -A dead_code -o "$here/.target/$file.exe" "$source"
+    "$here/.target/$file.exe" -q
+done

@@ -1,0 +1,46 @@
+#!/bin/bash
+# The patches in patches/ and the tree they are written in.
+#   tools/patches apply DIR    puts them on a clean tree of virtax v0.1.17
+#   tools/patches export       writes them again from the commits on .virtax's branch `later`
+#   tools/patches same DIR     says whether what was applied to DIR writes the same patches
+set -euo pipefail
+base=v0.1.17
+here=$(cd "$(dirname "$0")/.." && pwd)
+
+written() { # TREE FOLDER
+    git -C "$1" -c core.abbrev=40 format-patch -q --zero-commit --no-signature --no-stat --full-index \
+        --no-renames -o "$2" "$base..HEAD"
+}
+
+case ${1:-} in
+apply)
+    tree=${2:?the tree to patch}
+    at=$(git -C "$tree" describe --tags --exact-match 2>/dev/null || true)
+    [ "$at" = "$base" ] || { echo "$tree is not at $base (it is at ${at:-another commit})" >&2; exit 2; }
+    [ -z "$(git -C "$tree" status --porcelain -uno)" ] || { echo "$tree has changes of its own" >&2; exit 2; }
+    for patch in "$here"/patches/0*.patch; do
+        [ -e "$patch" ] || continue
+        echo "patch: $(basename "$patch" .patch)"
+        git -C "$tree" -c user.name=later -c user.email=later@localhost -c core.autocrlf=false \
+            am -q --keep-cr --committer-date-is-author-date "$patch"
+    done
+    ;;
+export)
+    rm -f "$here"/patches/0*.patch
+    written "$here/.virtax" "$here/patches"
+    ls "$here/patches"
+    ;;
+same)
+    again=$(mktemp -d)
+    trap 'rm -rf "$again"' EXIT
+    written "${2:?the tree to read}" "$again"
+    for patch in "$here"/patches/0*.patch "$again"/0*.patch; do
+        [ -e "$patch" ] || continue
+        cmp "$here/patches/$(basename "$patch")" "$again/$(basename "$patch")"
+    done
+    ;;
+*)
+    sed -n '2,5s/^# \{0,1\}//p' "$0" >&2
+    exit 2
+    ;;
+esac

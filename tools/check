@@ -1,0 +1,26 @@
+#!/bin/bash
+# Formats and lints the patched vmm for Linux, on whatever this runs on: no
+# program is linked, so a C compiler that does nothing (tools/no-cc.rs) and an
+# empty build of virtax's kernel module are enough. Nothing is run: the vmm's
+# own tests need Linux (tools/build --test).
+#   tools/check [x86_64|aarch64] [TREE]
+set -euo pipefail
+here=$(cd "$(dirname "$0")/.." && pwd)
+arch=${1:-x86_64}
+tree=${2:-$here/.virtax}
+target=$arch-unknown-linux-gnu
+native() { if command -v cygpath > /dev/null; then cygpath -m "$1"; else echo "$1"; fi; }
+export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$(native "$here/.target")}
+mkdir -p "$here/.target"
+nothing=$here/.target/no-cc.exe
+[ -x "$nothing" ] || rustc -o "$(native "$nothing")" "$(native "$here/tools/no-cc.rs")"
+if [ ! -d "$here/.lint" ]; then
+    git clone -q -c core.autocrlf=false "$tree" "$here/.lint"
+    echo 'fn main() {}' > "$here/.lint/worker/kernel/build.rs"
+fi
+rm -rf "$here/.lint/worker/vmm"
+cp -a "$tree/worker/vmm" "$here/.lint/worker/vmm"
+cd "$here/.lint"
+cargo fmt --package virtax-vmm --check
+export "CC_${target//-/_}=$(native "$nothing")" "AR_${target//-/_}=$(native "$nothing")"
+cargo clippy --locked --target "$target" --package virtax-vmm --all-targets -- -D warnings

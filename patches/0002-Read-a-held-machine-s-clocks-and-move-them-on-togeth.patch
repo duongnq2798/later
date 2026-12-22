@@ -1,0 +1,687 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: duongnq2798 <59973311+duongnq2798@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 06:44:33 +0700
+Subject: [PATCH 2/3] Read a held machine's clocks, and move them on together
+
+A machine tells the time by each processor's TSC, by the timer armed for a
+time of it, and by KVM's paravirtual clock. All three are read while the
+processors are held, and moved on by the same time: the TSCs by their
+offsets, the timers by arming them again, KVM's clock to where the first
+processor's TSC says, measured from one moment on, so that no error adds up.
+
+A move that fails after its first clock leaves the machine halfway. arm64 is
+refused.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+
+diff --git a/worker/vmm/src/vm/arch/aarch64/clocks.rs b/worker/vmm/src/vm/arch/aarch64/clocks.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..b1dbd692e02885f3245e4f1c43944ed4cef62e22
+--- /dev/null
++++ b/worker/vmm/src/vm/arch/aarch64/clocks.rs
+@@ -0,0 +1,48 @@
++//! The clocks a machine tells the time by, which are not moved on arm64.
++
++use std::sync::Arc;
++use std::time::Duration;
++
++use kvm_ioctls::VmFd;
++
++use crate::vm::hold::Held;
++use crate::vm::skip::rules::Cpu;
++
++/// What the clocks of a held machine are seen to say.
++pub struct Sight {
++    pub now: u64,
++    pub cpus: Vec<Cpu>,
++}
++
++/// None can be had.
++pub enum Clocks {}
++
++impl Clocks {
++    pub fn learn(_: &Arc<VmFd>, _: &Held<'_>) -> anyhow::Result<Option<Self>> {
++        anyhow::bail!("the time of an arm64 machine is not skipped")
++    }
++
++    pub fn ticks(&self, _: Duration) -> u64 {
++        match *self {}
++    }
++
++    pub fn ns(&self, _: u64) -> u64 {
++        match *self {}
++    }
++
++    pub fn now(&self) -> u64 {
++        match *self {}
++    }
++
++    pub fn gone(&self) -> u64 {
++        match *self {}
++    }
++
++    pub fn see(&mut self, _: &Held<'_>) -> anyhow::Result<Option<Sight>> {
++        match *self {}
++    }
++
++    pub fn go_on(&mut self, _: &Held<'_>, _: u64, _: bool) -> anyhow::Result<()> {
++        match *self {}
++    }
++}
+diff --git a/worker/vmm/src/vm/arch/aarch64/mod.rs b/worker/vmm/src/vm/arch/aarch64/mod.rs
+index e5776dd63b5f8028ba307023a8a97bd8042b29fe..c10560bf7cc78966902458e388fadd56984a91dc 100644
+--- a/worker/vmm/src/vm/arch/aarch64/mod.rs
++++ b/worker/vmm/src/vm/arch/aarch64/mod.rs
+@@ -10,6 +10,8 @@ mod tree;
+ #[cfg(target_arch = "aarch64")]
+ mod boot;
+ #[cfg(target_arch = "aarch64")]
++mod clocks;
++#[cfg(target_arch = "aarch64")]
+ mod cpu;
+ #[cfg(target_arch = "aarch64")]
+ mod gic;
+@@ -39,6 +41,7 @@ mod machine {
+     use tokio::sync::mpsc::UnboundedSender;
+     use vm_memory::GuestMemoryMmap;
+ 
++    pub use super::clocks::{Clocks, Sight};
+     pub use super::layout::{COMEBACK, GENERATION, Stretch, ram};
+     pub use super::psci::Psci;
+     pub use super::shown::{NotShown, Shown};
+diff --git a/worker/vmm/src/vm/arch/x86_64/clocks.rs b/worker/vmm/src/vm/arch/x86_64/clocks.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..d4661c9989cd01660058d254725964b068bdd0b0
+--- /dev/null
++++ b/worker/vmm/src/vm/arch/x86_64/clocks.rs
+@@ -0,0 +1,509 @@
++//! The clocks a machine tells the time by, moved on together while its
++//! processors are held: each processor's TSC, the timer that goes off by it,
++//! and KVM's paravirtual clock.
++
++use std::os::fd::AsRawFd;
++use std::sync::Arc;
++use std::time::{Duration, Instant};
++
++use anyhow::Context;
++use kvm_bindings::{
++    KVM_CLOCK_HOST_TSC, KVM_CLOCK_REALTIME, KVM_MP_STATE_HALTED, KVM_MP_STATE_UNINITIALIZED,
++    KVM_VCPU_TSC_CTRL, KVM_VCPU_TSC_OFFSET, Msrs, kvm_clock_data, kvm_device_attr, kvm_msr_entry,
++};
++use kvm_ioctls::{VcpuFd, VmFd};
++
++use crate::vm::hold::Held;
++use crate::vm::skip::rules::{Cpu, Rest, Timer};
++
++const TSC: u32 = 0x10;
++const TSC_DEADLINE: u32 = 0x6e0;
++/// Where the local APIC keeps the interrupts it was sent and has not given
++/// the processor yet: eight words, 16 bytes apart.
++const IRR: usize = 0x200;
++/// Its timer: how it runs, and what it was set to count from.
++const LVTT: usize = 0x320;
++const TMICT: usize = 0x380;
++
++// _IOW(KVMIO, 0xe1, struct kvm_device_attr) and _IOW(KVMIO, 0xe2, ...):
++// kvm-ioctls gives them for a processor on arm64 alone.
++const SET_DEVICE_ATTR: libc::c_ulong = 0x4018_aee1;
++const GET_DEVICE_ATTR: libc::c_ulong = 0x4018_aee2;
++// _IO(KVMIO, 0xad), which tells the machine that the host stopped it.
++const KVMCLOCK_CTRL: libc::c_ulong = 0xaead;
++// _IO(KVMIO, 0xa3), which kvm-ioctls gives for a processor alone.
++const GET_TSC_KHZ: libc::c_ulong = 0xaea3;
++
++/// How long the processors' threads are given for what is asked of them, and
++/// KVM's clock to say what it was set to.
++const PATIENCE: Duration = Duration::from_secs(1);
++/// How far, in ns, KVM's clock may be from where it was put, and how near it
++/// is brought in a few tries: each processor has the clock from when it last
++/// ran, so that two may read it as far apart as two moves left it.
++const CLOSE: u64 = 1_000;
++const CLOSER: u64 = 200;
++/// How far apart, in ns, the processors' TSCs may be: a machine that moved
++/// one against another did so by what it could measure between them.
++const APART: u64 = 1_000_000;
++
++/// Ticks of a clock and the time they take, by its rate in ticks a
++/// millisecond.
++#[derive(Debug, Clone, Copy)]
++struct Rate(u64);
++
++impl Rate {
++    fn ns(self, ticks: u64) -> u64 {
++        let ns = u128::from(ticks) * 1_000_000 / u128::from(self.0.max(1));
++        u64::try_from(ns).unwrap_or(u64::MAX)
++    }
++
++    fn ticks(self, time: Duration) -> u64 {
++        u64::try_from(time.as_nanos() * u128::from(self.0) / 1_000_000).unwrap_or(u64::MAX)
++    }
++}
++
++/// The machine's TSC and its paravirtual clock at one and the same time, by
++/// which the one follows the other from then on. The clock is always put by
++/// this, never by adding to what it says, so that no move leaves an error to
++/// the next.
++#[derive(Debug, Clone, Copy)]
++struct Anchor {
++    tsc: u64,
++    clock: u64,
++    rate: Rate,
++}
++
++impl Anchor {
++    fn clock_at(&self, tsc: u64) -> u64 {
++        self.clock
++            .wrapping_add(self.rate.ns(tsc.wrapping_sub(self.tsc)))
++    }
++}
++
++/// What KVM says of a held processor.
++struct Seen {
++    rest: Rest,
++    sent: bool,
++    fixed: bool,
++    tsc: u64,
++    /// The TSC its timer is armed for, 0 for none.
++    deadline: u64,
++    offset: u64,
++}
++
++/// KVM's clock, and the machine's TSC when it was read.
++struct Read {
++    tsc: u64,
++    /// How far, in ticks, the TSC may be from the one the clock was read at.
++    doubt: u64,
++    /// Whether KVM read both at once.
++    tied: bool,
++    kvm: kvm_clock_data,
++}
++
++/// What the clocks of a held machine are seen to say.
++pub struct Sight {
++    pub now: u64,
++    pub cpus: Vec<Cpu>,
++}
++
++pub struct Clocks {
++    vm: Arc<VmFd>,
++    rate: Rate,
++    anchor: Anchor,
++    /// Each processor's TSC is the host's and this, as it was last put.
++    offsets: Vec<u64>,
++    /// The first of them when the clocks were learnt.
++    began: u64,
++    /// Each processor's offset and deadline when last seen.
++    seen: Vec<(u64, u64)>,
++    /// How far, in ns, KVM's clock was at most from where it was put, and how
++    /// often at most it was put there again.
++    pub off_most: u64,
++    pub tries_most: u64,
++}
++
++impl Clocks {
++    /// Learns the machine's clocks, which nothing else may move from then on.
++    /// `None` when the processors do not answer in time.
++    pub fn learn(vm: &Arc<VmFd>, held: &Held<'_>) -> anyhow::Result<Option<Self>> {
++        // The rate KVM runs its clock by is the host's: a machine that comes
++        // from another host may keep that one's as its own.
++        // SAFETY: a machine's own descriptor; the request takes no argument.
++        let host = unsafe { libc::ioctl(vm.as_raw_fd(), GET_TSC_KHZ as _, 0) };
++        let host = u64::try_from(host).unwrap_or(0);
++        anyhow::ensure!(host > 0, "KVM does not say the rate of the host's TSC");
++        let looked = rdtsc();
++        let Some(seen) = held.each(PATIENCE, |_| {
++            |vcpu: &VcpuFd| Ok((see(vcpu)?, vcpu.get_tsc_khz()?))
++        })?
++        else {
++            return Ok(None);
++        };
++        let (first, khz) = seen.first().context("the machine has no processor")?;
++        let rate = Rate((*khz).into());
++        let offsets: Vec<u64> = seen.iter().map(|(seen, _)| seen.offset).collect();
++        // KVM gives all processors one offset. A machine that finds their TSCs
++        // apart when it boots moves one itself, by its own TSC_ADJUST.
++        let apart = offsets
++            .iter()
++            .map(|offset| {
++                offset
++                    .wrapping_sub(first.offset)
++                    .cast_signed()
++                    .unsigned_abs()
++            })
++            .max()
++            .unwrap_or(0);
++        anyhow::ensure!(
++            rate.ns(apart) < APART,
++            "the machine's processors have TSCs {} ns apart",
++            rate.ns(apart)
++        );
++        let mut clocks = Self {
++            vm: vm.clone(),
++            rate,
++            anchor: Anchor {
++                tsc: 0,
++                clock: 0,
++                rate: Rate(host),
++            },
++            began: first.offset,
++            offsets,
++            seen: Vec::new(),
++            off_most: 0,
++            tries_most: 0,
++        };
++        // KVM ties its clock to the TSC as long as the host's runs by it and
++        // KVM gave all processors one offset itself; once they were given
++        // theirs, it no longer does, and only the host can say.
++        let mut read = clocks.read()?;
++        for _ in 0..100 {
++            if rate.ns(read.doubt) <= CLOSE {
++                break;
++            }
++            read = clocks.read()?;
++        }
++        anyhow::ensure!(
++            rate.ns(read.doubt) <= CLOSE,
++            "KVM's clock takes {} ns to read",
++            rate.ns(read.doubt) * 2
++        );
++        // Where the machine's TSC runs at the host's rate, the host's TSC and
++        // the offset are the machine's, however long both took to read.
++        let gone = read.tsc.wrapping_sub(first.tsc).cast_signed();
++        let most = rdtsc().wrapping_sub(looked).cast_signed();
++        let margin = rate.ticks(Duration::from_micros(10)).cast_signed();
++        anyhow::ensure!(
++            (read.tied || apart > 0 && host_runs_by_tsc())
++                && (-margin..=most + margin).contains(&gone),
++            "the host's clock does not run by the TSC, or not at the machine's rate: clock flags {:#x}",
++            read.kvm.flags
++        );
++        (clocks.anchor.tsc, clocks.anchor.clock) = (read.tsc, read.kvm.clock);
++        Ok(Some(clocks))
++    }
++
++    pub fn ticks(&self, time: Duration) -> u64 {
++        self.rate.ticks(time)
++    }
++
++    pub fn ns(&self, ticks: u64) -> u64 {
++        self.rate.ns(ticks)
++    }
++
++    /// The machine's time now, held or not.
++    pub fn now(&self) -> u64 {
++        rdtsc().wrapping_add(self.offsets.first().copied().unwrap_or(0))
++    }
++
++    /// How far, in ns, the clocks were moved on since they were learnt. From
++    /// the first offset, so that no rounding adds up.
++    pub fn gone(&self) -> u64 {
++        let now = self.offsets.first().copied().unwrap_or(0);
++        self.rate.ns(now.wrapping_sub(self.began))
++    }
++
++    /// What the held machine's processors do. `None` when they do not answer
++    /// in time.
++    pub fn see(&mut self, held: &Held<'_>) -> anyhow::Result<Option<Sight>> {
++        let Some(seen) = held.each(PATIENCE, |_| see)? else {
++            return Ok(None);
++        };
++        self.seen = seen
++            .iter()
++            .map(|seen| (seen.offset, seen.deadline))
++            .collect();
++        let first = seen.first().map_or(0, |seen| seen.offset);
++        let by_first = |seen: &Seen, tsc: u64| tsc.wrapping_sub(seen.offset).wrapping_add(first);
++        let now = seen.iter().map(|seen| by_first(seen, seen.tsc)).max();
++        let cpus = seen
++            .iter()
++            .map(|seen| Cpu {
++                rest: seen.rest,
++                sent: seen.sent,
++                timer: match seen.deadline {
++                    _ if seen.fixed => Timer::Fixed,
++                    0 => Timer::Unset,
++                    deadline => Timer::At(by_first(seen, deadline)),
++                },
++            })
++            .collect();
++        Ok(Some(Sight {
++            now: now.unwrap_or(0),
++            cpus,
++        }))
++    }
++
++    /// Moves every clock of the held machine `by` ticks on from where
++    /// [`Clocks::see`] just saw them, and arms its timers again for the times
++    /// they were armed for. `long` marks the machine as having been stopped by
++    /// the host, which its kernel does not take for a processor that hangs.
++    ///
++    /// An error while the machine is [`Held::halfway`] leaves it there.
++    pub fn go_on(&mut self, held: &Held<'_>, by: u64, long: bool) -> anyhow::Result<()> {
++        for (id, (seen, put)) in self.seen.iter().zip(&self.offsets).enumerate() {
++            anyhow::ensure!(
++                seen.0 == *put,
++                "the TSC of processor {id} was moved by another"
++            );
++        }
++        let read = self.read()?;
++        anyhow::ensure!(
++            read.tied || self.offsets.iter().any(|offset| *offset != self.offsets[0]),
++            "KVM's clock no longer runs by the TSC: flags {:#x}",
++            read.kvm.flags
++        );
++        for offset in &mut self.offsets {
++            *offset = offset.wrapping_add(by);
++        }
++        let moves: Vec<(u64, u64)> = self
++            .offsets
++            .iter()
++            .zip(&self.seen)
++            .map(|(offset, seen)| (*offset, seen.1))
++            .collect();
++        held.halfway();
++        held.each(PATIENCE, |id| {
++            let (offset, deadline) = moves[id];
++            move |vcpu: &VcpuFd| {
++                set_offset(vcpu, offset)?;
++                if long {
++                    // SAFETY: a vcpu's own descriptor; the request takes no argument. Refused where the machine has no paravirtual clock.
++                    unsafe { libc::ioctl(vcpu.as_raw_fd(), KVMCLOCK_CTRL as _, 0) };
++                }
++                // By the TSC as it now is: one armed before it was moved goes
++                // off at the host's time it was armed for.
++                if deadline == 0 {
++                    Ok(())
++                } else {
++                    arm(vcpu, deadline)
++                }
++            }
++        })?
++        .context("the processors did not move their clocks in time")?;
++        self.put(read)?;
++        held.whole();
++        Ok(())
++    }
++
++    /// Puts KVM's clock where the anchor says, from what was read of it before
++    /// the TSCs were moved, and reads it back: KVM ties what it is given to a
++    /// moment before the one it was given for.
++    fn put(&mut self, mut read: Read) -> anyhow::Result<()> {
++        let began = Instant::now();
++        let (mut tries, mut lag) = (0u64, 0i64);
++        loop {
++            tries += 1;
++            self.vm.set_clock(&if read.tied {
++                kvm_clock_data {
++                    clock: self.due(read.kvm.host_tsc).wrapping_add_signed(lag),
++                    flags: KVM_CLOCK_REALTIME,
++                    realtime: read.kvm.realtime,
++                    ..Default::default()
++                }
++            } else {
++                kvm_clock_data {
++                    clock: self.due(rdtsc()).wrapping_add_signed(lag),
++                    ..Default::default()
++                }
++            })?;
++            read = self.read()?;
++            let due = self.anchor.clock_at(read.tsc);
++            let off = read.kvm.clock.abs_diff(due);
++            lag += due.wrapping_sub(read.kvm.clock).cast_signed();
++            if off <= CLOSER || tries > 3 && off <= CLOSE + self.rate.ns(read.doubt) {
++                self.off_most = self.off_most.max(off);
++                self.tries_most = self.tries_most.max(tries);
++                return Ok(());
++            }
++            anyhow::ensure!(
++                began.elapsed() < PATIENCE,
++                "KVM's clock is still {off} ns off after {tries} tries"
++            );
++        }
++    }
++
++    /// What KVM's clock is to say when the host's TSC says `host`.
++    fn due(&self, host: u64) -> u64 {
++        self.anchor.clock_at(host.wrapping_add(self.offsets[0]))
++    }
++
++    fn read(&self) -> anyhow::Result<Read> {
++        let before = rdtsc();
++        let kvm = self.vm.get_clock()?;
++        let took = rdtsc().wrapping_sub(before);
++        let both = KVM_CLOCK_HOST_TSC | KVM_CLOCK_REALTIME;
++        let tied = kvm.flags & both == both;
++        let (host, doubt) = if tied {
++            (kvm.host_tsc, 0)
++        } else {
++            (before.wrapping_add(took / 2), took / 2)
++        };
++        Ok(Read {
++            tsc: host.wrapping_add(self.offsets[0]),
++            doubt,
++            tied,
++            kvm,
++        })
++    }
++}
++
++fn rdtsc() -> u64 {
++    // SAFETY: every x86-64 processor has the instruction.
++    unsafe { core::arch::x86_64::_rdtsc() }
++}
++
++fn host_runs_by_tsc() -> bool {
++    std::fs::read_to_string("/sys/devices/system/clocksource/clocksource0/current_clocksource")
++        .is_ok_and(|name| matches!(name.trim(), "tsc" | "hyperv_clocksource_tsc_page"))
++}
++
++fn see(vcpu: &VcpuFd) -> anyhow::Result<Seen> {
++    let rest = match vcpu.get_mp_state()?.mp_state {
++        KVM_MP_STATE_HALTED => Rest::Asleep,
++        KVM_MP_STATE_UNINITIALIZED => Rest::Absent,
++        _ => Rest::Awake,
++    };
++    let mut msrs = Msrs::from_entries(&[msr(TSC, 0), msr(TSC_DEADLINE, 0)])
++        .map_err(|error| anyhow::anyhow!("{error:?}"))?;
++    anyhow::ensure!(
++        vcpu.get_msrs(&mut msrs)? == 2,
++        "KVM does not say a processor's TSC and deadline"
++    );
++    let [tsc, deadline] = [0, 1].map(|at| msrs.as_slice().get(at).map_or(0, |msr| msr.data));
++    let lapic = vcpu.get_lapic()?;
++    let word = |at: usize| {
++        lapic.regs[at..at + 4]
++            .iter()
++            .rev()
++            .fold(0u32, |word, byte| {
++                word << 8 | u32::from(byte.cast_unsigned())
++            })
++    };
++    let events = vcpu.get_vcpu_events()?;
++    let sent = (0..8).any(|index| word(IRR + index * 16) != 0)
++        || events.nmi.pending != 0
++        || events.nmi.injected != 0
++        || events.smi.pending != 0;
++    // One-shot or periodic, not masked, and set. What it was set to stays when
++    // it has run out, so that one that ran out while the processor was held,
++    // and is not among the interrupts yet, counts.
++    let lvtt = word(LVTT);
++    let fixed = (lvtt >> 17) & 3 < 2 && lvtt & (1 << 16) == 0 && word(TMICT) != 0;
++    Ok(Seen {
++        rest,
++        sent,
++        fixed,
++        tsc,
++        deadline,
++        offset: offset(vcpu)?,
++    })
++}
++
++fn msr(index: u32, data: u64) -> kvm_msr_entry {
++    kvm_msr_entry {
++        index,
++        data,
++        ..Default::default()
++    }
++}
++
++fn arm(vcpu: &VcpuFd, deadline: u64) -> anyhow::Result<()> {
++    let msrs = Msrs::from_entries(&[msr(TSC_DEADLINE, deadline)])
++        .map_err(|error| anyhow::anyhow!("{error:?}"))?;
++    anyhow::ensure!(
++        vcpu.set_msrs(&msrs)? == 1,
++        "KVM does not take a processor's deadline"
++    );
++    Ok(())
++}
++
++fn attr(value: &mut u64) -> kvm_device_attr {
++    kvm_device_attr {
++        flags: 0,
++        group: KVM_VCPU_TSC_CTRL,
++        attr: u64::from(KVM_VCPU_TSC_OFFSET),
++        addr: std::ptr::from_mut(value) as u64,
++    }
++}
++
++fn offset(vcpu: &VcpuFd) -> anyhow::Result<u64> {
++    let mut value = 0u64;
++    let attr = attr(&mut value);
++    // SAFETY: a vcpu's own descriptor and a whole kvm_device_attr whose address is a live u64, which KVM writes.
++    let done = unsafe { libc::ioctl(vcpu.as_raw_fd(), GET_DEVICE_ATTR as _, &raw const attr) };
++    if done != 0 {
++        return Err(std::io::Error::last_os_error()).context("KVM does not say a TSC's offset");
++    }
++    // SAFETY: a live local that KVM wrote through the address above.
++    Ok(unsafe { std::ptr::read_volatile(&raw const value) })
++}
++
++fn set_offset(vcpu: &VcpuFd, mut value: u64) -> anyhow::Result<()> {
++    let attr = attr(&mut value);
++    // SAFETY: a vcpu's own descriptor and a whole kvm_device_attr whose address is a live u64, which KVM reads.
++    let done = unsafe { libc::ioctl(vcpu.as_raw_fd(), SET_DEVICE_ATTR as _, &raw const attr) };
++    if done != 0 {
++        return Err(std::io::Error::last_os_error()).context("KVM does not take a TSC's offset");
++    }
++    Ok(())
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn a_span_in_ticks_is_that_span_again_in_ns() {
++        for khz in [1_000_000, 2_095_078, 2_445_406, 3_244_042] {
++            let rate = Rate(khz);
++            for seconds in [1, 400, 86_400, 40 * 86_400] {
++                let span = Duration::from_secs(seconds);
++                let ns = rate.ns(rate.ticks(span));
++                assert!(
++                    ns.abs_diff(seconds * 1_000_000_000) <= 1,
++                    "{khz} {seconds}: {ns}"
++                );
++            }
++        }
++    }
++
++    #[test]
++    fn a_million_moves_leave_the_clock_where_one_would() {
++        let anchor = Anchor {
++            tsc: u64::MAX - 5,
++            clock: 7_000_000_123,
++            rate: Rate(2_445_406),
++        };
++        let mut tsc = anchor.tsc;
++        for _ in 0..1_000_000 {
++            tsc = tsc.wrapping_add(100_003);
++        }
++        let gone = u128::from(100_003u32) * 1_000_000 * 1_000_000 / 2_445_406;
++        assert_eq!(
++            u128::from(anchor.clock_at(tsc)),
++            u128::from(anchor.clock) + gone
++        );
++    }
++}
+diff --git a/worker/vmm/src/vm/arch/x86_64/mod.rs b/worker/vmm/src/vm/arch/x86_64/mod.rs
+index 7b4b24032165b438dfe156118434d96e04950557..c9f10c3c48004c145eaffd4fca78ebf09d81e32d 100644
+--- a/worker/vmm/src/vm/arch/x86_64/mod.rs
++++ b/worker/vmm/src/vm/arch/x86_64/mod.rs
+@@ -1,5 +1,6 @@
+ mod acpi;
+ mod boot;
++mod clocks;
+ mod cpu;
+ mod firmware;
+ mod layout;
+@@ -18,6 +19,7 @@ use kvm_ioctls::{Kvm, VcpuFd, VmFd};
+ use tokio::sync::mpsc::UnboundedSender;
+ use vm_memory::GuestMemoryMmap;
+ 
++pub use clocks::{Clocks, Sight};
+ pub use layout::{COMEBACK, GENERATION, Stretch, ram};
+ pub use legacy::Clock;
+ pub use shown::{NotShown, Shown};
+diff --git a/worker/vmm/src/vm/mod.rs b/worker/vmm/src/vm/mod.rs
+index 48b36430280b32197b1fe7aaed86806e42824437..316c0370f24ed82a35d9bd52cc64b76274b5673c 100644
+--- a/worker/vmm/src/vm/mod.rs
++++ b/worker/vmm/src/vm/mod.rs
+@@ -8,6 +8,7 @@ pub mod memory;
+ pub mod pci;
+ pub mod processors;
+ pub mod serial;
++pub mod skip;
+ pub mod vcpu;
+ pub mod virtio;
+ 
+diff --git a/worker/vmm/src/vm/skip/mod.rs b/worker/vmm/src/vm/skip/mod.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..0526427860a99ceff033dc5c6eca01a590798866
+--- /dev/null
++++ b/worker/vmm/src/vm/skip/mod.rs
+@@ -0,0 +1,5 @@
++//! Skips a machine's idle time: whenever all its processors sleep and nothing
++//! is owed to it, its clocks are moved on together to its next timer, which
++//! then goes off at once.
++
++pub mod rules;
+diff --git a/worker/vmm/src/vm/skip/rules.rs b/worker/vmm/src/vm/skip/rules.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..9f5bb8020640c689686b3fcf3a169a4d19a27772
+--- /dev/null
++++ b/worker/vmm/src/vm/skip/rules.rs
+@@ -0,0 +1,33 @@
++//! What a machine whose processors are held is seen to be doing. This file
++//! knows of no KVM and uses std alone, so that its tests run anywhere.
++//!
++//! All times are the machine's own: ticks of its first processor's TSC.
++
++/// What a processor does while it is held.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub enum Rest {
++    /// It would run on.
++    Awake,
++    /// It is halted, and only an interrupt wakes it.
++    Asleep,
++    /// The machine has not started it, or no longer has it.
++    Absent,
++}
++
++/// What a processor's own timer is set to.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub enum Timer {
++    Unset,
++    /// It goes off at this time.
++    At(u64),
++    /// It counts in a way that moving the clocks does not move.
++    Fixed,
++}
++
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub struct Cpu {
++    pub rest: Rest,
++    /// An interrupt that the processor has not taken is on its way to it.
++    pub sent: bool,
++    pub timer: Timer,
++}

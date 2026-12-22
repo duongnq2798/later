@@ -1,0 +1,563 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: duongnq2798 <59973311+duongnq2798@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 06:41:19 +0700
+Subject: [PATCH 1/3] Hold a machine's processors for a moment, each doing an
+ errand
+
+A pause takes the processors out of the machine and says so to all who ask.
+A hold does it for a few microseconds, unseen: the machine stays wanted
+running, and each processor's own thread does what is asked of it, so that
+KVM does not move the processor to another core.
+
+What is done to all processors may fail after some: the machine is then left
+halfway, runs no more, and its state is not taken.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+
+diff --git a/worker/vmm/src/vm/hold.rs b/worker/vmm/src/vm/hold.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..96485a09ebc4907c5dc7e7cfa3a97718fec2417a
+--- /dev/null
++++ b/worker/vmm/src/vm/hold.rs
+@@ -0,0 +1,138 @@
++//! Holds a machine's processors out of the machine for a moment, without the
++//! machine being paused, and has each processor's own thread ask KVM about it
++//! or change it meanwhile.
++
++use std::sync::atomic::{AtomicBool, Ordering};
++use std::sync::{Arc, Mutex};
++use std::time::{Duration, Instant};
++
++use anyhow::Context;
++use kvm_ioctls::VcpuFd;
++
++use super::bus::lock;
++use super::vcpu::{Errand, Gate, Processors, Vcpu, Wanted, kick_thread};
++
++/// How long the processors are given to come out before they are kicked again.
++const AGAIN: Duration = Duration::from_millis(1);
++
++pub struct Hold {
++    gate: Arc<Gate>,
++    vcpus: Vec<Vcpu>,
++    /// The processors' threads, which outlive this: whoever has it drops it
++    /// before the processors.
++    threads: Vec<libc::pthread_t>,
++}
++
++pub enum Stopped<'a> {
++    All(Held<'a>),
++    /// Not every processor came out in time: all run on.
++    Late,
++    /// The machine is not wanted running.
++    NotRunning,
++}
++
++impl Hold {
++    pub fn of(processors: &Processors) -> Self {
++        Self {
++            gate: processors.gate(),
++            vcpus: processors.vcpus().to_vec(),
++            threads: processors.threads(),
++        }
++    }
++
++    pub fn vcpus(&self) -> &[Vcpu] {
++        &self.vcpus
++    }
++
++    pub fn present(&self) -> Vec<bool> {
++        self.gate.present()
++    }
++
++    pub fn wanted(&self) -> Wanted {
++        self.gate.wanted()
++    }
++
++    /// Takes every processor out of the machine, within `budget` and unless it
++    /// is called off meanwhile.
++    pub fn stop(&self, budget: Duration, called_off: &AtomicBool) -> Stopped<'_> {
++        if !self.gate.hold() {
++            return Stopped::NotRunning;
++        }
++        let held = Held { hold: self };
++        let began = Instant::now();
++        loop {
++            for thread in &self.threads {
++                kick_thread(*thread);
++            }
++            if self.gate.all_held(self.vcpus.len(), AGAIN) {
++                return Stopped::All(held);
++            }
++            if began.elapsed() > budget || called_off.load(Ordering::Relaxed) {
++                return Stopped::Late;
++            }
++        }
++    }
++}
++
++/// A machine whose processors are all held: they run on once this is dropped,
++/// unless it is left halfway.
++pub struct Held<'a> {
++    hold: &'a Hold,
++}
++
++impl Held<'_> {
++    /// Does `work` on every processor, each on its own thread. `None` when not
++    /// every thread did within `patience`.
++    pub fn each<T, F>(
++        &self,
++        patience: Duration,
++        work: impl Fn(usize) -> F,
++    ) -> anyhow::Result<Option<Vec<T>>>
++    where
++        T: Send + 'static,
++        F: FnOnce(&VcpuFd) -> anyhow::Result<T> + Send + 'static,
++    {
++        let answers = Arc::new(Mutex::new(Vec::new()));
++        lock(&answers).resize_with(self.hold.vcpus.len(), || None);
++        let errands = self
++            .hold
++            .vcpus
++            .iter()
++            .enumerate()
++            .map(|(id, vcpu)| {
++                let (work, vcpu, answers) = (work(id), vcpu.clone(), answers.clone());
++                Box::new(move || {
++                    let answer = work(&lock(&vcpu));
++                    if let Some(place) = lock(&answers).get_mut(id) {
++                        *place = Some(answer);
++                    }
++                }) as Errand
++            })
++            .collect();
++        if !self.hold.gate.each(errands, patience) {
++            return Ok(None);
++        }
++        let answers = std::mem::take(&mut *lock(&answers));
++        answers
++            .into_iter()
++            .map(|answer| answer.context("a processor's thread did not answer")?)
++            .collect::<Result<_, _>>()
++            .map(Some)
++    }
++
++    /// From here until [`Held::whole`] the processors are not all in one
++    /// state: none of them runs on, and the machine's state is not taken.
++    pub fn halfway(&self) {
++        self.hold.gate.set_halfway(true);
++    }
++
++    pub fn whole(&self) {
++        self.hold.gate.set_halfway(false);
++    }
++}
++
++impl Drop for Held<'_> {
++    fn drop(&mut self) {
++        self.hold.gate.let_go();
++    }
++}
+diff --git a/worker/vmm/src/vm/mod.rs b/worker/vmm/src/vm/mod.rs
+index 001940248cb5f80da702d0040d2aa4e439d11fa0..48b36430280b32197b1fe7aaed86806e42824437 100644
+--- a/worker/vmm/src/vm/mod.rs
++++ b/worker/vmm/src/vm/mod.rs
+@@ -1,6 +1,7 @@
+ pub mod arch;
+ pub mod bus;
+ pub mod comeback;
++pub mod hold;
+ pub mod hotplug;
+ pub mod interrupts;
+ pub mod memory;
+@@ -1429,6 +1430,10 @@ impl Vm {
+     /// step took: the pause before it, each device, each processor, the
+     /// interrupt controllers.
+     pub fn save_timed(&self) -> anyhow::Result<(saved::State, Taken)> {
++        anyhow::ensure!(
++            !self.processors.gate().halfway(),
++            "the machine's processors were left halfway through a change: its state is none it was ever in"
++        );
+         let mut steps: Taken = vec![(
+             String::from("pause"),
+             u128::from(self.paused_us.load(std::sync::atomic::Ordering::Relaxed)),
+diff --git a/worker/vmm/src/vm/vcpu.rs b/worker/vmm/src/vm/vcpu.rs
+index 9f0208cc1dc6d397ec036186ad4045ebbc3d4021..8b4ed86c9979b0ec27fa1775ed9ac82dfcf3ead1 100644
+--- a/worker/vmm/src/vm/vcpu.rs
++++ b/worker/vmm/src/vm/vcpu.rs
+@@ -3,7 +3,7 @@ use std::os::unix::thread::JoinHandleExt;
+ use std::ptr::null_mut;
+ use std::sync::{Arc, Condvar, Mutex, Once};
+ use std::thread::JoinHandle;
+-use std::time::Duration;
++use std::time::{Duration, Instant};
+ 
+ use kvm_bindings::kvm_run;
+ use kvm_ioctls::{VcpuExit, VcpuFd};
+@@ -26,6 +26,37 @@ struct GateState {
+     /// Whether the processors are held back for a while by a throttle, as a
+     /// pause holds them, without the machine being wanted paused.
+     throttled: bool,
++    /// Whether the processors are held back for a moment (hold.rs), without
++    /// the machine being wanted paused.
++    held: bool,
++    /// Whether what is done to the held processors is done to some and not
++    /// yet to all: none runs on until it is whole, whoever lets go of them.
++    halfway: bool,
++    /// What each held processor's own thread is to do, how many have not done
++    /// theirs, and which round of errands these are.
++    errands: Vec<Option<Errand>>,
++    undone: usize,
++    round: u64,
++}
++
++/// Something a processor's own thread does while the processor is held. KVM
++/// moves a processor to the core of whoever asks something of it, which costs
++/// the machine its cached translations when the asker runs on another.
++pub type Errand = Box<dyn FnOnce() + Send>;
++
++impl GateState {
++    fn waits(&self, id: usize) -> bool {
++        match self.wanted {
++            Wanted::Run => {
++                self.throttled
++                    || self.held
++                    || self.halfway
++                    || !self.present.get(id).copied().unwrap_or(false)
++            }
++            Wanted::Pause => true,
++            Wanted::Stop => false,
++        }
++    }
+ }
+ 
+ pub struct Gate {
+@@ -41,6 +72,11 @@ impl Gate {
+                 parked: 0,
+                 present,
+                 throttled: false,
++                held: false,
++                halfway: false,
++                errands: Vec::new(),
++                undone: 0,
++                round: 0,
+             }),
+             changed: Condvar::new(),
+         }
+@@ -67,16 +103,75 @@ impl Gate {
+         self.changed.notify_all();
+     }
+ 
+-    fn wanted(&self) -> Wanted {
++    /// Holds the processors back until [`Gate::let_go`]. `false`, and nothing
++    /// is held, while the machine is not wanted running.
++    pub fn hold(&self) -> bool {
++        let mut state = lock(&self.state);
++        state.held = state.wanted == Wanted::Run && !state.halfway;
++        state.held
++    }
++
++    pub fn let_go(&self) {
++        lock(&self.state).held = false;
++        self.changed.notify_all();
++    }
++
++    /// Whether all `count` processors are out of the machine, after waiting up
++    /// to `patience` for them.
++    pub fn all_held(&self, count: usize, patience: Duration) -> bool {
++        let state = lock(&self.state);
++        let (state, _) = self
++            .changed
++            .wait_timeout_while(state, patience, |state| {
++                state.wanted == Wanted::Run && state.parked < count
++            })
++            .unwrap_or_else(std::sync::PoisonError::into_inner);
++        state.wanted == Wanted::Run && state.parked >= count
++    }
++
++    /// Has each held processor's own thread do its errand. `false` when not
++    /// all did within `patience`, or the machine is stopped for good: those
++    /// not begun are then never done.
++    pub fn each(&self, errands: Vec<Errand>, patience: Duration) -> bool {
++        let until = Instant::now() + patience;
++        let mut state = lock(&self.state);
++        state.round += 1;
++        state.undone = errands.len();
++        state.errands = errands.into_iter().map(Some).collect();
++        self.changed.notify_all();
++        while state.undone > 0 && state.wanted != Wanted::Stop {
++            let left = until.saturating_duration_since(Instant::now());
++            if left.is_zero() {
++                break;
++            }
++            (state, _) = self
++                .changed
++                .wait_timeout(state, left)
++                .unwrap_or_else(std::sync::PoisonError::into_inner);
++        }
++        state.errands.clear();
++        state.undone == 0
++    }
++
++    pub fn set_halfway(&self, halfway: bool) {
++        lock(&self.state).halfway = halfway;
++        self.changed.notify_all();
++    }
++
++    /// Whether the machine was left halfway through something done to all its
++    /// processors: it never runs again, and its state is not to be taken.
++    pub fn halfway(&self) -> bool {
++        lock(&self.state).halfway
++    }
++
++    pub fn wanted(&self) -> Wanted {
+         lock(&self.state).wanted
+     }
+ 
+     fn wanted_by(&self, id: usize) -> Wanted {
+         let state = lock(&self.state);
+         match state.wanted {
+-            Wanted::Run if state.throttled || !state.present.get(id).copied().unwrap_or(false) => {
+-                Wanted::Pause
+-            }
++            Wanted::Run if state.waits(id) => Wanted::Pause,
+             wanted => wanted,
+         }
+     }
+@@ -85,10 +180,21 @@ impl Gate {
+         let mut state = lock(&self.state);
+         state.parked += 1;
+         self.changed.notify_all();
+-        while state.wanted == Wanted::Pause
+-            || (state.wanted == Wanted::Run
+-                && (state.throttled || !state.present.get(id).copied().unwrap_or(false)))
+-        {
++        loop {
++            if let Some(errand) = state.errands.get_mut(id).and_then(Option::take) {
++                let round = state.round;
++                drop(state);
++                errand();
++                state = lock(&self.state);
++                if state.round == round {
++                    state.undone = state.undone.saturating_sub(1);
++                    self.changed.notify_all();
++                }
++                continue;
++            }
++            if !state.waits(id) {
++                break;
++            }
+             state = self
+                 .changed
+                 .wait(state)
+@@ -260,6 +366,17 @@ impl Processors {
+         &self.vcpus
+     }
+ 
++    pub fn gate(&self) -> Arc<Gate> {
++        self.gate.clone()
++    }
++
++    pub fn threads(&self) -> Vec<libc::pthread_t> {
++        self.running
++            .iter()
++            .map(|processor| processor.thread.as_pthread_t())
++            .collect()
++    }
++
+     pub fn present(&self) -> Vec<bool> {
+         self.gate.present()
+     }
+@@ -373,3 +490,192 @@ fn run(id: usize, cell: Vcpu, gate: &Gate, buses: &Buses, endings: &UnboundedSen
+         let _ = endings.send(ending);
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use std::sync::atomic::{AtomicU32, Ordering};
++    use std::thread::ThreadId;
++
++    use super::*;
++
++    const LONG: Duration = Duration::from_secs(5);
++
++    /// A machine's processors but for the machine: each counts its turns.
++    struct Turning {
++        gate: Arc<Gate>,
++        turns: Arc<AtomicU32>,
++        threads: Vec<JoinHandle<()>>,
++    }
++
++    impl Turning {
++        fn of(count: usize) -> Self {
++            let gate = Arc::new(Gate::new(Wanted::Run, vec![true; count]));
++            let turns = Arc::new(AtomicU32::new(0));
++            let threads = (0..count)
++                .map(|id| {
++                    let (gate, turns) = (gate.clone(), turns.clone());
++                    std::thread::spawn(move || {
++                        loop {
++                            match gate.wanted_by(id) {
++                                Wanted::Run => {
++                                    turns.fetch_add(1, Ordering::Relaxed);
++                                    std::thread::sleep(Duration::from_micros(50));
++                                }
++                                Wanted::Pause => {
++                                    gate.park(id);
++                                }
++                                Wanted::Stop => return,
++                            }
++                        }
++                    })
++                })
++                .collect();
++            Self {
++                gate,
++                turns,
++                threads,
++            }
++        }
++
++        fn held(&self) {
++            assert!(self.gate.hold());
++            assert!(self.gate.all_held(self.threads.len(), LONG));
++        }
++
++        /// Whether a processor takes another turn.
++        fn turns_on(&self) -> bool {
++            let (before, began) = (self.turns.load(Ordering::Relaxed), Instant::now());
++            while self.turns.load(Ordering::Relaxed) == before {
++                if began.elapsed() > LONG {
++                    return false;
++                }
++                std::thread::sleep(Duration::from_millis(1));
++            }
++            true
++        }
++
++        /// Whether none does for a while.
++        fn stands(&self) -> bool {
++            let before = self.turns.load(Ordering::Relaxed);
++            std::thread::sleep(Duration::from_millis(50));
++            self.turns.load(Ordering::Relaxed) == before
++        }
++
++        /// Whether every processor's thread comes to its end.
++        fn stops(self) {
++            self.gate.set(Wanted::Stop);
++            for thread in self.threads {
++                thread.join().unwrap();
++            }
++        }
++    }
++
++    /// Each processor's answer, once its errand is done.
++    type Answers<T> = Arc<Mutex<Vec<Option<T>>>>;
++
++    fn errands<T: Send + 'static>(
++        count: usize,
++        work: impl Fn(usize) -> T + Send + Sync + 'static,
++    ) -> (Vec<Errand>, Answers<T>) {
++        let answers = Arc::new(Mutex::new(Vec::new()));
++        lock(&answers).resize_with(count, || None);
++        let work = Arc::new(work);
++        let errands = (0..count)
++            .map(|id| {
++                let (work, answers) = (work.clone(), answers.clone());
++                Box::new(move || {
++                    let answer = work(id);
++                    lock(&answers)[id] = Some(answer);
++                }) as Errand
++            })
++            .collect();
++        (errands, answers)
++    }
++
++    #[test]
++    fn held_processors_do_their_errands_on_their_own_threads() {
++        let turning = Turning::of(3);
++        turning.held();
++        for _ in 0..100 {
++            let (work, answers) = errands(3, |_| std::thread::current().id());
++            assert!(turning.gate.each(work, LONG));
++            let own: Vec<Option<ThreadId>> = turning
++                .threads
++                .iter()
++                .map(|thread| Some(thread.thread().id()))
++                .collect();
++            assert_eq!(*lock(&answers), own);
++        }
++        assert!(turning.stands());
++        turning.gate.let_go();
++        assert!(turning.turns_on());
++        turning.stops();
++    }
++
++    #[test]
++    fn a_machine_not_wanted_running_is_not_held() {
++        let turning = Turning::of(1);
++        turning.gate.set(Wanted::Pause);
++        assert!(!turning.gate.hold());
++        turning.gate.set(Wanted::Run);
++        assert!(turning.turns_on());
++        turning.stops();
++    }
++
++    #[test]
++    fn an_errand_that_takes_too_long_is_not_waited_for_and_not_counted_later() {
++        let turning = Turning::of(2);
++        turning.held();
++        let (slow, _) = errands(2, |id| {
++            if id == 1 {
++                std::thread::sleep(Duration::from_secs(1));
++            }
++        });
++        let began = Instant::now();
++        assert!(!turning.gate.each(slow, Duration::from_millis(50)));
++        assert!(began.elapsed() < Duration::from_millis(900));
++        let (next, answers) = errands(2, |id| id);
++        assert!(turning.gate.each(next, LONG));
++        assert_eq!(*lock(&answers), [Some(0), Some(1)]);
++        turning.stops();
++    }
++
++    #[test]
++    fn a_machine_left_halfway_runs_no_more_but_stops() {
++        let turning = Turning::of(2);
++        turning.held();
++        turning.gate.set_halfway(true);
++        turning.gate.let_go();
++        assert!(turning.stands());
++        assert!(turning.gate.halfway());
++        assert!(!turning.gate.hold());
++        turning.gate.set(Wanted::Pause);
++        turning.gate.set(Wanted::Run);
++        assert!(turning.stands());
++        turning.stops();
++    }
++
++    #[test]
++    fn a_machine_made_whole_again_runs_on() {
++        let turning = Turning::of(2);
++        turning.held();
++        turning.gate.set_halfway(true);
++        turning.gate.set_halfway(false);
++        assert!(turning.stands());
++        turning.gate.let_go();
++        assert!(turning.turns_on());
++        turning.stops();
++    }
++
++    #[test]
++    fn a_stop_ends_the_wait_for_errands() {
++        let turning = Turning::of(1);
++        turning.held();
++        let gate = turning.gate.clone();
++        let (slow, _) = errands(1, |_| std::thread::sleep(Duration::from_millis(200)));
++        let waiting = std::thread::spawn(move || gate.each(slow, LONG));
++        std::thread::sleep(Duration::from_millis(50));
++        turning.stops();
++        waiting.join().unwrap();
++    }
++}

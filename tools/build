@@ -1,0 +1,53 @@
+#!/bin/bash
+# Builds virtax-vmm of virtax v0.1.17 with patches/ on Linux x86-64, and with
+# --test runs its unit tests too. TREE is fetched when it is not there. Needs
+# git, curl, make, gcc, rustup's cargo and the headers of the running kernel:
+# virtax's host module is among what the vmm is built with, and so is Zig,
+# which is fetched into TREE/target when it is not on the PATH.
+#   tools/build TREE OUT [--test]
+set -euo pipefail
+version=0.1.17
+zig=0.17.1
+zig_sum=3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
+here=$(cd "$(dirname "$0")/.." && pwd)
+tree=${1:?where the source is or goes}
+out=${2:?where the program goes}
+
+if [ ! -d "$tree/.git" ]; then
+    # A target folder may be there already, from a cache.
+    fetched=$(mktemp -d -p "$(dirname "$tree")")
+    git clone -q -c advice.detachedHead=false --depth 1 --branch "v$version" https://github.com/boxd-sh/virtax.git "$fetched/tree"
+    mkdir -p "$tree"
+    mv "$fetched"/tree/* "$fetched"/tree/.[!.]* "$tree/"
+    rm -rf "$fetched"
+    "$here/tools/patches" apply "$tree"
+    # All as old as each other, so that what the cache holds is not built again.
+    find "$tree" -path "$tree/target" -prune -o -path "$tree/.git" -prune -o -type f -exec touch -d 2026-01-01 {} +
+fi
+tree=$(cd "$tree" && pwd)
+mkdir -p "$out" "$tree/target"
+out=$(cd "$out" && pwd)
+
+if [ "$(zig version 2> /dev/null)" != "$zig" ]; then
+    if [ ! -x "$tree/target/zig/zig" ]; then
+        curl -fsSL --retry 3 -o "$tree/target/zig.tar.xz" "https://ziglang.org/download/$zig/zig-x86_64-linux-$zig.tar.xz"
+        echo "$zig_sum  $tree/target/zig.tar.xz" | sha256sum -c --quiet
+        mkdir -p "$tree/target/zig"
+        tar -xJf "$tree/target/zig.tar.xz" -C "$tree/target/zig" --strip-components=1
+        rm "$tree/target/zig.tar.xz"
+    fi
+    export PATH="$tree/target/zig:$PATH"
+fi
+
+cd "$tree"
+# The release's own fat LTO takes many times as long and changes nothing here.
+export CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 CARGO_INCREMENTAL=0
+export VIRTAX_RELEASE=$version VIRTAX_COMMIT=later
+# A file that a patch changed may be older than what was built from it before.
+cargo clean --release --locked --package virtax-vmm
+cargo build --release --locked --package virtax-vmm
+install -m 755 target/release/virtax-vmm "$out/virtax-vmm"
+if [ "${3:-}" = --test ]; then
+    cargo test --release --locked --package virtax-vmm --lib
+fi
+sha256sum "$out/virtax-vmm"

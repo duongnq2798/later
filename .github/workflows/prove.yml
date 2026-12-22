@@ -1,0 +1,76 @@
+name: prove
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      from:
+        description: A run whose virtax-vmm to prove; empty builds one.
+        default: ""
+      groups:
+        description: Which groups of prove/, as a JSON list; [] only builds.
+        default: '["clocks"]'
+      rounds:
+        description: How many machines to run each group on, as a JSON list.
+        default: '[1]'
+      maker:
+        description: Only on a processor of this maker, GenuineIntel or AuthenticAMD; empty takes any.
+        default: ""
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: prove-${{ github.event_name }}-${{ inputs.maker }}
+  cancel-in-progress: true
+jobs:
+  quick:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s tests -v
+      - run: |
+          git clone -q -c advice.detachedHead=false --depth 1 --branch v0.1.17 https://github.com/boxd-sh/virtax.git ~/virtax
+          tools/patches apply ~/virtax && tools/patches same ~/virtax
+          tools/rules ~/virtax
+  build:
+    if: github.event_name == 'workflow_dispatch' && inputs.from == ''
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            /home/runner/virtax/target
+          key: vmm-0.1.17-${{ hashFiles('tools/build') }}
+      - run: tools/build ~/virtax ~/out --test
+      - uses: actions/upload-artifact@v4
+        with: {name: virtax-vmm, path: /home/runner/out, retention-days: 14}
+  group:
+    needs: build
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.build.result != 'failure' && inputs.groups != '[]' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        group: ${{ fromJSON(inputs.groups || '["none"]') }}
+        round: ${{ fromJSON(inputs.rounds || '[1]') }}
+    steps:
+      - id: cpu
+        run: |
+          lscpu | grep -E "Vendor|Model name"
+          if lscpu | grep -q "${{ inputs.maker }}"; then echo go=yes >> "$GITHUB_OUTPUT"; else echo "NOT RUN: another maker's processor"; fi
+      - if: steps.cpu.outputs.go
+        uses: actions/checkout@v4
+      - if: steps.cpu.outputs.go
+        uses: actions/download-artifact@v4
+        with: {name: virtax-vmm, path: /home/runner/out, run-id: "${{ inputs.from || github.run_id }}", github-token: "${{ github.token }}"}
+      - if: steps.cpu.outputs.go
+        run: chmod +x ~/out/virtax-vmm && prove/on-ci "${{ matrix.group }}" "${{ matrix.round }}" ~/out/virtax-vmm
+      - if: always() && steps.cpu.outputs.go
+        uses: actions/upload-artifact@v4
+        with: {name: "${{ matrix.group }}-${{ matrix.round }}", path: out, retention-days: 30, if-no-files-found: ignore}
