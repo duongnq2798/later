@@ -1,6 +1,11 @@
 name: try
 # ./try as a user runs it, on a machine that has nothing of virtax yet.
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      newer:
+        description: The release of virtax to upgrade to, and to build a virtax-vmm for on the server.
+        default: "0.1.18"
 permissions:
   contents: read
 defaults:
@@ -34,14 +39,33 @@ jobs:
           grep "^sudo asks for a password here, and virtax's installer, .* give asked NOPASSWD in /etc/sudoers.d first$" said
       - run: python3 -m unittest discover -s tests -v
 
+  # Those that ./try has a virtax-vmm for.
+  releases:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      locked: ${{ steps.vmm.outputs.locked }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: vmm
+        run: |
+          locked=$(basename -s .lock vmm/*.lock | python3 -c 'import json, sys; print(json.dumps(sys.stdin.read().split()))')
+          echo "locked=$locked" | tee -a "$GITHUB_OUTPUT"
+
   try:
+    needs: releases
     runs-on: ubuntu-26.04
     timeout-minutes: 45
-    env: &env
+    strategy:
+      fail-fast: false
+      matrix:
+        virtax: ${{ fromJSON(needs.releases.outputs.locked) }}
+    env:
       # ./try fetches the release with it while the repository is private.
       GH_TOKEN: ${{ github.token }}
       # Where ./try --install leaves vx, for the scripts of prove/ that look on.
       LAB: /home/runner/later-virtax
+      VIRTAX_VERSION: ${{ matrix.virtax }}
     steps:
       - uses: actions/checkout@v4
       # A plain server has none of what a runner has beside Ubuntu's own.
@@ -167,32 +191,44 @@ jobs:
           sudo dmesg | tail -50
       - if: always()
         uses: actions/upload-artifact@v4
-        with: {name: try, path: out/try, retention-days: 30, if-no-files-found: ignore}
+        with: {name: "try-${{ matrix.virtax }}", path: out/try, retention-days: 30, if-no-files-found: ignore}
 
-  # Somebody whose virtax is newer does what ./try says to that, word for word.
+  # Somebody upgrades virtax to a release that ./try has no virtax-vmm for, and
+  # has one built on the server.
   newer:
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
-    env: *env
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      LAB: /home/runner/later-virtax
+      NEWER: ${{ inputs.newer }}
     steps:
       - uses: actions/checkout@v4
-      - name: virtax 0.1.18
+      # It may have been given one since.
+      - run: rm -f "vmm/$NEWER.lock"
+      - run: ./try --install
+      - name: virtax is upgraded, and ./try undo leaves nothing all the same
         run: |
           . prove/lib.sh
-          install_virtax 0.1.18
-      - name: ./try refuses it, and says how to come to 0.1.17
+          # virtax's installer changes no single worker while machines run on it.
+          stop node-10.8.0
+          stop node-10.9.0
+          install_virtax "$NEWER"
+          sudo head -n 1 "$record" | grep -x "$NEWER"
+          ./try undo
+          prove/undone
+      - name: ./try refuses it, and says how to go on
         run: |
           code=0
           ./try 2> said || code=$?
           cat said
           [ $code = 2 ]
-          grep '^this server runs virtax 0.1.18; .* Set version = "0.1.17" under \[release\] in your cluster.toml, ' said
-      - name: That way leads there
+          grep "^this server runs virtax $NEWER, .* only: ./try --build builds one for $NEWER from its source" said
+      - name: That way leads there, also when it was stopped half way
         run: |
-          cd "$LAB"
-          sed -i 's/^version = .*/version = "0.1.17"/' cluster.toml
-          ssh-agent bash -euc 'ssh-add -q key; ./virtax-install-linux-x86_64 up cluster.toml' 2>&1 | grep -v downloading
-      - run: ./try
+          prove/stopped INT "ls .target/virtax-$NEWER-*/target/release" --build
+          ./try --build
+          [ "$(grep -c "\"virtax\": \"$NEWER\"" out/try/judged.jsonl)" = 2 ]
       - run: |
           ./try undo
           prove/undone

@@ -5,8 +5,11 @@ on:
     paths-ignore: ["results/**", "*.md"]
   workflow_dispatch:
     inputs:
+      virtax:
+        description: The release of virtax.
+        default: "0.1.17"
       from:
-        description: A run whose virtax-vmm to prove; empty builds one.
+        description: A run that built a virtax-vmm for this release, to prove that; empty builds one.
         default: ""
       groups:
         description: Which groups of prove/, as a JSON list; "clocks+speed" runs both on one install; [] only builds.
@@ -25,6 +28,8 @@ permissions:
 concurrency:
   group: prove-${{ github.event_name == 'push' && 'push' || github.run_id }}
   cancel-in-progress: true
+env:
+  VIRTAX_VERSION: ${{ inputs.virtax }}
 defaults:
   run:
     # Named, so that a command fails when any part of its pipe does.
@@ -46,10 +51,16 @@ jobs:
           # As far as they go without a machine that is skipped.
           /tmp/ticks 100 2 7 | python3 -m json.tool
           /tmp/now | python3 -m json.tool
-      - run: |
-          git clone -q -c advice.detachedHead=false --depth 1 --branch v0.1.17 https://github.com/boxd-sh/virtax.git ~/virtax
-          tools/patches apply ~/virtax && tools/patches same ~/virtax
-          tools/rules ~/virtax
+      - name: The patches fit each release that ./try has a virtax-vmm for
+        run: |
+          for lock in vmm/*.lock; do
+            export VIRTAX_VERSION=$(basename "$lock" .lock)
+            tree=~/virtax-$VIRTAX_VERSION
+            git clone -q -c advice.detachedHead=false --depth 1 --branch "v$VIRTAX_VERSION" https://github.com/boxd-sh/virtax.git "$tree"
+            tools/patches apply "$tree"
+            tools/rules "$tree"
+          done
+      - run: tools/patches same ~/virtax-$(tools/patches release)
 
   # The vmm with the patches, its own tests, those with KVM among them, and the
   # programs that look at the clocks from inside a machine.
@@ -65,7 +76,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             /home/runner/virtax/target
-          key: vmm-0.1.17-${{ hashFiles('tools/build') }}
+          key: vmm-${{ inputs.virtax }}-${{ hashFiles('tools/build') }}
       # The vmm's own tests make a disk with it.
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends erofs-utils
       - run: tools/build ~/virtax ~/out --test
