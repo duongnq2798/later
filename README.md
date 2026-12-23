@@ -10,25 +10,38 @@ guest's kernel and the service are as they were. Setting the date would not do: 
 clock, which Linux lets nobody set.
 
 Node 10.8.0 has such a fault: its timers stop for good after 2^31 ms, which is 24.8 days. Here is a service on it that
-was started ten seconds before. It answers `ok` unless its timer, one each second, was silent for 5 s:
+has run for two minutes. It answers `ok` unless its timer, one each second, was silent for 5 s:
 
 ```
 $ ./later find node-10.8.0 --until 26d --ask 'said=$(wget -qO- 127.0.0.1:8080); echo "$said"; [ "$said" = ok ]'
   ...
-+1d: reached in 2 s; date inside 2026-12-24 13:07:57; passed
++1d: reached in 2 s; date inside 2026-12-24 19:22:39; passed
   ...
-+24d: reached in 2 s; date inside 2027-01-16 13:07:57; passed
-+25d: reached in 2 s; date inside 2027-01-17 13:07:57; FAILED: its timer went off last at 2147212 s, 12799 s ago
++24d: reached in 2 s; date inside 2027-01-16 19:22:39; passed
++25d: reached in 2 s; date inside 2027-01-17 19:22:39; FAILED: its timer went off last at 2147339 s, 12799 s ago
   ...
-The check begins to fail between +24d20h31m17.6s and +24d20h31m18.4s, in 3 of 3 tries:
-  passed at +24d20h31m17.6s: uptime 2147488.93 s, date inside 2027-01-17T09:39:15Z
-  failed at +24d20h31m18.4s: uptime 2147489.68 s, date inside 2027-01-17T09:39:16Z: its timer went off last at 2147484 s, 5 s ago
+The check begins to fail between +24d20h29m10.1s and +24d20h29m10.9s, in 3 of 3 tries:
+  passed at +24d20h29m10.1s: uptime 2147488.30 s, date inside 2027-01-17T15:51:49Z
+  failed at +24d20h29m10.9s: uptime 2147489.00 s, date inside 2027-01-17T15:51:50Z: its timer went off last at 2147483 s, 6 s ago
   ...
-FAILED: its timer went off last at 2147484 s, 5 s ago; timers fired up to 400 s late before the last good point, which may have a part in it
 ```
 
-That took less than five minutes. It leaves a point from 16 s before that, and prints the commands that make a machine
+That took a minute and a half. It leaves a point from 16 s before that, and prints the commands that make a machine
 from it. Node 10.9.0 has the fault mended, and passes after the same steps.
+
+It need not be a bug. A login to Vault 2.2 ends after 32 days when nobody renews it. Here is a machine that logged in
+once, and is asked whether it still is:
+
+```
+$ ./later find vault --until 40d --every 5d --ask 'vault token lookup'
+  ...
+The check begins to fail between +31d23h59m59.1s and +32d0.1s, in 3 of 3 tries:
+  passed at +31d23h59m59.1s: uptime 2764801.57 s, date inside 2027-01-24T19:23:18Z
+  failed at +32d0.1s: uptime 2764802.51 s, date inside 2027-01-24T19:23:19Z: * invalid token
+  ...
+```
+
+That took thirteen and a half minutes, as this Vault wakes up far more often than that Node.
 
 ## Try it
 
