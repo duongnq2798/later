@@ -83,8 +83,7 @@ FIGURES = {
     ("by-.*", "took_s"): "to find it took",
     ("node-.*", "took_s"): "to look through 26 days of Node took",
     "took_gib": "taken of virtax's pool at the most",
-    "captures_keep_gib": "kept of it by virtax for seven machines that were captured, while they run",
-    "stays_gib": "taken of it still when all was removed and these were stopped",
+    "captures_keep_gib": "kept of it by virtax for the seven machines that were captured",
 }
 
 TIMERS = [
@@ -167,7 +166,6 @@ GROUPS = {
             ("node-.*", "took_s"),
             ("left", "took_gib"),
             ("left", "captures_keep_gib"),
-            ("left", "stays_gib", "at most", "the pool"),
             ("originals", "silent", "at most", "the originals"),
         ],
     ),

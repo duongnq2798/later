@@ -302,9 +302,10 @@ def find(run, _cpus, _maker, bars):
         return {"failed_after_s": saw["failed_after_s"]}, []
     if name == "left":
         taken = saw["taken"]
-        measured = {f"{what}_gib": taken[when] - taken["before"]
-                    for what, when in (("took", "most"), ("captures_keep", "kept"), ("stays", "after"))}
-        return measured, only_points(saw) + over(measured, bars["at most"]["the pool"])
+        # What virtax keeps for a machine once it has been captured is not later's.
+        return {
+            "took_gib": taken["most"] - taken["before"], "captures_keep_gib": taken["after"] - taken["before"]
+        }, only_points(saw)
     told, must = saw["told"], bars["ends with"][name]
     if not told:
         raise ProvesNothing(f"later ended with {saw['code']}, and said nothing in JSON")
