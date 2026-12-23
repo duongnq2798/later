@@ -1,0 +1,111 @@
+#!/bin/bash
+# Group clocks: the clocks and timers of a machine whose idle time is skipped
+# are right, and each fault planted in the skipping is found by the same look.
+#   prove/clocks OUT PROGRAMS [CPUS...]
+# PROGRAMS is where ticks and reads are, built from prove/guest. With 1
+# processor and with 2, unless given. Each run is in a copy of its own: some
+# faults leave a machine's clocks a wreck.
+out=${1:?prove/clocks OUT PROGRAMS [CPUS...]}
+programs=${2:?prove/clocks OUT PROGRAMS [CPUS...]}
+. "$(dirname "$0")/lib.sh"
+shift 2
+[ $# -gt 0 ] || set -- 1 2
+
+# Waits until it finds a command in /work/go, runs it and keeps what it said.
+waits='mkdir -p /work
+while [ ! -e /work/go ]; do sleep 1; done
+sh /work/go > /work/said 2>&1
+echo $? > /work/done
+while :; do sleep 1000; done'
+
+# start MACHINE COMMAND: the machine runs it by itself.
+start() {
+    printf '%s\n' "$2" | vx machine fs write "$1" /work/next > /dev/null
+    inside "$1" mv /work/next /work/go
+}
+
+# said MACHINE: what the command said, once it ended. Nothing if it does not
+# end, or the machine no longer answers, as after some faults.
+said() {
+    local latest=$((SECONDS + 35))
+    until inside "$1" test -e /work/done 2> /dev/null; do
+        [ $SECONDS -lt $latest ] || return 0
+        sleep 1
+    done
+    timeout 15 vx machine fs read "$1" /work/said || true
+}
+
+# run NAME CLOCK FAULT COMMAND [SPAN WITHIN]: the command runs in a copy that
+# has CLOCK as its own, while SPAN seconds of the copy's time are skipped, or
+# without them as time goes by.
+run() {
+    local name=$1 clock=$2 fault=$3 command=$4 span=${5:-} within=${6:-} copy told='' saw now
+    local own=/sys/devices/system/clocksource/clocksource0/current_clocksource
+    say "$name on $cpus: $command"
+    copy=$(copy_of "$point" "$name" "$apart")
+    # The worker sets a copy's date when it starts: not in the middle of a run.
+    sleep 2
+    [ "$(inside "$copy" sh -c "echo $clock > $own; cat $own")" = "$clock" ] ||
+        { echo "the machine does not take $clock as its clock" >&2; return 1; }
+    start "$copy" "/work/$command"
+    if [ -n "$span" ]; then
+        # By then the program has read the clocks and set its timers.
+        sleep 1.5
+        told=$(skip "$copy" "$fault" --span "$span" --within "$within")
+    else
+        sleep 25
+    fi
+    saw=$(said "$copy")
+    printf 'told: %s\nsaw: %s\n' "$told" "$saw"
+    # A kernel that sees its clock go wrong leaves it for another, by which all
+    # may then look right. Only after a fault may it do so.
+    if [[ -n $saw && $name != fault-* ]]; then
+        now=$(inside "$copy" cat "$own") || now=
+        [ "$now" = "$clock" ] || saw="{\"failed\": \"the machine's clock was $clock and is now ${now:-not known}\"}"
+    fi
+    keep "$report" "$name" "$saw" "$told"
+    inside "$copy" dmesg | grep -i -E 'clocksource|unstable|lockup|stall|backward|hung' | tail -5 || true
+    stop "$copy"
+}
+
+trap tidy EXIT
+mkdir -p "$out"
+busybox=$(image busybox:1.37)
+net=$(network originals)
+apart=$(network copies)
+wrong=
+for cpus in "$@"; do
+    report=$out/clocks-$cpus.jsonl
+    : > "$report"
+    original=$(machine "original-$cpus" "$busybox" --cpus "$cpus" --memory 512M --net "eth0=$net" -- sh -c "$waits")
+    for program in ticks reads; do
+        vx machine fs write "$original" "/work/$program" --input "$programs/$program" --mode 755 > /dev/null
+    done
+    disk=/dev/$(inside "$original" sh -c 'ls /sys/block | grep ^vd | head -1')
+    point=$(capture "$original")
+    stop "$original"
+
+    run unskipped       tsc       0 "ticks 1000 25 7"
+    run right           tsc       0 "ticks 1000 3600 7"        3610 120
+    run right-disk      tsc       0 "reads $disk 30000 20000"   850 110
+    # With KVM's clock as the machine's own every read of a clock goes by it.
+    run right-kvm-clock kvm-clock 0 "ticks 1000 1200 8"        1210  90
+    run fault-overshoot tsc       1 "ticks 1000 300 7"          310  40
+    run fault-kvm-clock tsc       2 "ticks 1000 300 7"          310  40
+    run fault-timers    tsc       4 "ticks 200 15 7"             25  30
+    # Only one hop in a hundred past a read makes it look long.
+    run fault-disk      tsc       6 "reads $disk 6000 20000"    170  60
+    if [ "$cpus" -gt 1 ]; then
+        # 9 is no fault: it sets the last processor's TSC a little apart before
+        # the first hop, as some hosts have them. KVM's clock is then no more
+        # tied to the TSC, and all must be right even so. The log clock, which
+        # is KVM's, shows a mistake when the machine's own is the TSC.
+        run right-tscs-apart           tsc       9 "ticks 1000 1200 9"  1210 90
+        run right-tscs-apart-kvm-clock kvm-clock 9 "ticks 1000 1200 10" 1210 90
+        # Short: the processor left behind has to live through the span.
+        run fault-last-tsc    tsc 3 "ticks 200 8 7"   9  5
+        run fault-last-timers tsc 5 "ticks 200 15 7" 25 30
+    fi
+    judge clocks "$cpus" "$report" "$out" || wrong=yes
+done
+[ -z "$wrong" ] || exit 1

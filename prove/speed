@@ -1,0 +1,54 @@
+#!/bin/bash
+# Group speed: how many times as fast as real time the idle time of stock
+# services goes by when it is skipped.
+#   prove/speed OUT
+# Taken from the machine's own uptime and this host's, read before and after
+# the trip. What the vmm says of itself is only checked against them.
+out=${1:?prove/speed OUT}
+. "$(dirname "$0")/lib.sh"
+
+uptime=(cut -d' ' -f1 /proc/uptime)
+
+# run NAME MACHINE: three hours of a copy's time are skipped.
+run() {
+    local name=$1 point copy host_before before told after host_after
+    say "$name, idle"
+    point=$(capture "$2")
+    stop "$2"
+    copy=$(copy_of "$point" "$name-copy" "$apart")
+    sleep 5
+    host_before=$("${uptime[@]}")
+    before=$(inside "$copy" "${uptime[@]}")
+    told=$(skip "$copy" 0 --span 10800 --within 60)
+    after=$(inside "$copy" "${uptime[@]}")
+    host_after=$("${uptime[@]}")
+    printf 'told: %s\n' "$told"
+    keep "$report" "$name" "{\"uptime_s\": [$before, $after], \"host_uptime_s\": [$host_before, $host_after]}" "$told"
+    stop "$copy"
+}
+
+trap tidy EXIT
+mkdir -p "$out"
+report=$out/speed.jsonl
+: > "$report"
+net=$(network originals)
+apart=$(network copies)
+
+disk=$(image postgres:17-alpine)
+postgres=$(machine postgres "$disk" --cpus 1 --memory 1G --net "eth0=$net" --env POSTGRES_PASSWORD=idle)
+# It answers over the network only once it is set up.
+latest=$((SECONDS + 90))
+until inside "$postgres" pg_isready -q -h 127.0.0.1 -U postgres 2> /dev/null; do
+    [ $SECONDS -lt $latest ] || { vx machine logs "$postgres" --tail 20 >&2; exit 1; }
+    sleep 1
+done
+sleep 8
+run postgres "$postgres"
+
+serve='require("http").createServer((asked, answer) => answer.end("ok\n")).listen(8080)'
+disk=$(image node:10.9.0-alpine)
+node=$(machine node "$disk" --cpus 1 --memory 384M --net "eth0=$net" -- node -e "$serve")
+sleep 5
+run node "$node"
+
+judge speed 1 "$report" "$out"

@@ -1,0 +1,89 @@
+#!/bin/bash
+# Puts a virtax-vmm in the place of the installed one, while machines run, and
+# gives the installed one back:
+#   prove/swap in VMM
+#   prove/swap out
+# A machine keeps the vmm it was started with. Only the spare ones, which the
+# worker keeps ready for the next machines, are ended, and it starts others
+# from the file then in place. Start no machine meanwhile: it could be given
+# one of those.
+# Ends with 2 when a file is not what it should be, and then leaves the one in
+# place alone; with 3 when it was given back and machines still run on ours.
+. "$(dirname "$0")/lib.sh"
+[ "${1:-}" = out ] || { [ "${1:-}" = in ] && [ -n "${2:-}" ]; } || { sed -n '4,5s/^# *//p' "$0" >&2; exit 1; }
+
+# What virtax's installer wrote down of each program it put on this host.
+record=/var/lib/virtax/installed-server-version-worker
+kept=/var/lib/later/virtax-vmm.stock
+# The sum of every build that was ever put in place here: the next out may be
+# asked by a later version of these files, with another build.
+ours=/var/lib/later/ours
+
+refuse() { printf '%s\n' "$@" >&2; exit 2; }
+is_ours() { [ -n "$1" ] && sudo grep -qsx "$1" "$ours"; }
+
+# put FILE: written beside and moved over the one in place, as the installer
+# does it, so that nobody ever starts half a program.
+put() {
+    sudo install -m 755 -o root -g root "$1" "$installed.new"
+    sudo sync "$installed.new"
+    sudo mv -f "$installed.new" "$installed"
+}
+
+# Ends the spare vmms that run another program than the one in place.
+end_spares() {
+    local want pid ended
+    want=$(sum_of "$installed")
+    for _ in $(seq 50); do
+        ended=
+        for pid in $(vmms); do
+            [ "$(sum_of "/proc/$pid/exe")" != "$want" ] || continue
+            ! holds_a_machine "$pid" || continue
+            # Asked to end, and not killed: it takes its sockets away.
+            sudo kill "$pid" 2> /dev/null || true
+            ended=yes
+        done
+        [ -n "$ended" ] || return 0
+        sleep 0.2
+    done
+    echo "a spare virtax-vmm does not end: $(vmms | tr '\n' ' ')" >&2
+    return 1
+}
+
+stock=$(sudo awk -v file="$installed" '$2 == file { print $1 }' "$record" 2> /dev/null || true)
+[ -n "$stock" ] || refuse "virtax's installer has put no $installed on this host: $record does not name it"
+now=$(sum_of "$installed")
+[ "$now" = "$stock" ] || is_ours "$now" ||
+    refuse "$installed is neither the one that virtax's installer put there nor one of ours: it is left alone"
+
+case $1 in
+in)
+    new=$(sum_of "$2")
+    [ -n "$new" ] || refuse "$2 cannot be read"
+    if [ "$now" = "$stock" ]; then
+        sudo install -D -m 755 "$installed" "$kept"
+    fi
+    [ "$(sum_of "$kept")" = "$stock" ] || refuse "$kept is not a copy of the installed one: nothing is put in place"
+    # Written down first: a file in place that is not known to be ours would
+    # never be given back.
+    [ "$new" = "$stock" ] || is_ours "$new" || echo "$new" | sudo tee -a "$ours" > /dev/null
+    put "$2"
+    end_spares
+    echo "in place: ${new:0:16}, for the machines started from now on"
+    ;;
+out)
+    if [ "$now" != "$stock" ]; then
+        [ "$(sum_of "$kept")" = "$stock" ] ||
+            refuse "the copy of the installed virtax-vmm, $kept, is missing or is another file." \
+                "Once no machine runs here, virtax-install up puts the release's own back."
+        put "$kept"
+    fi
+    end_spares
+    echo "in place: ${stock:0:16}, as virtax's installer put it there"
+    left=
+    for pid in $(vmms); do
+        if is_ours "$(sum_of "/proc/$pid/exe")"; then left+=" $pid"; fi
+    done
+    [ -z "$left" ] || { echo "machines still run on a build of ours, as the processes$left" >&2; exit 3; }
+    ;;
+esac

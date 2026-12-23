@@ -1,0 +1,36 @@
+{
+  "clocks": {
+    "at most": {
+      "ticks": {
+        "went_back": 0,
+        "missed": 0,
+        "early": 0,
+        "late_share": 0.01,
+        "sleepers_late_share": 0.01,
+        "late_10ms": 2,
+        "log_apart_share": 0.000002,
+        "tsc_apart_share": 0.000002,
+        "date_set_ns": 1000000
+      },
+      "reads": {
+        "disk_over_10ms": 1
+      }
+    },
+    "only measured": {
+      "GenuineIntel, 2 processors": ["late_share", "sleepers_late_share"]
+    },
+    "disk seen owing at least": 20,
+    "caught when at least": {
+      "fault-overshoot": {"late_share": 0.9, "late_median_ns": 10000000},
+      "fault-kvm-clock": {"log_apart_share": 0.5},
+      "fault-timers": {"late_share": 0.5},
+      "fault-disk": {"disk_over_10ms": 2, "hops_disk_owed": 1},
+      "fault-last-tsc": {"tsc_back_crossing": 1},
+      "fault-last-timers": {"late_share": 0.25}
+    }
+  },
+  "speed": {
+    "at least": {"times": 300},
+    "at most": {"apart_share": 0.01}
+  }
+}
