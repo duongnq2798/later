@@ -70,18 +70,21 @@ there: exactly, unless `--steps` is given.
 The check is a command for `sh` in the fork, and passes when it ends with 0 within 30 s (`--ask-within`). It is asked in
 each fork before any time is skipped too: what fails there fails for being a fork, and not for its age.
 
-`later find` has a copy go on by a day at a time (`--every`), and asks it each time. When the check fails, it halves the
-day, always from the last point that was good. Days go in steps, which make timers late, and so they only tell where to
-look. When the check begins to fail is told by copies that go there exactly, to about a second, and it must fail in
-three of three. Up to three days ahead they go exactly from day 0 on. Farther ahead they do so from the last good point,
-and `later` says that late timers before it may have a part in it. A fault that has passed again by the time the check
-is asked is not seen.
+`later find` has a copy go on by a day at a time (`--every`), and asks it each time. Days go in steps, which make
+timers late, and so they only tell where to look. The day in which the check fails is halved in steps too, to two
+hours. From there on copies go exactly, always from the last point that was good, until about a second is left. Then
+two more have to pass 3 s before it and to fail at its end.
+
+Up to three days ahead, all of the way from day 0 is gone exactly for this. Farther ahead only what is near is, and
+`later` says that timers which were late before may have a part in what it found. A check that fails after steps and
+passes exactly proves nothing: `later` then goes on exactly, up to three days ahead, and ends with 3 if all is well
+there. What has passed again by the time the check is asked is not seen.
 
 The exit code is the verdict:
 
 | | |
 |---|---|
-| 0 | every fork got to its time, and the check, if there is one, passed there |
+| 0 | every fork got to its time, and the check, if there is one, passed there. After steps `later find` adds that timers were late |
 | 1 | the check failed in a fork, or its service ended or began again on the way |
 | 2 | refused, and nothing is left behind |
 | 3 | it cannot be told, or not for every time that was asked for. This is never shown as a 0 |
@@ -110,10 +113,12 @@ virtax. The order to skip goes the way of any call to a guest service, by `vx ma
 ## How it is proved
 
 The programs that watch, in [prove/guest](prove/guest), run inside the machine and know nothing of the skipping: they
-set a thousand timers, compare the TSC and five clocks of the kernel, read the disk, write to Postgres. In all groups
-but speed and find a look counts only if it finds the faults planted for it too. 12 of these 26 are in the skipping
-itself, in the vmm that is released, such as a hop that goes 20 ms too far, a clock left behind or a refusal by KVM half
-way. The others are in the machine. The vmm refuses an order for a fault unless root has made `/run/virtax/skip-faults`.
+set a thousand timers, compare the TSC and five clocks of the kernel, read the disk, write to Postgres. A look counts
+only if it finds the faults planted for it too, in all groups but speed. 12 of these 26 are in the skipping itself, in
+the vmm that is released, such as a hop that goes 20 ms too far, a clock left behind or a refusal by KVM half way. The
+others are in the machine. For `later find` faults come at a random second that it is not told, and beside the services
+from their images runs Node 10.8.0, which has to fail. The vmm refuses an order for a fault unless root has made
+`/run/virtax/skip-faults`.
 
 [prove/bars.json](prove/bars.json) says what is right and what is caught. Each group of `prove/` is run at GitHub, each
 round on a fresh machine. [results](results) keeps the rounds, also those that failed, and shows the worst figures of
