@@ -97,8 +97,8 @@ sleep or a capture, and this is left out for one that was skipped.
 
 Only copies are skipped, as there is no way back. The vmm refuses a machine that does not come from a point.
 
-The [patches](patches) are six, for virtax v0.1.17, and touch no other program of virtax. The order to skip goes the way
-of any call to a guest service, by `vx machine call`.
+The [patches](patches) are six, fit virtax v0.1.17, v0.1.18 and v0.1.19 as they are, and touch no other program of
+virtax. The order to skip goes the way of any call to a guest service, by `vx machine call`.
 
 ## How it is proved
 
@@ -118,6 +118,10 @@ of them beside their bars.
 - **It has not run on a server of its own yet**, only on GitHub's runners, which are virtual machines themselves.
 - It is for a machine that stands alone. A fork has no way out and another address, and what its service held open to
   others is lost to it. `later` counts these connections, and does not blame the time for a check that fails after.
+- Points and copies take room in virtax's storage pool. When less of it is free than virtax keeps for new disks, whatever
+  is written waits, in every machine. So `later` looks first, and refuses where the room may not do. To find a fault in
+  26 days takes about 6 GiB for a machine of 256 MiB, and `later rm` gives them back; about 0.2 GiB is kept by virtax for
+  each machine that was captured.
 - A machine that is busy is not skipped. One that writes to its disk all the time gets ahead about 40 times as fast as
   real time, and one that computes gets ahead no faster than it would.
 - What wakes up more often than every 10 ms keeps a machine from going in steps. It can only go exactly, which is much
