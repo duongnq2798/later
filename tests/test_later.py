@@ -2157,12 +2157,16 @@ class Find(Case):
                 self.assertIn("unavailable", [entry.get("failed") for entry in self.there()["log"]])
                 self.assertNotIn("what is left", ran.err)
                 self.assertNothingLeft()
-        self.cluster.unlink()
-        self.play(commands=[{"words": "machine remove *", **away}])
-        ran = self.find("--json")
-        self.assertEqual((ran.code, ran.answer["verdict"]), (0, "passed"), ran)
-        self.assertRegex(ran.err, r"the machine later-\S+ \(mch_\w+\) stays: no control node answers\n")
-        self.assertIn("\n`later rm web` removes what is left.\n", ran.err)
+        # What stays for good ends the find at its next try, for copies would pile up; after the last it does not matter.
+        for before, ends in ((0, (3, "unproven")), (3, (0, "passed"))):
+            with self.subTest(before):
+                self.cluster.unlink()
+                rules = [{"words": "machine remove *", "times": before}] * bool(before)
+                self.play(commands=[*rules, {"words": "machine remove *", **away}])
+                ran = self.find("--json")
+                self.assertEqual((ran.code, ran.answer["verdict"]), ends, ran)
+                self.assertRegex(ran.err, r"the machine later-\S+ \(mch_\w+\) stays: no control node answers\n")
+                self.assertIn("\n`later rm web` removes what is left.\n", ran.err)
 
     def test_a_list_that_is_refused_after_the_last_try(self):
         """What was found is told all the same, and the last good point stays."""
