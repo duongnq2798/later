@@ -143,8 +143,10 @@ request, the slowest 1% at most 3.5 ms later.
   is so with virtax's own `virtax-vmm`, and is not the skipping.
 - Who can call the cluster's API can skip any machine on the patched `virtax-vmm`, by `own_risk` an original too.
   `later` skips only what it made.
-- One worker, x86-64, virtax's own guest kernel, and no `put_away`. More than 2 processors were not tried, and 2 only in
-  the groups clocks and odd.
+- A machine with as many processors as its host leaves none to what skips it. With 4 on a host of 4, up to 1.4% of its
+  timers were 1 to 6 ms late on one kind of Xeon, and at most 0.5% on the five others that were met.
+- One worker, x86-64, virtax's own guest kernel, and no `put_away`. Machines of 2 processors were tried only in the
+  groups clocks and odd, of 4 only in clocks, and of more not at all.
 
 ## What was there before
 

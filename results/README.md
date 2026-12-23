@@ -73,8 +73,13 @@ nobody sets. In run 51330483356 the host's date was moved by 8 ms on purpose whi
 the machine seemed to move by 4 to 9 ms, and against the raw clock by less than 0.2 ms.
 [What the logs of that run say of it](51330483356-clock.txt) is kept here too.
 
-All that were set aside had a virtax-vmm that is still used, and bars that were changed since. Of the 9 that failed, 3 did
+All that were set aside had a virtax-vmm that is still used, and bars that were changed since. Of the 18 that failed, 3 did
 not catch a fault that skips past the disk: what it is known by was changed. In 2 a transaction took longer than the
 bar, on a host that was slow itself, which is now told apart by the host's clock. In 4 `later find` named up to 11 s in
 place of one, which was mended in `later`, or left more in virtax's pool than a bar allowed that is there no more.
+
+The other 9 were of **clocks-four**, whose own bars were set by its first 23 rounds. The 12 that count were made after
+that. It had begun with the bars of 1 and 2 processors. By these 6 rounds did not catch a fault, as with 4 processors it
+shows less often, and in 3 on a Xeon 8573C up to 1.2% of the timers were 1 ms late or more. In none of the 35 did a clock
+go back or was a timer lost or early, but where a fault was planted.
 
