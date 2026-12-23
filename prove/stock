@@ -69,11 +69,13 @@ is() {
             ask=$check ;;
         fault-old-node) image=library/node:10.8.0-alpine words=(-- node -e "$service")
             ask=$check ;;
-        vault) image=hashicorp/vault:2 words=(--env VAULT_DEV_ROOT_TOKEN_ID=root)
+        vault) image=hashicorp/vault:2.2 words=(--env VAULT_DEV_ROOT_TOKEN_ID=root)
             ask='export VAULT_ADDR=http://127.0.0.1:8200 VAULT_TOKEN=root; vault kv put secret/asked at="$(date +%s)" > /dev/null && vault kv get -field=at secret/asked' ;;
-        prometheus) image=prom/prometheus:latest
+        consul) image=hashicorp/consul:2.1
+            ask='consul kv put asked "$(date +%s)" > /dev/null && consul kv get asked' ;;
+        prometheus) image=prom/prometheus:v3
             ask='wget -qO- "127.0.0.1:9090/api/v1/query?query=up" | grep "\"1\""' ;;
-        gitea) image=gitea/gitea:latest words=(--env GITEA__security__INSTALL_LOCK=true)
+        gitea) image=gitea/gitea:28 words=(--env GITEA__security__INSTALL_LOCK=true)
             ask='wget -qO- 127.0.0.1:3000/api/healthz | grep "\"status\": \"pass\""' ;;
         *) refuse "there is no service $1 here" ;;
     esac
@@ -83,7 +85,7 @@ sql='-h 127.0.0.1 -uroot -pidle -Ne "create database if not exists later; create
 case $group in
     stock-data) all=(mongo postgres mariadb rabbitmq mysql redis valkey nats memcached fault-old-node) ;;
     stock-web) all=(traefik caddy registry nginx httpd haproxy node fault-old-node) ;;
-    stock-apps) all=(prometheus gitea vault fault-old-node) ;;
+    stock-apps) all=(consul prometheus gitea vault fault-old-node) ;;
     *) refuse "no such group: $group" ;;
 esac
 

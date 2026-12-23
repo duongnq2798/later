@@ -194,7 +194,7 @@ GROUPS = {
         " the registry 3 and Node 24.",
         SERVICES,
     ),
-    ("stock-apps", 1): ("So do Prometheus, Gitea and Vault 2.", SERVICES),
+    ("stock-apps", 1): ("So do Consul 2.1, Prometheus 3, Gitea 28 and Vault 2.2.", SERVICES),
     ("try", 1): (
         "`./try` finds the timer of Node 10.8.0 that stops after 2^31 ms, and none in 10.9.0. The two machines that it"
         " forks run on.",

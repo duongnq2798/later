@@ -69,7 +69,7 @@ FOUND = ["by-uptime", "by-date", "by-its-end", "node-10.8.0"]
 STOCK = {
     "stock-data": "redis valkey postgres mariadb mongo rabbitmq nats memcached mysql fault-old-node".split(),
     "stock-web": "nginx httpd haproxy caddy traefik registry node fault-old-node".split(),
-    "stock-apps": "prometheus gitea vault fault-old-node".split(),
+    "stock-apps": "consul prometheus gitea vault fault-old-node".split(),
 }
 RUNS = {
     "clocks": {1: ON_ONE, 2: ON_TWO},
