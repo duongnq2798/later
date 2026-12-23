@@ -16,8 +16,8 @@ export LAB=${LAB:-$HOME/later-virtax}
 out=$here/out/try
 log=$out/log
 storage=/var/lib/virtax/storage
-# What the disks and points of one run have room in, with some to spare, and
-# what virtax itself and the packages it needs take when it is installed.
+# The disks and points of a run take 1 GiB, and virtax with the packages that it
+# needs somewhat more: the rest is to spare.
 room=$((4 << 30))
 virtax_room=$((3 << 30))
 

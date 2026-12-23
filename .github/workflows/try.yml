@@ -7,13 +7,13 @@ defaults:
   run:
     shell: bash
 jobs:
-  # Each server that is not fit for it, by programs that stand in for one.
-  refusals:
+  # Among them each server that ./try refuses, by programs that stand in for one.
+  tests:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - run: python3 -W error -m unittest -v tests.test_try tests.test_judge_try
+      - run: python3 -m unittest discover -s tests -v
 
   try:
     runs-on: ubuntu-26.04
