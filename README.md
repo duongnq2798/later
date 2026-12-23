@@ -167,10 +167,10 @@ last two hours of each half. Nineteen got there and do their work, and in none d
 
 | | until day 50 |
 |---|---|
-| nginx 1, Apache httpd 2, HAProxy, Caddy 2, Traefik 3, registry 3, Node 24, Redis 8, Valkey 9, Postgres 18, MariaDB 12, NATS 2, memcached 1 | 1 to 4 minutes |
-| RabbitMQ 4 | 4 to 6 minutes |
-| MongoDB 8, Gitea 28, Prometheus 3, Vault 2.2 | 6 to 14 minutes |
-| Consul 2.1 | 18 to 39 minutes |
+| nginx 1, Apache httpd 2, HAProxy, Caddy 2, Traefik 3, registry 3, Node 24, Redis 8, Valkey 9, Postgres 18, MariaDB 12, memcached 1 | 1 to 4 minutes |
+| NATS 2, RabbitMQ 4 | 3 to 6 minutes |
+| MongoDB 8, Gitea 28, Prometheus 3, Vault 2.2 | 7 to 14 minutes |
+| Consul 2.1 | 26 to 33 minutes |
 | MySQL 9 | `later fork` says that it cannot get there: it wakes up all the time |
 
 Those that keep things had to write one more and to have all that were written before, and the others to serve what they
