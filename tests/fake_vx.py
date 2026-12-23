@@ -14,9 +14,10 @@ alone.
 
 THE CLUSTER is one JSON object. networks, disks, points and machines hold, by id,
 what vx prints of them. log has an entry for each command that vx could read, in
-the order they began: its words, the kind of failure when the cluster refused it
-as `failed`, and how many machines, running, points, disks and networks there
-were when it was done; a point's own frozen disks do not count.
+the order they began: its words, the session that this vx was in, which is 0 on
+Windows, the kind of failure when the cluster refused it as `failed`, and how many
+machines, running, points, disks and networks there were when it was done; a
+point's own frozen disks do not count.
 
 THE SCENARIO is one JSON object, and each of its keys may be left out. Times are
 in seconds, and may be fractions. An age is a machine's uptime.
@@ -53,6 +54,7 @@ A rule of `commands`:
 Of a machine:
   patched       false: its vmm does not know of `later`
   lacks         programs that its image does not have: ["sh"]
+  warns         what its sh prints to its errors before it does anything
   process       what its first process is called, node unless given
   listens       ["[::]:8080"] unless given
   connections   ["10.64.0.2:41000 10.64.0.9:5432"], each its own end and the
@@ -66,6 +68,9 @@ Of a machine:
                 exits: virtax stops the machine. restarts: in the same machine.
                 reboots: the whole machine, which is then no copy any more.
                 "strode" as below may stand here too.
+  once_ended    when it ended itself it is "stopped" at once; or "ending" or
+                "missing" to all who want something in it, until `machine get`
+                has said twice more that it runs
   check         rules for what a command that is run in it answers
   trips         rules for how it is skipped
 
@@ -81,6 +86,9 @@ A rule of `check`:
   takes         how long it runs; --timeout kills it
   hangs         true: the machine never answers, --timeout or not
   does          what this has the service do, as in `service`
+  unbegun       init cannot begin the command, and this is why
+  looks         true: the rule is for the commands by which `later` looks at the
+                machine, and for no other. What it does not say goes as ever.
 
 A rule of `trips`:
   from, strode  as above
@@ -350,7 +358,8 @@ class Cluster:
             self.begin(**original)
         if self.entry is None:
             self.entry = len(self.all["log"])
-            self.all["log"].append({"words": self.words})
+            session = os.getsid(0) if hasattr(os, "getsid") else 0
+            self.all["log"].append({"words": self.words, "session": session})
         self.settle()
         return self
 
@@ -476,10 +485,13 @@ class Cluster:
         for _, what, id in sorted(due, key=lambda one: one[0]):
             if any(id in self.all[things] for things in THINGS):
                 getattr(self, what)(id)
-        for id, machine in self.machines.items():
-            if machine["phase"] == "running":
+        for id in self.machines:
+            if self.alive(id):
                 self.live(id, 0 if self.scenario.get("still") else self.now - self.guests[id]["at"])
                 self.guests[id]["at"] = self.now
+
+    def alive(self, id):
+        return self.machines[id]["phase"] == "running" and "ended" not in self.guests[id]
 
     def live(self, id, by, trip=False, strides=False):
         """Lets a machine's clocks go on by `by` ns, and its service do what it
@@ -506,6 +518,13 @@ class Cluster:
                 return went, does
 
     def exits(self, id):
+        if self.how(id).get("once_ended", "stopped") == "stopped":
+            self.stopped(id)
+        else:
+            self.guests[id]["ended"] = 2
+
+    def stopped(self, id):
+        self.guests[id].pop("ended", None)
         self.machines[id] |= {"phase": "stopped", "wanted": "stopped"}
         self.machines[id].pop("on", None)
         for point in self.points.values():
@@ -541,7 +560,7 @@ class Cluster:
         """cluster/src/apply.rs:5008"""
         machine = self.machines[id]
         why = f"its point {machine.pop('from')} failed: {why}"
-        self.exits(id)
+        self.stopped(id)
         machine["calledOff"] = {"doing": "start", "why": why}
 
     def ready(self, id):
@@ -841,7 +860,13 @@ def point_remove(cluster, said, out):
 @command("machine get", "MACHINE")
 def machine_get(cluster, said, out):
     with cluster:
-        return cluster.find("machine", said["machine"])
+        machine = cluster.find("machine", said["machine"])
+        guest = cluster.guests[machine["id"]]
+        if "ended" in guest:
+            guest["ended"] -= 1
+            if guest["ended"] < 0:
+                cluster.stopped(machine["id"])
+        return machine
 
 
 @command("machine list", **DESCRIBE, on=str, phase=str, kind=str, network=str, disk=str)
@@ -857,6 +882,17 @@ def machine_list(cluster, said, out):
 
     with cluster:
         return {"machines": [machine for machine in matching(cluster.machines, said) if fits(machine)]}
+
+
+@command("machine update", "MACHINE", **DESCRIBE)
+def machine_update(cluster, said, out):
+    """What is given takes the place of what there was, all labels at once
+    (cluster/src/apply.rs:354, 1058)."""
+    given = {"name": said["name"], "labels": dict(said["label"]), "tags": list(dict.fromkeys(said["tag"]))}
+    with cluster:
+        machine = cluster.find("machine", said["machine"])
+        machine |= {key: value for key, value in given.items() if value or value == ""}
+        return machine
 
 
 @command("machine capture", "MACHINE", **DESCRIBE)
@@ -988,7 +1024,7 @@ def machine_stop(cluster, said, out):
                 machine.pop(key, None)
         elif machine["wanted"] != "stopped":
             cluster.guests[id]["called_off"] = True
-            cluster.soon(cluster.how(id).get("stop_takes", 0.1), "exits", id)
+            cluster.soon(cluster.how(id).get("stop_takes", 0.1), "stopped", id)
         machine["wanted"] = "stopped"
         if not said["wait"]:
             answer = {"machine": id, "wanted": "stopped"}
@@ -1054,6 +1090,12 @@ def reached(cluster, id):
     machine = cluster.find("machine", id)
     if machine["phase"] != "running":
         raise wrong_phase(phase=machine["phase"])
+    if not cluster.alive(id):
+        # First its vmm says so, and then its worker knows of no vmm of it any more.
+        if cluster.how(id)["once_ended"] == "missing":
+            raise Failure("missing", "no such machine", machine=id)  # worker/bin/src/reach.rs:60
+        reason = "the machine is ending: it ended itself, and its disks are being let go"
+        raise Failure("conflict", reason)  # worker/vmm/src/orders.rs:214
     return machine
 
 
@@ -1075,15 +1117,23 @@ def machine_exec(cluster, said, out):
         machine = reached(cluster, said["machine"])
         id, how = machine["id"], cluster.how(machine["id"])
         guest = cluster.guests[id]
+        looks = "/proc/" in script or script.split()[:1] in (["date"], ["hostname"])
+
+        def fits(rule):
+            return rule.get("looks", False) == looks and holds(rule, guest, script)
+
+        answer = cluster.first(how.get("check", []), f"{id} check", fits)
+        if looks:
+            answer = dict(zip(("says", "errors", "code"), looked_at(script, machine, guest, how))) | answer
         if words[0] in how.get("lacks", []):
-            answer = {"errors": f"cannot run {words[0]}: No such file or directory (os error 2)\n", "code": 127}
-        elif "/proc/" in script or script.split()[:1] in (["date"], ["hostname"]):
-            answer = dict(zip(("says", "errors", "code"), looked_at(script, machine, guest, how)))
-        else:
-            answer = cluster.first(how.get("check", []), f"{id} check", lambda rule: holds(rule, guest, script))
+            answer = {"unbegun": "No such file or directory (os error 2)"}
         if answer.get("does"):
             getattr(cluster, answer["does"])(id)
         was = cluster.guests[id]["boot"], cluster.guests[id]["start"]
+    if "unbegun" in answer:  # guest/init/src/exec.rs:483
+        answer = {"errors": f"cannot run {' '.join(words)}: {answer['unbegun']}\n", "code": 127}
+    elif "warns" in how and words[0] == "sh":
+        out.item({"errors": base64.b64encode(how["warns"].encode()).decode()})
     output = answer.get("says", "").encode()
     output = b"x" * (answer.get("size", 0) - len(output)) + output
     for at in range(0, len(output), 64000):
@@ -1113,7 +1163,7 @@ def machine_exec(cluster, said, out):
     if takes:
         # The command ends with the service, whose processes it is among.
         with cluster:
-            there = cluster.machines.get(id, {}).get("phase") == "running"
+            there = id in cluster.machines and cluster.alive(id)
             if not there or was != (cluster.guests[id]["boot"], cluster.guests[id]["start"]):
                 exited = {"signal": "kill"}
     out.item({"exited": exited})
@@ -1212,7 +1262,7 @@ def travel(cluster, id, asked, out):
         with cluster:
             off = cluster.guests.get(id, {"called_off": True}).get("called_off")
             # Its own clock may have come there between two messages as well.
-            ended = None if off or cluster.machines[id]["phase"] == "running" else "exits"
+            ended = None if off or cluster.alive(id) else "exits"
             if not off and not ended:
                 went, ended = cluster.live(id, gets * part // (says + 1) - gone, trip=True, strides=bool(stride))
                 gone += went
@@ -1320,15 +1370,16 @@ def run(cluster, words, out):
 KEYS = {
     "scenario": "originals still node hostServices commands machines",
     "commands": "words times delay refuse linger cut without exit",
-    "machines": "patched lacks process listens connections start capture start_takes stop_takes capture_takes"
-    " service check trips",
+    "machines": "patched lacks warns process listens connections start capture start_takes stop_takes capture_takes"
+    " service once_ended check trips",
     "service": "at does strode",
-    "check": "ask from strode times says errors size code signal takes hangs does",
+    "check": "ask from strode times says errors size code signal takes hangs does unbegun looks",
     "trips": "from strode times gets says every end why last does does_after date uptime",
 }
 WORDS = {
     "start": ("runs", "waits", "hangs", "ends", "called off"),
     "capture": ("kept", "waits", "fails"),
+    "once_ended": ("stopped", "ending", "missing"),
     "does": ("exits", "restarts", "reboots", None),
 }
 

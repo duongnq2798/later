@@ -345,6 +345,16 @@ class Rules(Fake):
         fork = self.did("machine", "get", self.made(point, "later-1"))
         self.assertEqual((fork["labels"], fork["tags"]), ({"team": "red"}, ["prod"]))
 
+    def test_what_a_machine_is_called_can_be_changed(self):
+        self.play(originals=[{"labels": {"team": "red", "of": "x"}, "tags": ["prod"]}])
+        web = self.web()["id"]
+        changed = self.did("machine", "update", web, "--label", "a=b", "--label", "c=d")
+        self.assertEqual((changed["name"], changed["labels"], changed["tags"]), ("web", {"a": "b", "c": "d"}, ["prod"]))
+        self.assertEqual(self.did("machine", "update", web, "--name", "", "--tag", "x")["name"], "")
+        kept = self.did("machine", "get", web)
+        self.assertEqual((kept["name"], kept["labels"], kept["tags"]), ("", {"a": "b", "c": "d"}, ["x"]))
+        self.assertEqual(self.refused(3, "machine", "update", "mch_0", "--name", "x")["reason"], "no such machine")
+
     def test_things_are_found_by_name_label_and_tag(self):
         self.did("network", "create", "--name", "a", "--label", "run=1", "--label", "of=x", "--tag", "later")
         self.did("network", "create", "--name", "b", "--label=run=2", "--tag", "later")
@@ -535,7 +545,32 @@ class Machines(Fake):
         self.assertEqual(self.ask(web, "killed").code, 137)
         no_shell = self.ask(web)
         self.assertEqual((no_shell.code, no_shell.side("errors")),
-                         (127, "cannot run sh: No such file or directory (os error 2)\n"))
+                         (127, "cannot run sh -c check: No such file or directory (os error 2)\n"))
+
+    def test_init_may_not_begin_a_command(self):
+        full = "Cannot allocate memory (os error 12)"
+        self.play(machines={"web": {"check": [{"unbegun": full, "times": 1}, {"looks": True, "unbegun": full}]}})
+        web = self.web()["id"]
+        for script in ("true", "cat /proc/uptime"):
+            ran = self.ask(web, "sh", "-c", script)
+            self.assertEqual((ran.code, ran.side("output")), (127, ""))
+            self.assertEqual(ran.side("errors"), f"cannot run sh -c {script}: {full}\n")
+        self.assertEqual(self.ask(web).code, 0)
+
+    def test_a_sh_that_warns_does_so_first(self):
+        self.play(machines={"web": {"warns": "sh: warning\n"}})
+        web = self.web()["id"]
+        ran = self.ask(web, "sh", "-c", "cat /proc/uptime")
+        self.assertEqual([list(line) for line in ran.lines], [["errors"], ["output"], ["exited"]])
+        self.assertEqual(ran.side("errors"), "sh: warning\n")
+        self.assertEqual(self.ask(web, "cat", "/proc/uptime").side("errors"), "")
+
+    def test_what_happens_while_it_is_looked_at(self):
+        """The look is answered all the same, and a rule for looks is for no other command."""
+        self.play(still=True, machines={"web": {"check": [{"looks": True, "does": "restarts"}]}})
+        web = self.web()["id"]
+        self.ask(web)
+        self.assertEqual([self.look(web)["start"] for _ in range(2)], [47, 6000])
 
     def test_a_service_that_dies_while_it_is_asked(self):
         self.play(machines={"*": {"check": [{"does": "exits", "signal": "kill"}]}})
@@ -543,6 +578,30 @@ class Machines(Fake):
         self.assertEqual(self.ask(web).code, 137)
         gone = self.ask(web)
         self.assertEqual((gone.code, gone.failure["phase"]), (125, "stopped"))
+
+    def test_a_machine_that_ended_is_not_stopped_at_once(self):
+        for ended, code, reason in (
+            ("ending", 4, "the machine is ending: it ended itself, and its disks are being let go"),
+            ("missing", 3, "no such machine"),
+        ):
+            with self.subTest(ended):
+                self.cluster.unlink(missing_ok=True)
+                self.play(machines={"web": {"once_ended": ended, "check": [{"does": "exits"}]}})
+                web = self.web()["id"]
+                self.assertEqual(self.ask(web).code, 0)
+                gone = self.ask(web)
+                self.assertEqual((gone.code, gone.failure["reason"], "phase" in gone.failure), (125, reason, False))
+                self.assertEqual(self.skip(web).code, code)
+                phases = [self.did("machine", "get", web)["phase"] for _ in range(3)]
+                self.assertEqual(phases, ["running", "running", "stopped"])
+                self.assertEqual(self.ask(web).failure["phase"], "stopped")
+
+    def test_a_machine_that_ended_can_be_stopped(self):
+        self.play(machines={"web": {"once_ended": "ending", "check": [{"does": "exits"}]}})
+        web = self.web()["id"]
+        self.ask(web)
+        self.did("machine", "stop", web, "--force", "--wait")
+        self.assertEqual(self.did("machine", "get", web)["phase"], "stopped")
 
     def test_a_service_that_dies_by_its_own_clock_takes_the_check_with_it(self):
         self.play(originals=[{"age": 0}], machines={"web": {
@@ -841,7 +900,7 @@ class Scenarios(Fake):
         self.assertEqual([entry["machines"] for entry in log[-4:]], [1, 2, 2, 1])
         last = log[-1]
         self.assertEqual(last["words"][:2], ["machine", "remove"])
-        self.assertEqual({key: last[key] for key in last if key != "words"},
+        self.assertEqual({key: last[key] for key in last if key not in ("words", "session")},
                          {"machines": 1, "running": 1, "points": 1, "disks": 1, "networks": 2})
 
     def test_nodes_and_host_services(self):
