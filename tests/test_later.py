@@ -1534,6 +1534,46 @@ class Find(Case):
                 asked = self.assertOnlyThePointLeft(ran.answer)["asked"] / S
                 self.assertAlmostEqual(asked, 61, delta=2)
                 self.fails(ran, asked + alone)
+                # One that was asked shortly before passes there, and that tells what kind of a fault it is.
+                self.assertIs(ran.answer["only_when_nobody_asks"], True)
+                self.assertRegex(ran.answer["why"], r"; a copy that was asked \d\d s before that passed there, so it")
+        self.cluster.unlink()
+        self.play(**fate(check=[{"from": self.AGE, "code": 1}]))
+        ran = self.find("--json")
+        self.assertIs(self.fails(ran, self.AGE)["only_when_nobody_asks"], False)
+        self.assertNotIn("nobody asks", ran.answer["why"])
+
+    def test_a_fault_that_goes_when_somebody_asks_and_slow_copies(self):
+        """A copy that is well only at its second question has all be asked at their beginning. That hides such a fault,
+        and so it is no 0 without a word."""
+        quiet, once = {"unasked": 3600 + 1234.5, "code": 1, "says": "expired"}, {"times": 1, "code": 1}
+        self.play(machines={"later-*": {"check": [quiet]}, "later-*-copy-4": {"check": [once, quiet]}})
+        ran = self.find("--json")
+        self.assertEqual((ran.code, ran.answer["verdict"]), (3, "unproven"), ran)
+        self.assertRegex(ran.answer["why"], (
+            r"^it failed at \+2h\S*s \(uptime 726\d s\): expired; and passed there in a copy that was asked at its"
+            r" beginning\. Either"
+        ))
+        self.assertNothingLeft()
+        self.cluster.unlink()
+        self.play(machines={"later-*": {"check": [quiet]}, "later-*-copy-1": {"check": [once, quiet]}})
+        ran = self.find("--json")
+        self.assertEqual(ran.code, 0, ran)
+        self.assertIn("; copies were slow to pass and so were asked at their beginning too: ", ran.answer["why"])
+
+    def test_the_second_comparison_cannot_be_told(self):
+        self.play(**fate(check=[{"from": self.AGE, "code": 1}]))
+        self.find("--json")
+        number = len(self.commands("machine", "create")) - 4
+        self.cluster.unlink()
+        fault = {"check": [{"from": self.AGE, "code": 1}]}
+        self.play(machines={"later-*": fault, f"later-*-copy-{number}": {"start": "called off"}})
+        ran = self.find("--json")
+        self.assertEqual((ran.code, ran.answer["failed_of_3"]), (3, 3), ran)
+        self.assertRegex(ran.answer["why"], (
+            r"^whether a copy of the last good point is well at all cannot be told: the fork was not started"
+        ))
+        self.assertOnlyThePointLeft(ran.answer)
 
     def test_copies_that_need_a_while_to_be_well(self):
         """What fails then does not fail for the time, and each copy is waited for once that is known."""
@@ -2299,6 +2339,15 @@ class Find(Case):
         self.assertEqual((ran.code, ran.answer["verdict"]), (3, "unproven"), ran)
         self.assertIn("had lost its connections to other machines", ran.answer["why"])
         self.assertEqual(ran.answer["connections_lost"], 1)
+        self.assertNothingLeft()
+
+    def test_connections_that_have_timed_out_in_a_later_point(self):
+        """What was lost on day 0 may be why a later copy fails, that has nothing of it any more."""
+        web, ill = {"connections": ["10.64.0.2:41000 10.64.0.9:5432"]}, {"check": [{"from": self.AGE, "code": 1}]}
+        self.play(machines={"web": web, "later-*": ill, "later-*-copy-1": ill | web})
+        ran = self.find("--json")
+        self.assertEqual((ran.code, ran.answer["connections_lost"]), (3, 1), ran)
+        self.assertIn("had lost its connections to other machines", ran.answer["why"])
         self.assertNothingLeft()
 
     def test_what_is_refused(self):
