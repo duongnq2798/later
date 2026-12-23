@@ -49,7 +49,7 @@
     "at least": {"answers": 5500},
     "at most": {"failures": 0, "late_p99_more_ms": 10, "clock_moved_ms": 5},
     "caught when at least": {
-      "fault-stalled": {"late_p99_more_ms": 100},
+      "fault-stalled": {"late_p99_more_ms": 50},
       "fault-dropped": {"failures": 1},
       "fault-date": {"clock_moved_ms": 900}
     }

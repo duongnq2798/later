@@ -41,7 +41,7 @@ RUNS = [
     copies(1),
     copies(2),
     copies(4),
-    {"run": "fault-stalled", "saw": {"still": window(), "then": window(asked=2000, p99=(110,))}},
+    {"run": "fault-stalled", "saw": {"still": window(), "then": window(asked=2000, p99=(102,))}},
     {"run": "fault-dropped", "saw": {"still": window(), "then": window(**SHORT, failed=1)}},
     {"run": "fault-date", "saw": {"still": window(), "then": window(**SHORT, clock=(-1.2, -1000))}},
 ]

@@ -10,14 +10,14 @@ out=${1:?prove/serving OUT}
 : "${VMM:?the vmm to put back in place}"
 
 # window SECONDS [COMMAND...]: $seen is how the machine served for so long. The
-# command runs when 5 s of them are over.
+# command runs when 10 s of them are over.
 window() {
     local seconds=$1 asking
     shift
     python3 "$prove/ask.py" "$address:8080" "$seconds" > "$out/window.json" &
     asking=$!
     if [ $# != 0 ]; then
-        sleep 5
+        sleep 10
         "$@" > /dev/null
     fi
     wait "$asking"

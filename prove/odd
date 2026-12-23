@@ -88,16 +88,15 @@ at_rest() {
     printf 'going: %s\nrest: %s\n' "$going" "$rest"
 }
 
-# state MACHINE: its phase, whether it answers, and what comes of capturing it.
+# state MACHINE: whether a point of it can be made and kept, or why not; whether
+# it answers; and its phase.
 state() {
-    local answers=false point
-    if inside "$1" true > /dev/null 2>&1; then answers=true; fi
-    if point=$(vx machine capture "$1" --name state --label "$label" --json 2> "$out/refusal.txt"); then
-        timeout 90 vx point wait "$(field id <<< "$point")" > /dev/null
-    else
-        point=$(< "$out/refusal.txt")
-    fi
-    object phase="$(vx machine get "$1" --json | field phase)" answers:="$answers" capture:="$point"
+    local id kept=true why="$out/refusal.txt" answers=true
+    : > "$why"
+    { id=$(vx machine capture "$1" --name state --label "$label" --json 2> "$why") &&
+        timeout 90 vx point wait "$(field id <<< "$id")" > /dev/null 2> "$why"; } || kept=false
+    inside "$1" true > /dev/null 2>&1 || answers=false
+    object kept:="$kept" why="$(< "$why")" answers:="$answers" phase="$(vx machine get "$1" --json | field phase)"
 }
 
 mine= theirs=
@@ -224,8 +223,11 @@ sleep 2
 before=$(state "$copy")
 # KVM's refusal to move the clock of the second processor, as is ordered.
 told=$(skip "$copy" 8 --span 60)
-sleep 2
-row=$(object before:="$before" after:="$(state "$copy")")
+# Its vmm has ended it by now, but it takes virtax a moment to say so.
+at_once=$(state "$copy")
+has_stopped() { [ "$(vx machine get "$1" --json | field phase)" = stopped ]; }
+soon 30 "the machine's end" has_stopped "$copy"
+row=$(object before:="$before" at_once:="$at_once" after:="$(state "$copy")")
 printf 'told: %s\nsaw: %s\n' "$told" "$row"
 keep "$twos" broken "$row" "$told"
 

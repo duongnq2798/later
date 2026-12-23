@@ -39,7 +39,10 @@ import json, sys
 made = {}
 for word in sys.argv[1:]:
     key, _, value = word.partition("=")
-    made[key.removesuffix(":")] = json.loads(value) if key.endswith(":") else value
+    try:
+        made[key.removesuffix(":")] = json.loads(value) if key.endswith(":") else value
+    except ValueError:
+        sys.exit(f"{key[:-1]} is not JSON: {value!r}")
 print(json.dumps(made))' "$@"
 }
 

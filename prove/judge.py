@@ -295,21 +295,25 @@ def by_clocks(name, saw):
 
 def broken(saw, told):
     """What is wrong with a machine whose clocks were moved in part: it must have
-    ended there and then. The same look must have seen it well before."""
-    before, after = saw["before"], saw["after"]
-    if before["phase"] != "running" or not before["answers"] or "id" not in before["capture"]:
+    ended there and then, and left no point of itself. The same look must have
+    seen it well before."""
+    before, at_once, after = saw["before"], saw["at_once"], saw["after"]
+    if not before["kept"] or not before["answers"] or before["phase"] != "running":
         raise ProvesNothing(f"the machine was not well before: {before}")
     if not told or "failed" in told:
         raise ProvesNothing(f"the order to skip was not answered: {told}")
     wrong = []
     if told["end"] != "BROKEN" or "as was ordered" not in told["why"]:
         wrong.append(f"NOT CAUGHT: the trip ended as {told['end']}: {told['why']}")
+    for when, look in (("right then", at_once), ("later on", after)):
+        if look["kept"]:
+            wrong.append(f"a point of it was kept {when}")
+        if look["answers"]:
+            wrong.append(f"it answers {when}")
     if after["phase"] != "stopped":
-        wrong.append(f"the machine is {after['phase']}, and not stopped")
-    if after["answers"]:
-        wrong.append("the machine still answers")
-    if after["capture"].get("phase") != "stopped":
-        wrong.append(f"a capture of it was not refused for being stopped: {after['capture']}")
+        wrong.append(f"it is {after['phase']}, and not stopped")
+    if '"phase":"stopped"' not in after["why"]:
+        wrong.append(f"the capture was not refused for its being stopped: {after['why']}")
     return wrong
 
 

@@ -91,8 +91,12 @@ TWO = [
     {
         "run": "broken",
         "saw": {
-            "before": {"phase": "running", "answers": True, "capture": {"id": "pnt_7"}},
-            "after": {"phase": "stopped", "answers": False, "capture": {"failure": "conflict", "phase": "stopped"}},
+            "before": {"kept": True, "why": "", "answers": True, "phase": "running"},
+            "at_once": {"kept": False, "why": "error: the point could not be kept", "answers": False, "phase": "running"},
+            "after": {
+                "kept": False, "why": '{"failure":"conflict","phase":"stopped","reason":"the machine cannot do this"}',
+                "answers": False, "phase": "stopped",
+            },
         },
         "told": {"end": "BROKEN", "why": "KVM refused to move the clock of processor 1, as was ordered"},
     },
@@ -184,15 +188,19 @@ class Odd(unittest.TestCase):
         self.saw("date-back", "NOT CAUGHT: date_apart_s is 0", clocks=[None, {"fork": [4000, 5000], "original": [500, 1500]}])
 
     def test_a_machine_whose_clocks_were_moved_in_part_must_have_ended(self):
-        def after(**seen):
-            return lambda run: run["saw"]["after"].update(seen)
+        def at(look, **seen):
+            return lambda run: run["saw"][look].update(seen)
 
         self.says("broken", "NOT CAUGHT: the trip ended as THERE", lambda run: run["told"].update(end="THERE"))
         self.says("broken", "NOT CAUGHT: the trip ended as BROKEN", lambda run: run["told"].update(why="for another reason"))
-        self.says("broken", "is running, and not stopped", after(phase="running"))
-        self.says("broken", "still answers", after(answers=True))
-        self.says("broken", "a capture of it was not refused", after(capture={"id": "pnt_8"}))
-        self.says("broken", "proves nothing: .* was not well before", lambda run: run["saw"]["before"].update(answers=False))
+        self.says("broken", "it is running, and not stopped", at("after", phase="running"))
+        self.says("broken", "it answers later on", at("after", answers=True))
+        self.says("broken", "it answers right then", at("at_once", answers=True))
+        self.says("broken", "a point of it was kept right then", at("at_once", kept=True))
+        self.says("broken", "a point of it was kept later on", at("after", kept=True))
+        self.says("broken", "not refused for its being stopped: no room", at("after", why="no room"))
+        self.says("broken", "proves nothing: the machine was not well before", at("before", answers=False))
+        self.says("broken", "proves nothing: the machine was not well before", at("before", kept=False))
         self.says("broken", "proves nothing: the order to skip was not answered", lambda run: run.update(told=None))
 
 
