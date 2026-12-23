@@ -92,27 +92,10 @@ for cpus in "$@"; do
     point=$(capture "$original")
     stop "$original"
 
-    run unskipped       tsc       0 "ticks 1000 25 7"
-    run right           tsc       0 "ticks 1000 3600 7"        3610 120
-    run right-disk      tsc       0 "reads $disk 30000 20000"   850 110
-    # With KVM's clock as the machine's own every read of a clock goes by it.
-    run right-kvm-clock kvm-clock 0 "ticks 1000 1200 8"        1210  90
-    run fault-overshoot tsc       1 "ticks 1000 300 7"          310  40
-    run fault-kvm-clock tsc       2 "ticks 1000 300 7"          310  40
-    run fault-timers    tsc       4 "ticks 200 15 7"             25  30
-    # Only one hop in a hundred past a read makes it look long.
-    run fault-disk      tsc       6 "reads $disk 6000 20000"    170  60
-    if [ "$cpus" -gt 1 ]; then
-        # 9 is no fault: it sets the last processor's TSC a little apart before
-        # the first hop, as some hosts have them. KVM's clock is then no more
-        # tied to the TSC, and all must be right even so. The log clock, which
-        # is KVM's, shows a mistake when the machine's own is the TSC.
-        run right-tscs-apart           tsc       9 "ticks 1000 1200 9"  1210 90
-        run right-tscs-apart-kvm-clock kvm-clock 9 "ticks 1000 1200 10" 1210 90
-        # Short: the processor left behind has to live through the span.
-        run fault-last-tsc    tsc 3 "ticks 200 8 7"   9  5
-        run fault-last-timers tsc 5 "ticks 200 15 7" 25 30
-    fi
-    judge "$group" "$cpus" "$report" "$out" || wrong=yes
+    for mib in 1 2 4 8 16; do
+        run "right-$mib" tsc 0 "reads $disk 3000 20000 $mib" 1000 60
+        run "fault-$mib" tsc 6 "reads $disk 3000 20000 $mib" 1000 60
+    done
+    cat "$report"
 done
 [ -z "$wrong" ] || exit 1

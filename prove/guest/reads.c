@@ -15,7 +15,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define BLOCK (1 << 20)
+static size_t BLOCK = 1 << 20;
 
 static int64_t now(void)
 {
@@ -32,7 +32,9 @@ static int by_size(const void *a, const void *b)
 
 int main(int argc, char **argv)
 {
-	int count = argc == 4 ? atoi(argv[2]) : 0;
+	int count = argc >= 4 ? atoi(argv[2]) : 0;
+	if (argc == 5)
+		BLOCK = (size_t)atoi(argv[4]) << 20;
 	if (count < 1) {
 		fprintf(stderr, "reads DISK COUNT MICROSECONDS\n");
 		return 2;
@@ -42,7 +44,7 @@ int main(int argc, char **argv)
 		perror(argv[1]);
 		return 2;
 	}
-	int64_t blocks = lseek(disk, 0, SEEK_END) / BLOCK;
+	int64_t blocks = lseek(disk, 0, SEEK_END) / (int64_t)BLOCK;
 	int64_t *took = calloc(count, sizeof *took);
 	void *block;
 	if (blocks < 2 || !took || posix_memalign(&block, 4096, BLOCK)) {
@@ -56,7 +58,7 @@ int main(int argc, char **argv)
 		at ^= at >> 7;
 		at ^= at << 17;
 		int64_t from = now();
-		if (pread(disk, block, BLOCK, (off_t)(at % (uint64_t)blocks) * BLOCK) != BLOCK) {
+		if (pread(disk, block, BLOCK, (off_t)(at % (uint64_t)blocks) * (off_t)BLOCK) != (ssize_t)BLOCK) {
 			perror("read");
 			return 2;
 		}
