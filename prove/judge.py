@@ -655,9 +655,9 @@ def serving(run, _cpus, _maker, bars):
 
 
 def strayed(still, then):
-    """How fast the machine's clock drifted from this host's while the copies lay
-    still, for no two clocks run quite alike; and how far, in ms, it was from
-    going on like that afterwards."""
+    """How fast the machine's clock drifted from this host's raw one while the
+    copies lay still, for no two clocks run quite alike; and how far, in ms, it
+    was from going on like that afterwards."""
     before, after = (
         [(window["began_s"] + 10 * part, ms) for part, ms in enumerate(window["clock_ms"])] for window in (still, then)
     )

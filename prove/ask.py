@@ -7,10 +7,12 @@ prints how it served as a line of JSON.
 Each request is due by a schedule that waits for nobody, and is late by the
 time from when it was due to the end of its answer: so a service that stands
 still is late for all that it was asked meanwhile. "late_ms" has these for each
-20 s. "clock_ms" has, for each 10 s, how far the service's clock is ahead of
-this host's, as {"now": ms} in its answers says. Either has null for a time in
-which nothing was answered. "began_s" is when the first request was due, by this
-host's uptime.
+20 s. "clock_ms" has, for each 10 s, how far the service's date, as {"now": ms}
+in its answers says it, is ahead of this host's raw clock. That one begins at no
+date, so only the changes mean something; but nobody sets it, where the host's
+date is set right by NTP, and then looks as if the service's had moved. Either
+has null for a time in which nothing was answered. "began_s" is when the first
+request was due, by this host's uptime.
 """
 
 import asyncio
@@ -22,6 +24,10 @@ import time
 
 A_SECOND, WITHIN = 100, 5
 LATE_OVER, CLOCK_OVER = 20, 10
+
+
+def raw_ms():
+    return time.clock_gettime(time.CLOCK_MONOTONIC_RAW) * 1e3
 
 
 async def ask(host, port):
@@ -48,13 +54,13 @@ async def keep_asking(host, port, seconds):
     async def one(number):
         due = start + number / A_SECOND
         await asyncio.sleep(due - time.monotonic())
-        sent = time.time()
+        sent = raw_ms()
         try:
             now = await asyncio.wait_for(ask(host, port), WITHIN)
         except (OSError, ValueError, asyncio.TimeoutError) as why:
             failures[f"{type(why).__name__}: {why}"] += 1
         else:
-            answers.append((number, (time.monotonic() - due) * 1e3, now - (sent + time.time()) / 2 * 1e3))
+            answers.append((number, (time.monotonic() - due) * 1e3, now - (sent + raw_ms()) / 2))
 
     await asyncio.gather(*(one(number) for number in range(seconds * A_SECOND)))
     return start, answers, failures
