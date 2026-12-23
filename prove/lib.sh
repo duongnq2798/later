@@ -120,6 +120,9 @@ machine() {
     timeout 90 vx machine create "$disk" $(named machine "$name") --wait --json "$@" | field id
 }
 
+# id_of NAME: of the machine that is called so. vx itself takes no names.
+id_of() { vx machine list --name "$1" --json | field machines.0.id; }
+
 # capture MACHINE: a point of it as it now is.
 capture() {
     local id

@@ -586,7 +586,7 @@ class Locks(unittest.TestCase):
                 lines = lock.read_text(encoding="utf-8").splitlines()
                 says = dict(line.split("=", 1) for line in lines if not line.startswith("#"))
                 self.assertEqual(lock.name, says["virtax"] + ".lock")
-                self.assertRegex(says["archive"], f"^https://.*/vmm-{says['vmm_sha256'][:8]}/later-vmm-x86_64.tar.gz$")
+                self.assertRegex(says["archive"], f"^https://.*/vmm-{says['archive_sha256'][:8]}/later-vmm-x86_64.tar.gz$")
                 for name in ("archive_sha256", "vmm_sha256"):
                     self.assertRegex(says[name], "^[0-9a-f]{64}$")
 

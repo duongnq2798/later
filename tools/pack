@@ -41,11 +41,12 @@ tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$work" -cf - 
 
 sum() { sha256sum "$1" | cut -c1-64; }
 vmm=$(sum "$programs/virtax-vmm")
+archive=$(sum "$out/$name.tar.gz")
 cat > "$out/$version.lock" <<E2
 # The virtax-vmm that ./try puts in place, as tools/pack wrote it down.
 virtax=$version
-archive=$repo/releases/download/vmm-${vmm:0:8}/$name.tar.gz
-archive_sha256=$(sum "$out/$name.tar.gz")
+archive=$repo/releases/download/vmm-${archive:0:8}/$name.tar.gz
+archive_sha256=$archive
 vmm_sha256=$vmm
 E2
 cat "$out/$version.lock"

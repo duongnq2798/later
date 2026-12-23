@@ -152,7 +152,7 @@ its_vmm() {
         programs=$here/.target/built-$virtax
         build_vmm
     else
-        programs=${LATER_VMM:-$here/.target/vmm-${vmm_sha256:0:8}}
+        programs=${LATER_VMM:-$here/.target/vmm-${archive_sha256:0:8}}
         if [ -z "${LATER_VMM:-}" ] && [ ! -e "$programs" ]; then
             packed=$programs.tar.gz
             said=$(fetch "$packed" 2>&1) || refuse "$archive could not be fetched: ${said%%$'\n'*}"

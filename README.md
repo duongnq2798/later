@@ -90,7 +90,11 @@ half way, a machine that forgets that it was skipped. Without the file `/run/vir
 make, the vmm refuses an order that asks for a fault.
 
 [prove/bars.json](prove/bars.json) says what is right and what is caught. Each group of `prove/` is run at GitHub, each
-round on a fresh machine.
+round on a fresh machine. This is what the rounds showed. `tools/table` writes it from the rows in [results](results),
+where every round is kept, also those that failed.
+
+<!-- what was proved: tools/table writes from here -->
+<!-- what was proved: to here -->
 
 ## What it does not do
 

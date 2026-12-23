@@ -32,12 +32,12 @@ jobs:
           T
           sudo chown -R asked /srv/later
           # sudo keeps a password for a terminal.
-          sudo -u asked env HOME=/home/asked script -qec "bash /srv/later/asks" /dev/null < /dev/null | tr -d '\r\0' | tee said
+          sudo -u asked env HOME=/home/asked script -qec "bash /srv/later/asks" /dev/null < /dev/null | tr -d '\r\0' | sed 's/^^@//' | tee said
           [ "$(grep -c '^ended with 2$' said)" = 3 ]
           grep '^sudo asks for a password here: run sudo -v, and then ./try again$' said
           grep '^there is no virtax worker on this server' said
           grep "^sudo asks for a password here, and virtax's installer, .* give asked NOPASSWD in /etc/sudoers.d first$" said
-      - run: python3 -m unittest discover -s tests -v
+      - run: ls tests/test_*.py | xargs -P 4 -n 1 python3 -m unittest
 
   # Those that ./try has a virtax-vmm for.
   releases:
@@ -117,7 +117,7 @@ jobs:
           net=$(network mine)
           mine=$(machine mine "$(image busybox:1.37)" --cpus 1 --memory 256M --net "eth0=$net" -- sleep 1000000)
           ./later fork mine --to 1h --ask true
-          point=$(vx machine capture node-10.9.0 --name theirs --json | field id)
+          point=$(vx machine capture "$(id_of node-10.9.0)" --name theirs --json | field id)
           vx point wait "$point" > /dev/null
           disk=$(vx disk copy "$(vx point get "$point" --json | field disks.0.disk)" --name theirs --json | field id)
           vx disk wait "$disk" > /dev/null
@@ -211,8 +211,8 @@ jobs:
         run: |
           . prove/lib.sh
           # virtax's installer changes no single worker while machines run on it.
-          stop node-10.8.0
-          stop node-10.9.0
+          stop "$(id_of node-10.8.0)"
+          stop "$(id_of node-10.9.0)"
           install_virtax "$NEWER"
           sudo head -n 1 "$record" | grep -x "$NEWER"
           ./try undo
