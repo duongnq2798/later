@@ -371,8 +371,11 @@ def signs(group, bars):
 
 def bars_of(group, bars):
     """Such a group is judged by the bars of the whole one, but for the signs
-    that it has of its own: the last of four processors has a quarter of the
-    timers, and the last of two has half of them."""
+    that it has of its own. The last of four processors has a quarter of the
+    timers, and the last of two has half of them. And one of four is more often
+    still awake when the vmm looks, which then looks again only after the disk
+    has answered: that a disk is not waited for shows in fewer of its answers.
+    Where it is waited for, it shows in none."""
     of = bars[whole(group)]
     if group == whole(group) or not signs(group, bars):
         return of

@@ -39,6 +39,7 @@ Faults were planted to see that these checks can fail. One is caught only when i
 | clocks | It hops while the disk still owes an answer. | reads of the disk in which time was skipped: **80.4%** (min&nbsp;1%)<br>hops while the disk owed an answer: **1,562** (min&nbsp;1) | **12 of 12** |
 | clocks | The TSC of the last processor is left behind. | times the TSC went back between processors: **3** (min&nbsp;1) | **6 of 6** |
 | clocks | The timers of the last processor are not set again. | timers lost, or 1 ms late or more: **46.5%** (min&nbsp;25%) | **6 of 6** |
+| clocks-four | It hops while the disk still owes an answer to one of four processors. | reads of the disk in which time was skipped: not seen (min&nbsp;0.1%)<br>hops while the disk owed an answer: not seen (min&nbsp;1) | **none that counts** |
 | clocks-four | The timers of the last of four processors are not set again. | timers lost, or 1 ms late or more: not seen (min&nbsp;12.5%) | **none that counts** |
 | days | The vmm forgets that a machine is a day ahead, and it is paused. | its date fell back by: **86,397&nbsp;s** (min&nbsp;86,000&nbsp;s) | **16 of 16** |
 | days | The vmm forgets that a machine is a day ahead, and it is captured. | its date fell back by: **86,398&nbsp;s** (min&nbsp;86,000&nbsp;s) | **16 of 16** |
@@ -65,7 +66,7 @@ Rounds that were not right:
 
 - **serving**, 1 processor, [round 2](https://github.com/duongnq2798/later/actions/runs/51325206173/attempts/1), Intel: copies-1: clock\_moved\_ms is 7.857, at most 5 is right
 
-Rounds set aside, for other bars, other runs, another virtax-vmm or another virtax: 105, and 39 of them were not right.
+Rounds set aside, for other bars, other runs, another virtax-vmm or another virtax: 112, and 41 of them were not right.
 
 Rounds not made, as the processor was of another maker than was asked for: 6.
 <!-- what was proved: to here -->

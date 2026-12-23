@@ -206,13 +206,19 @@ class Clocks(unittest.TestCase):
             with self.subTest(saw):
                 self.fails(runs, "right: ", maker=INTEL)
 
-    def test_the_last_of_four_processors_has_a_quarter_of_the_timers(self):
-        """So a fault of its timers shows in fewer of them than of the last of two."""
+    def test_with_four_processors_two_faults_show_less_often(self):
+        """See judge.bars_of."""
         four = [run(one["run"], one["saw"] | {"cpus": 4}, one["told"]) for one in CLOCKS]
         for late, caught in ((46, True), (26, True), (24, False), (0, False)):
             runs = altered("fault-last-timers", {"cpus": 4, "timers": 200, "late_1ms_or_more": late, "missed": 0})
             runs = [one if one["run"] == "fault-last-timers" else other for one, other in zip(runs, four)]
             with self.subTest(late):
+                wrong = wrong_with(runs, group="clocks-four", cpus=4)
+                self.assertEqual(wrong == [], caught, wrong)
+        for skipped, caught in ((28, True), (8, True), (7, False), (0, False)):
+            runs = altered("fault-disk", {"disk_reads": 7615, "skipped_in": skipped}, {})
+            runs = [one if one["run"] == "fault-disk" else other for one, other in zip(runs, four)]
+            with self.subTest(skipped=skipped):
                 wrong = wrong_with(runs, group="clocks-four", cpus=4)
                 self.assertEqual(wrong == [], caught, wrong)
         self.assertEqual(judge.bars_of("clocks-four", BARS)["at most"], BARS["clocks"]["at most"])

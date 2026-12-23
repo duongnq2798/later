@@ -31,6 +31,7 @@
   },
   "clocks-four": {
     "caught when at least": {
+      "fault-disk": {"disk_skipped_share": 0.001, "hops_disk_owed": 1},
       "fault-last-timers": {"late_share": 0.125}
     }
   },

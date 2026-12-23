@@ -191,6 +191,7 @@ FAULTS = {
     ("clocks", "fault-disk"): "It hops while the disk still owes an answer.",
     ("clocks", "fault-last-tsc"): "The TSC of the last processor is left behind.",
     ("clocks", "fault-last-timers"): "The timers of the last processor are not set again.",
+    ("clocks-four", "fault-disk"): "It hops while the disk still owes an answer to one of four processors.",
     ("clocks-four", "fault-last-timers"): "The timers of the last of four processors are not set again.",
     ("days", "fault-paused"): f"{FORGOTTEN}paused.",
     ("days", "fault-captured"): f"{FORGOTTEN}captured.",
