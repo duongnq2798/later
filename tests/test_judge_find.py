@@ -45,8 +45,8 @@ SAW = {
     "by-date": found(DATE, DATE, end(700.1, "2027-01-02T03:04:05Z"), end(701.2, "2027-01-02T03:04:06Z")),
     "by-its-end": found(7000.25, 7000.75, end(6999.9), end(7001.3)),
     "heals": nothing(0, "checked every 6h, all passed", [26000, 27800]),
-    "nervous": nothing(3, "only when timers fire late, or only for a moment: it failed at +6h, and passes there by an"
-                          " exact way"),
+    "nervous": nothing(3, "only after timers that fired late, or only for a moment, as far as was seen: it failed at an"
+                          " uptime of 462 s, and when its way is gone exactly it passes at 462 s and at 21661 s"),
     "typed": {"at_first": 0, "failed_after_s": 13},
     "left": {
         "before": USERS, "found": USERS | POINTS | {"dsk_7": ""}, "frozen": ["dsk_7"], "after": USERS,

@@ -829,6 +829,21 @@ class Trips(Fake):
             self.last(machine, 16 * 3600)
             self.assertEqual(self.ask(machine).code, code)
 
+    def test_a_service_that_notices_by_a_timer_of_its_own(self):
+        """It is due every 300 s, and goes off at the end of the stride that passes it: all after it are moved."""
+        ends = {"loop": 300, "service": [{"at": 1300, "does": "exits"}]}
+        again = {"loop": 300, "service": [{"at": 1300, "does": "restarts"}], "check": [{"noticed": 1300, "code": 1}]}
+        self.play(still=True, originals=[{"age": 0}], machines={"later-*-ends": ends, "later-*-again": again})
+        for ways, noticed in (([(9000, 0)], 1500), ([(9000, 400)], 1600), ([(400, 400), (9000, 0)], 1300)):
+            with self.subTest(ways):
+                fork = self.fork(f"later-{len(ways)}-ends")
+                *_, (end, _, gone) = [self.last(fork, *way) for way in ways]
+                self.assertEqual((end, gone), ("OFF", noticed - sum(span for span, _ in ways[:-1])))
+        fork = self.fork("later-1-again")
+        for span, start, code in ((1499, 47, 0), (1, 150000, 1), (299, 150000, 1), (1, 180000, 1)):
+            self.assertEqual(self.last(fork, span)[0], "THERE")
+            self.assertEqual((self.look(fork)["start"], self.ask(fork).code), (start, code))
+
     def test_a_trip_ends_as_the_scenario_says(self):
         self.play(still=True, machines={"later-*": {"trips": [
             {"times": 1, "end": "NO_TIMER"},

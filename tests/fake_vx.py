@@ -78,6 +78,11 @@ Of a machine:
                 exits: virtax stops the machine. restarts: in the same machine.
                 reboots: the whole machine, which is then no copy any more.
                 "strode" as below may stand here too.
+  loop          30: the service has a timer that goes off after 30 s and is then
+                set anew, and does what `service` says only when that goes off:
+                at AGE or later, and each time from then on. When a stride passes
+                it, it goes off late, at the stride's end, and all that come
+                after it are moved by that.
   once_ended    when it ended itself it is "stopped" at once; or "ending" or
                 "missing" to all who want something in it, until `machine get`
                 has said twice more that it runs
@@ -90,6 +95,7 @@ A rule of `check`:
   dated         only from this date on, by the machine's own, since 1970
   strode        only when a stride took the machine, or one that it is a copy
                 of, past this age
+  noticed       only when the timer of `loop` went off at this age or later
   says, errors  its output
   size          so many bytes of output, of which `says` is the end
   code          0 unless given; null: vx does not say how it ended
@@ -242,6 +248,7 @@ def booted(now, age=0):
         "at": now,  # the host's time when age and date were these
         "ahead": 0,
         "strode": [],  # from which age to which it went by strides
+        "ticked": 0,  # at which age the timer of its loop went off last
         "layers": 1,
         "copy": False,
     }
@@ -252,7 +259,7 @@ def holds(rule, guest, asked=""):
     age = guest["age"]
     if "strode" in rule and not any(a < rule["strode"] * S <= b for a, b in guest["strode"]):
         return False
-    if rule.get("dated", 0) * S > guest["date"]:
+    if rule.get("dated", 0) * S > guest["date"] or rule.get("noticed", 0) * S > guest["ticked"]:
         return False
     return rule.get("from", 0) * S <= age and fnmatch.fnmatchcase(asked, rule.get("ask", "*"))
 
@@ -522,29 +529,37 @@ class Cluster:
     def alive(self, id):
         return self.machines[id]["phase"] == "running" and "ended" not in self.guests[id]
 
-    def live(self, id, by, trip=False, strides=False):
-        """Lets a machine's clocks go on by `by` ns, and its service do what it
-        does on the way. Says how far they went, and what ended it if it ended."""
-        went = 0
+    def live(self, id, by, trip=False, strides=0):
+        """Lets a machine's clocks go on by `by` ns, by `strides` ns at a time or
+        else exactly, and its service do what it does on the way. Says how far
+        they went, and what ended it if it ended."""
+        went, how = 0, self.how(id)
+        loop, step = int(how.get("loop", 0) * S), strides or 1
         while True:
             guest = self.guests[id]
             age, until = guest["age"], guest["age"] + by - went
+            # From which age on `service` is looked at: with a loop only when its timer goes off, and then all of it.
+            since, due = until if loop else age, max(age, guest["ticked"] + loop)
+            if loop and due <= until:
+                until = guest["ticked"] = min(until, age + -(-(due - age) // step) * step)
+                since = 0
             if strides:
                 guest["strode"].append([age, until])
             events = [
-                (int(event["at"] * S), event["does"])
-                for event in self.how(id).get("service", [])
-                if age < int(event["at"] * S) <= until and holds(event, guest)
+                (until if loop else int(event["at"] * S), event["does"])
+                for event in how.get("service", [])
+                if since < int(event["at"] * S) <= until and holds(event, guest)
             ]
             at, does = min(events, default=(until, None))
             guest["age"], guest["date"] = at, guest["date"] + at - age
             guest["ahead"] += at - age if trip else 0
             went += at - age
-            if not does:
+            if does:
+                getattr(self, does)(id)
+                if does != "restarts":
+                    return went, does
+            elif went == by:
                 return went, None
-            getattr(self, does)(id)
-            if does != "restarts":
-                return went, does
 
     def exits(self, id):
         if self.how(id).get("once_ended", "stopped") == "stopped":
@@ -1318,7 +1333,7 @@ def travel(cluster, id, asked, out):
             # Its own clock may have come there between two messages as well.
             ended = None if off or cluster.alive(id) else "exits"
             if not off and not ended:
-                went, ended = cluster.live(id, gets * part // (says + 1) - gone, trip=True, strides=bool(stride))
+                went, ended = cluster.live(id, gets * part // (says + 1) - gone, trip=True, strides=stride)
                 gone += went
             if part > says and not off and not ended:
                 cluster.guests[id]["date"] += int(rule.get("date", 0) * S)
@@ -1427,9 +1442,9 @@ KEYS = {
     "pool": "size used point",
     "commands": "words times delay refuse linger cut without exit",
     "machines": "patched lacks warns process listens connections start start_off capture start_takes stop_takes"
-    " capture_takes again_takes service once_ended check trips",
+    " capture_takes again_takes service loop once_ended check trips",
     "service": "at does strode",
-    "check": "ask from dated strode times says errors size code signal takes hangs does unbegun looks",
+    "check": "ask from dated strode noticed times says errors size code signal takes hangs does unbegun looks",
     "trips": "from strode times gets says every end why last does does_after date uptime",
 }
 WORDS = {

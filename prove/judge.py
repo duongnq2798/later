@@ -312,11 +312,11 @@ def find(run, _cpus, _maker, bars):
     measured, wrong = {"took_s": saw["took_s"]}, []
     if saw["code"] != must:
         return measured, [f"later ended with {saw['code']}, and {must} is right: {told['why']}"]
-    if name == "nervous" and "only when timers fire late" not in told["why"]:
+    if name == "nervous" and "only after timers that fired late" not in told["why"]:
         wrong.append(f"it does not say that late timers are to blame: {told['why']}")
     if name not in FOUND:
         return measured, wrong
-    # It goes all the way exactly as well, where that is not too far.
+    # It goes all the way exactly, where that is not too far.
     says, must = told["late_timers_ruled_out"], bars["says that late timers have no part in it"][name]
     if says is not must:
         wrong.append(f"of whether late timers have a part in it, late_timers_ruled_out says {says}, and {must} is right")
