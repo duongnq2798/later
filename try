@@ -1,10 +1,14 @@
 #!/bin/bash
 # Shows on this server what `later` does, checks it, and takes it back again:
-#   ./try            on a server that has virtax 0.1.17
-#   ./try --install  on an empty Ubuntu server: installs virtax 0.1.17 first
+#   ./try            on a server that has virtax
+#   ./try --install  on an empty Ubuntu server: installs virtax first
 #   ./try --build    builds the patched virtax-vmm here, and fetches none
 #   ./try undo       leaves the server as it was
+# With VIRTAX_VERSION=RELEASE --install takes that one, and else the newest in vmm/.
 # With LATER_VMM=FOLDER it takes the patched virtax-vmm from there.
+# That has to be of the very release of virtax that is here, as what a machine is
+# saved as differs from one to the next. vmm/ names one for each release that it
+# was proved on, and --build builds one for any other that the patches fit.
 # Exit codes: 0, all was as it should be, or all is undone. 1, something was
 # not, and it says what. 2, refused, and nothing was changed; by undo, that it
 # does not know the virtax-vmm in place, and let it be. 3, all is undone, and
@@ -12,7 +16,6 @@
 here=$(cd "$(dirname "$0")" && pwd)
 export LAB=${LAB:-$HOME/later-virtax}
 . "$here/prove/lib.sh"
-. "$here/vmm.lock"
 
 out=$here/out/try
 log=$out/log
@@ -22,6 +25,9 @@ storage=/var/lib/virtax/storage
 # needs somewhat more: the rest is to spare.
 room=$((4 << 30))
 virtax_room=$((3 << 30))
+# The releases of virtax that vmm/ names a patched virtax-vmm for, newest last.
+releases=$(cd "$here/vmm" && printf '%s\n' *.lock | sed 's/\.lock$//' | sort -V)
+newest=${releases##*$'\n'}
 
 # A service with one timer, and what a client hears of it. Node 10.8.0 has a
 # fault that 10.9.0 has not: its timers stop for good after 2^31 ms.
@@ -34,8 +40,13 @@ require("http").createServer((asked, answer) => {
 }).listen(8080)'
 check='said=$(wget -qO- 127.0.0.1:8080); echo "$said"; [ "$said" = ok ]'
 
-# An installation that was begun here, and was stopped or failed half way.
-unfinished() { [ -e "$lab/cluster.toml" ] && [ ! -e "$lab/env" ]; }
+# its_release: the one of virtax that is here, as virtax's installer wrote it down.
+its_release() { sudo head -n 1 "$record" 2> /dev/null || true; }
+# begun: the one that ./try --install put here, or was to.
+begun() { sed -n 's/^version = "\(.*\)"$/\1/p' "$lab/cluster.toml"; }
+# An installation that was begun here, and was stopped or failed half way. The
+# release can be written down by then. Another one is of somebody else's making.
+unfinished() { [ -e "$lab/cluster.toml" ] && [ ! -e "$lab/env" ] && [[ -z $has || $has = "$(begun)" ]]; }
 
 gib() { awk -v bytes="$1" 'BEGIN { printf "%.0f GiB", bytes / 2 ^ 30 }'; }
 
@@ -65,32 +76,32 @@ this_server() {
         refuse "net.ipv4.conf.all.rp_filter is 1, and then this server does not reach virtax's machines: sudo sysctl -w net.ipv4.conf.all.rp_filter=2 sets it until the next restart"
 }
 
-# Sets $has to the release of virtax that is here, or to nothing.
+# Sets $has to the release of virtax that is here, or to nothing, and $virtax to
+# the one that is to be tried, and reads its lock.
 its_virtax() {
-    local rules way
-    has=$(sudo head -n 1 "$record" 2> /dev/null || true)
-    # virtax's installer writes that down before all of it is there.
-    if [ "$has" = "$virtax" ]; then
-        unfinished || return 0
-        has=
-    fi
-    if [ -z "$has" ]; then
-        [ -n "$install" ] || ! unfinished ||
+    has=$(its_release)
+    virtax=$has
+    if unfinished; then
+        [ -n "$install" ] ||
             refuse "an installation of virtax was begun here and did not come to its end: ./try --install goes on with it"
+        virtax=$(begun) has=''
+    fi
+    virtax=${virtax:-${VIRTAX_VERSION:-$newest}}
+    if [ -z "$has" ]; then
         [ -n "$install" ] ||
             refuse "there is no virtax worker on this server: on an empty Ubuntu server, ./try --install puts virtax $virtax there first"
         [ -e "$lab/cluster.toml" ] || ! sudo test -e /var/lib/virtax ||
             refuse "there is something of virtax on this server, in /var/lib/virtax, and ./try --install is for an empty one"
         command -v sshd > /dev/null ||
             refuse "there is no ssh server here, and virtax's installer signs in over ssh: apt install openssh-server"
-        return 0
     fi
-    way="Set version = \"$virtax\" under [release] in your cluster.toml, stop or hibernate your machines, run virtax-install up cluster.toml, then ./try again. Or use an empty server: ./try --install"
-    # A cluster does not go back to a release that lacks the rules it has come
-    # to, and those of 0.1.17 end at 9.
-    rules=$({ timeout 30 vx cluster version --json | field rules; } 2> /dev/null) || rules=0
-    [ "$rules" -le 9 ] || way="Use an empty server: ./try --install"
-    refuse "this server runs virtax $has; the patched virtax-vmm here is built from $virtax. $way"
+    # For tools/build, and for the rows of what is seen here.
+    export VIRTAX_VERSION=$virtax
+    [ -z "$build" ] || return 0
+    lock=vmm/$virtax.lock
+    [ -e "$here/$lock" ] ||
+        refuse "${has:+this server runs virtax $has, and }there is a patched virtax-vmm here for virtax ${releases//$'\n'/ and } only: ./try${install:+ --install} --build builds one for $virtax from its source, if the patches fit it"
+    . "$here/$lock"
 }
 
 its_cluster() {
@@ -136,22 +147,23 @@ its_disk() {
 # Sets $programs to the folder with the patched virtax-vmm, ticks and reads.
 its_vmm() {
     local packed said
-    programs=${LATER_VMM:-$here/.target/vmm-${vmm_sha256:0:8}}
     mkdir -p "$here/.target"
     if [ -n "$build" ]; then
-        programs=$here/.target/built
+        programs=$here/.target/built-$virtax
         build_vmm
-    elif [ -z "${LATER_VMM:-}" ] && [ ! -e "$programs" ]; then
-        packed=$programs.tar.gz
-        said=$(fetch "$packed" 2>&1) || refuse "$archive could not be fetched: ${said%%$'\n'*}"
-        [ "$(sum_of "$packed")" = "$archive_sha256" ] || refuse "what came from $archive is not the file that vmm.lock names"
-        rm -rf "$programs.new"
-        mkdir "$programs.new"
-        tar -xzf "$packed" -C "$programs.new" --strip-components=1
-        mv "$programs.new" "$programs"
+    else
+        programs=${LATER_VMM:-$here/.target/vmm-${vmm_sha256:0:8}}
+        if [ -z "${LATER_VMM:-}" ] && [ ! -e "$programs" ]; then
+            packed=$programs.tar.gz
+            said=$(fetch "$packed" 2>&1) || refuse "$archive could not be fetched: ${said%%$'\n'*}"
+            [ "$(sum_of "$packed")" = "$archive_sha256" ] || refuse "what came from $archive is not the file that $lock names"
+            rm -rf "$programs.new"
+            mkdir "$programs.new"
+            tar -xzf "$packed" -C "$programs.new" --strip-components=1
+            mv "$programs.new" "$programs"
+        fi
+        [ "$(sum_of "$programs/virtax-vmm")" = "$vmm_sha256" ] || refuse "$programs/virtax-vmm is not the one that $lock names"
     fi
-    [ -n "$build" ] || [ "$(sum_of "$programs/virtax-vmm")" = "$vmm_sha256" ] ||
-        refuse "$programs/virtax-vmm is not the one that vmm.lock names"
     [ -e "$programs/ticks" ] && [ -e "$programs/reads" ] ||
         refuse "$programs lacks ticks or reads, which look at a machine's clocks"
     said=$("$programs/virtax-vmm" --help 2>&1) || refuse "the patched virtax-vmm does not run on this server: ${said%%$'\n'*}"
@@ -169,14 +181,19 @@ fetch() {
 }
 
 build_vmm() {
-    local program
+    local program tree code=0
     echo "The patched virtax-vmm is built here first. That needs git, make, gcc, the headers of the running kernel and"
     echo "rustup, fetches virtax's source, Rust and Zig into .target/, and takes about 7 minutes with two processors."
     for program in git make gcc cargo; do
         command -v "$program" > /dev/null || refuse "there is no $program here, and ./try --build needs it"
     done
     [ -e "/lib/modules/$(uname -r)/build" ] || refuse "the headers of the kernel $(uname -r) are not here, and ./try --build needs them"
-    "$here/tools/build" "$here/.target/virtax" "$programs" || refuse "the build failed, and nothing was changed on this server"
+    # One for each release, and for the patches as they now are.
+    tree=$here/.target/virtax-$virtax-$(cat "$here"/patches/0*.patch | sha256sum | cut -c1-8)
+    "$here/tools/build" "$tree" "$programs" || code=$?
+    [ $code != 3 ] ||
+        refuse "the patches do not fit virtax $virtax, and nothing was changed on this server: ./try --install puts $newest on an empty one"
+    [ $code = 0 ] || refuse "the build failed, and nothing was changed on this server"
     for program in ticks reads; do
         gcc -O2 -static -pthread -o "$programs/$program" "$here/prove/guest/$program.c"
     done
@@ -238,6 +255,7 @@ for one in json.load(sys.stdin)["machines"]:
 
 undo() {
     local code=0 far=''
+    has=$(its_release)
     take_back || code=$?
     forget_key
     [ $code = 0 ] || exit $code
@@ -251,7 +269,7 @@ undo() {
         echo "What ./try --install put here stays, as virtax's installer takes nothing away:"
     fi
     cat << T
-  - virtax $virtax$far: its programs, its services, its kernel module and /var/lib/virtax
+  - virtax ${has:-$(begun)}$far: its programs, its services, its kernel module and /var/lib/virtax
   - the packages that the module is built with
   - $lab: vx, the installer, cluster.toml and the cluster's key
   - the ssh server, which runs now if it did not before
@@ -410,7 +428,7 @@ case $* in
 --install) install=yes ;;
 --build) build=yes ;;
 '--install --build' | '--build --install') install=yes build=yes ;;
-*) sed -n '3,7s/^# *//p' "$here/try" >&2; exit 2 ;;
+*) sed -n '3,8s/^# *//p' "$here/try" >&2; exit 2 ;;
 esac
 
 # Held by all that it starts but the client, which ends with it: when it is let

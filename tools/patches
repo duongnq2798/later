@@ -1,10 +1,13 @@
 #!/bin/bash
 # The patches in patches/ and the tree they are written in.
-#   tools/patches apply DIR    puts them on a clean tree of virtax v0.1.17, or of VIRTAX_VERSION
+#   tools/patches release      says for which release of virtax: the one they are written on, or VIRTAX_VERSION
+#   tools/patches apply DIR    puts them on a clean tree of that release, or ends with 3 where one does not fit
 #   tools/patches export       writes them again from the commits on .virtax's branch `later`
-#   tools/patches same DIR     says whether what was applied to DIR writes the same patches
+#   tools/patches same DIR     says whether what was applied to DIR writes the same patches, as it does on
+#                              the release they are written on
 set -euo pipefail
-base=v${VIRTAX_VERSION:-0.1.17}
+release=${VIRTAX_VERSION:-0.1.17}
+base=v$release
 here=$(cd "$(dirname "$0")/.." && pwd)
 
 written() { # TREE FOLDER
@@ -13,6 +16,7 @@ written() { # TREE FOLDER
 }
 
 case ${1:-} in
+release) echo "$release" ;;
 apply)
     tree=${2:?the tree to patch}
     at=$(git -C "$tree" describe --tags --exact-match 2>/dev/null || true)
@@ -21,6 +25,7 @@ apply)
     for patch in "$here"/patches/0*.patch; do
         [ -e "$patch" ] || continue
         echo "patch: $(basename "$patch" .patch)"
+        git -C "$tree" -c core.autocrlf=false apply --check "$patch" || { echo "it does not fit $base" >&2; exit 3; }
         git -C "$tree" -c user.name=later -c user.email=later@localhost -c core.autocrlf=false \
             am -q --keep-cr --committer-date-is-author-date "$patch"
     done
@@ -40,7 +45,7 @@ same)
     done
     ;;
 *)
-    sed -n '2,5s/^# \{0,1\}//p' "$0" >&2
+    sed -n '2,7s/^# \{0,1\}//p' "$0" >&2
     exit 2
     ;;
 esac

@@ -5,13 +5,12 @@
 # Given SIGNs, it is run where not all is undone yet, and must say each of
 # them: a check that finds nothing there would prove nothing afterwards.
 . "$(dirname "$0")/lib.sh"
-. "$prove/../vmm.lock"
 
 wrong=()
 found() { echo "found: $*"; wrong+=("$*"); }
 
 stock=$(stock_sum)
-[ -n "$stock" ] && [ "$stock" != "$vmm_sha256" ] || { echo "virtax's own virtax-vmm is not known here" >&2; exit 1; }
+[ -n "$stock" ] && ! grep -qsx "vmm_sha256=$stock" "$prove"/../vmm/*.lock || { echo "virtax's own virtax-vmm is not known here" >&2; exit 1; }
 
 [ "$(sum_of "$installed")" = "$stock" ] || found "$installed is not virtax's own"
 for pid in $(vmms); do

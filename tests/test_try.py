@@ -59,7 +59,6 @@ esac""",
 *) echo "sudo $*" >> "$CHANGED"; exit 99 ;;
 esac""",
     "vx": """case "$*" in
-"cluster version --json") echo "{\\"build\\": \\"b\\", \\"rules\\": $RULES}" ;;
 "node list --json") [ -n "$NODES" ] || { echo '{"reason": "refused"}' >&2; exit 5; }; echo "$NODES" ;;
 "machine list --json") echo "$MACHINES" ;;
 "machine list --label later.proof=try --json") [ -n "$MADE" ] || exit 5; echo "$MADE" ;;
@@ -93,7 +92,7 @@ def machines(*all_of_them):
 FIT = {
     "ARCH": "x86_64", "KERNEL": "6.17.0-5-generic", "CLOCK": "tsc", "RP_FILTER": "2", "ASKS": "0", "FORGETS": "0",
     "NO_KVM": "0", "STORAGE": "/var/lib/virtax/storage", "MADE": machines(),
-    "HAS": "0.1.17", "SOMETHING": "", "RULES": "9", "PUTS_NONE_AWAY": "1", "IS_FOREIGN": "1", "UNREACHED": "",
+    "HAS": "0.1.17", "SOMETHING": "", "PUTS_NONE_AWAY": "1", "IS_FOREIGN": "1", "UNREACHED": "",
     "NODES": nodes("worker-0"), "MACHINES": machines(("web", "running", "running"), ("old", "hibernated", "hibernated")),
     "SIZE": str(100 * GIB), "FREE": str(50 * GIB), "STORAGE_FREE": str(50 * GIB), "STOCK": STOCK, "IN_PLACE": STOCK,
 }
@@ -110,16 +109,21 @@ class Server(unittest.TestCase):
         self.changed = self.root / "changed"
         for made in (self.repo, self.bin, self.home):
             made.mkdir()
-        shutil.copytree(HERE / "prove", self.repo / "prove")
-        shutil.copytree(HERE / "tools", self.repo / "tools")
+        for name in ("prove", "tools", "patches"):
+            shutil.copytree(HERE / name, self.repo / name)
+        (self.repo / "vmm").mkdir()
         for name in ("try", "later"):
             shutil.copy2(HERE / name, self.repo / name)
-        for name in REAL:
-            (self.bin / name).symlink_to(shutil.which(name))
+        self.real(*REAL)
         for name, does in STAND_INS.items():
             self.program(name, does)
         self.archive = self.root / "archive"
-        self.lock(self.pack({"virtax-vmm": VMM, "ticks": b"", "reads": b""}))
+        self.packed = self.pack({"virtax-vmm": VMM, "ticks": b"", "reads": b""})
+        self.lock(self.packed)
+
+    def real(self, *names):
+        for name in names:
+            (self.bin / name).symlink_to(shutil.which(name))
 
     def program(self, name, does):
         (self.bin / name).write_text(f"#!/bin/bash\n{does}\n")
@@ -134,9 +138,9 @@ class Server(unittest.TestCase):
                 archive.addfile(about, io.BytesIO(holds))
         return hashlib.sha256(self.archive.read_bytes()).hexdigest()
 
-    def lock(self, archive_sum):
-        (self.repo / "vmm.lock").write_text(
-            "virtax=0.1.17\narchive=https://github.com/someone/later/releases/download/vmm-1/later-vmm-x86_64.tar.gz\n"
+    def lock(self, archive_sum, release="0.1.17"):
+        (self.repo / "vmm" / f"{release}.lock").write_text(
+            f"virtax={release}\narchive=https://github.com/someone/later/releases/download/vmm-1/later-vmm-x86_64.tar.gz\n"
             f"archive_sha256={archive_sum}\nvmm_sha256={hashlib.sha256(VMM).hexdigest()}\n"
         )
 
@@ -159,11 +163,30 @@ class Server(unittest.TestCase):
             finally:
                 other.kill()
 
-    def installation(self, *came_to):
-        """What an installation by ./try has left in its folder."""
+    def installation(self, release):
+        """What an installation of it by ./try, which did not come to its end, has left in its folder."""
         (self.home / "later-virtax").mkdir(exist_ok=True)
-        for name in came_to:
-            (self.home / "later-virtax" / name).touch()
+        (self.home / "later-virtax" / "cluster.toml").write_text(f'[release]\nurl = "u"\nversion = "{release}"\n')
+
+    def builder(self, fits):
+        """All that a build needs, as far as it can be stood in for, with a git that says so whether a patch fits."""
+        self.real("cp", "find", "install", "touch")
+        (self.home / "vmm").write_bytes(VMM)
+        self.program("make", "exit 99")
+        self.program("zig", "echo 0.17.1")
+        self.program("cargo", '[ "$1" != build ] || { mkdir -p target/release && cp "$HOME/vmm" target/release/virtax-vmm; }')
+        self.program("gcc", 'while [ "$1" != -o ]; do shift; done; echo > "$2"')
+        self.program("git", f"""case "$*" in
+"clone "*)
+    [ ! -e "${{!#}}" ] || {{ echo "fatal: destination path '${{!#}}' already exists" >&2; exit 128; }}
+    mkdir -p "${{!#}}/.git"
+    sed 's/.* --branch \\([^ ]*\\) .*/\\1/' <<< "$*" > "${{!#}}/.git/at" ;;
+*" describe "*) cat "$2/.git/at" ;;
+*" apply --check "*) {fits} ;;
+esac""")
+        # Where a kernel's headers are is not for a stand-in to say.
+        text = (self.repo / "try").read_text()
+        (self.repo / "try").write_text(text.replace("/lib/modules/$(uname -r)/build", str(self.root)))
 
     def refused(self, sentence, *words, **wrong):
         there = list(self.home.iterdir())
@@ -225,21 +248,26 @@ class Refusals(Server):
             **EMPTY,
         )
 
-    def test_another_release_of_virtax(self):
-        begins = "this server runs virtax 0.1.18; the patched virtax-vmm here is built from 0.1.17. "
-        back = (
-            'Set version = "0.1.17" under [release] in your cluster.toml, stop or hibernate your machines, run'
-            " virtax-install up cluster.toml, then ./try again. Or use an empty server: ./try --install"
-        )
-        self.refused(begins + back, HAS="0.1.18")
-        self.refused(begins + back, "--install", HAS="0.1.18")
+    def test_a_release_of_virtax_that_vmm_does_not_name(self):
+        """A newer one, an older one, and a preview."""
+        self.lock(self.packed, "0.1.9")
+        for has in ("0.1.18", "0.1.1", "0.0.0-preview.nets.20261222T1010.g0123456789ab"):
+            with self.subTest(has):
+                self.refused(
+                    f"this server runs virtax {has}, and there is a patched virtax-vmm here for virtax 0.1.9 and 0.1.17"
+                    f" only: ./try --build builds one for {has} from its source, if the patches fit it",
+                    HAS=has,
+                )
 
-    def test_a_cluster_that_cannot_go_back(self):
-        self.refused(
-            "this server runs virtax 0.1.20; the patched virtax-vmm here is built from 0.1.17. Use an empty server:"
-            " ./try --install",
-            HAS="0.1.20", RULES="10",
+    def test_an_installation_of_a_release_that_vmm_does_not_name(self):
+        """Asked for, or begun by an earlier ./try --install --build."""
+        says = (
+            "there is a patched virtax-vmm here for virtax 0.1.17 only: ./try --install --build builds one for 0.1.18"
+            " from its source, if the patches fit it"
         )
+        self.refused(says, "--install", **EMPTY, VIRTAX_VERSION="0.1.18")
+        self.installation("0.1.18")
+        self.refused(says, "--install", HAS="0.1.18", NODES="", SOMETHING="yes")
 
     def test_an_installation_where_something_of_virtax_is(self):
         self.refused(
@@ -249,7 +277,7 @@ class Refusals(Server):
 
     def test_an_installation_that_did_not_come_to_its_end(self):
         """Stopped before the worker was there, or after its record was written."""
-        self.installation("cluster.toml")
+        self.installation("0.1.17")
         for has in ("", "0.1.17"):
             with self.subTest(has=has):
                 self.refused(
@@ -336,11 +364,11 @@ class Refusals(Server):
     def test_another_archive_than_was_locked(self):
         self.lock("0" * 64)
         where = "https://github.com/someone/later/releases/download/vmm-1/later-vmm-x86_64.tar.gz"
-        self.refused(f"what came from {where} is not the file that vmm.lock names")
+        self.refused(f"what came from {where} is not the file that vmm/0.1.17.lock names")
 
     def test_a_folder_with_another_virtax_vmm(self):
         (self.root / "virtax-vmm").write_bytes(VMM + b"\n")
-        self.refused(f"{self.root}/virtax-vmm is not the one that vmm.lock names", LATER_VMM=str(self.root))
+        self.refused(f"{self.root}/virtax-vmm is not the one that vmm/0.1.17.lock names", LATER_VMM=str(self.root))
 
     def test_a_folder_without_the_programs_that_look_at_clocks(self):
         (self.root / "virtax-vmm").write_bytes(VMM)
@@ -361,16 +389,25 @@ class Refusals(Server):
 
     def test_a_build_that_fails(self):
         """It gets to where the source is fetched, also in a clone that is new."""
-        for program in ("make", "gcc", "cargo"):
-            self.program(program, "exit 99")
+        self.builder("true")
         self.program("git", 'echo "git $*" >&2; exit 128')
-        # Where a kernel's headers are is not for a stand-in to say.
-        text = (self.repo / "try").read_text()
-        (self.repo / "try").write_text(text.replace("/lib/modules/$(uname -r)/build", str(self.root)))
-        ran = self.run_try("--build")
-        self.assertIn("git clone ", ran.stderr)
+        ran = self.run_try("--build", HAS="0.1.18")
+        self.assertRegex(ran.stderr, "git clone .* --branch v0.1.18 ")
         self.assertTrue(ran.stderr.endswith("the build failed, and nothing was changed on this server\n"), ran.stderr)
         self.assertEqual(ran.returncode, 2)
+        self.assertFalse(self.changed.exists())
+
+    def test_a_build_for_a_release_that_the_patches_do_not_fit(self):
+        """The second one must not stumble over what the first has left."""
+        self.builder("exit 1")
+        for _ in range(2):
+            ran = self.run_try("--build", HAS="0.1.99")
+            self.assertEqual(ran.returncode, 2)
+            self.assertEqual(
+                ran.stderr.splitlines(),
+                ["it does not fit v0.1.99", "the patches do not fit virtax 0.1.99, and nothing was changed on this server:"
+                 " ./try --install puts 0.1.17 on an empty one"],
+            )
         self.assertFalse(self.changed.exists())
 
     def test_a_try_that_still_runs(self):
@@ -387,12 +424,12 @@ class Refusals(Server):
 class Runs(Server):
     def test_a_server_that_is_fit_is_told_what_will_be_changed(self):
         """Then the first change follows, which fails here, and it says so."""
-        begun = {"HAS": "0.1.17", "NODES": "", "SOMETHING": "yes"}
+        begun = {"NODES": "", "SOMETHING": "yes"}
         for words, wrong, installs in (
             ((), {}, False), (("--install",), EMPTY, True), (("--install",), {}, False), (("--install",), begun, True)
         ):
             if wrong is begun:
-                self.installation("cluster.toml")
+                self.installation("0.1.17")
             with self.subTest(words=words, installs=installs):
                 ran = self.run_try(*words, **wrong)
                 self.assertEqual(ran.returncode, 1, ran.stderr)
@@ -400,6 +437,38 @@ class Runs(Server):
                 for says in ("in the place of /usr/local/bin/virtax-vmm", "./try undo takes it back.", "did not come to its end"):
                     self.assertIn(says, ran.stdout)
                 self.assertTrue(self.changed.exists())
+
+    def test_each_release_has_a_virtax_vmm_of_its_own(self):
+        self.lock(self.packed, "0.1.18")
+        self.lock("0" * 64, "0.1.17")
+        self.assertIn("virtax 0.1.18, ", self.run_try(HAS="0.1.18").stdout)
+        self.assertIn("is not the file that vmm/0.1.17.lock names", self.run_try(HAS="0.1.17").stderr)
+
+    def test_which_release_is_installed(self):
+        """The newest, or the one that is asked for; and the one that was begun, whatever has come since."""
+        for release in ("0.1.9", "0.1.18"):
+            self.lock(self.packed, release)
+        for release, wrong in (("0.1.18", {}), ("0.1.18", {"VIRTAX_VERSION": ""}), ("0.1.9", {"VIRTAX_VERSION": "0.1.9"})):
+            with self.subTest(wrong=wrong):
+                self.assertIn(f"  - install virtax {release} by ", self.run_try("--install", **EMPTY, **wrong).stdout)
+        self.installation("0.1.17")
+        ran = self.run_try("--install", **EMPTY, VIRTAX_VERSION="0.1.18", SOMETHING="yes")
+        self.assertIn("  - install virtax 0.1.17 by ", ran.stdout, ran.stderr)
+
+    def test_an_installation_by_somebody_else_after_ours_failed(self):
+        self.lock(self.packed, "0.1.18")
+        self.installation("0.1.17")
+        self.assertIn("virtax 0.1.18, ", self.run_try(HAS="0.1.18").stdout)
+        self.assertIn("Nothing of ./try is left in virtax", self.run_try("undo", HAS="0.1.18").stdout)
+
+    def test_a_build_is_for_the_release_that_is_here(self):
+        self.builder("true")
+        for has in ("0.1.17", "0.1.18"):
+            ran = self.run_try("--build", HAS=has)
+            self.assertIn(f"virtax {has}, ", ran.stdout, ran.stderr)
+            self.assertEqual((self.repo / ".target" / f"built-{has}" / "release").read_text(), f"{has}\n")
+            [tree] = (self.repo / ".target").glob(f"virtax-{has}-????????")
+            self.assertEqual((tree / ".git" / "at").read_text(), f"v{has}\n")
 
     def test_gh_fetches_what_curl_may_not(self):
         self.program("gh", 'echo "$*" > "$HOME/asked"; while [ "$1" != --output ]; do shift; done; exec /bin/cp "$ARCHIVE" "$2"')
@@ -414,12 +483,22 @@ class Runs(Server):
             self.assertEqual((ran.returncode, ran.stderr), (0, ""))
         self.assertFalse(self.changed.exists())
 
+    def test_undo_after_virtax_was_upgraded(self):
+        """Then its installer has put its own virtax-vmm in place, and vmm/ may not name the release."""
+        self.installation("0.1.17")
+        (self.home / "later-virtax" / "env").touch()
+        ran = self.run_try("undo", HAS="0.1.99", STOCK="9" * 64, IN_PLACE="9" * 64, IS_FOREIGN="0")
+        self.assertEqual((ran.returncode, ran.stderr), (0, ""))
+        self.assertIn("in place: 9999999999999999, as virtax's installer put it there", ran.stdout)
+        self.assertIn("  - virtax 0.1.99: its programs", ran.stdout)
+        self.assertFalse(self.changed.exists())
+
     def test_undo_waits_for_one_that_was_stopped_and_clears_up(self):
         with self.held(2):
             self.assertEqual(self.run_try("undo", **EMPTY).returncode, 0)
 
     def test_undo_says_that_an_installation_did_not_come_to_its_end(self):
-        self.installation("cluster.toml")
+        self.installation("0.1.17")
         for has in ("", "0.1.17"):
             ran = self.run_try("undo", HAS=has, NODES="", SOMETHING="yes")
             self.assertEqual((ran.returncode, ran.stderr), (0, ""))
@@ -473,6 +552,12 @@ class Shared(Server):
             self.assertEqual(ran.wait(timeout=90), 130)
             self.assertLess(time.monotonic() - began, 30)
 
+    def test_a_build_is_not_proved_on_another_release(self):
+        (self.root / "release").write_text("0.1.18\n")
+        with self.by_lib('cd "$HOME"; exec "$0/prove/on-ci" clocks 1 "$HOME/../virtax-vmm" 2>&1', VIRTAX_VERSION="0.1.17") as ran:
+            said = ran.communicate(timeout=60)[0]
+        self.assertEqual((said, ran.returncode), (f"{self.home}/../virtax-vmm is for virtax 0.1.18, and not for 0.1.17\n", 2))
+
 
 class Key(Server):
     def test_the_key_of_the_installer_goes_without_a_trace(self):
@@ -490,6 +575,20 @@ class Key(Server):
             self.assertEqual(then[:1], holds.splitlines())
             self.assertEqual(len(then), 2)
             self.assertTrue(then[1].endswith(" later-try"))
+
+
+class Locks(unittest.TestCase):
+    def test_each_is_called_by_the_release_that_it_is_for(self):
+        locks = sorted((HERE / "vmm").iterdir())
+        self.assertTrue(locks)
+        for lock in locks:
+            with self.subTest(lock.name):
+                lines = lock.read_text(encoding="utf-8").splitlines()
+                says = dict(line.split("=", 1) for line in lines if not line.startswith("#"))
+                self.assertEqual(lock.name, says["virtax"] + ".lock")
+                self.assertRegex(says["archive"], f"^https://.*/vmm-{says['vmm_sha256'][:8]}/later-vmm-x86_64.tar.gz$")
+                for name in ("archive_sha256", "vmm_sha256"):
+                    self.assertRegex(says[name], "^[0-9a-f]{64}$")
 
 
 if __name__ == "__main__":
