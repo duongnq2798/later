@@ -1692,13 +1692,14 @@ class Find(Case):
         much_later = {"check": [{"from": 20 * 3600, "strode": 3 * 3600, "code": 1}]}
         far = {"check": [{"strode": 3.3 * DAY, "code": 1}]}
         all_of_it, end_of_it = "its way", "the way on from the last good point"
-        beyond = "; farther ahead nothing was looked at"
+        beyond = "; farther ahead nothing was gone exactly"
         for name, legs, keys, first, last, way, more in (
             ("at once", ("2d", "1d"), at_once, 3 * 3600, "2d", all_of_it, ""),
             ("much later", ("2d", "1d"), much_later, 20 * 3600, "2d", all_of_it, ""),
             # The last good point of the legs has it in it, and all that goes on from there fails.
             ("legs later", ("1d", "6h"), much_later, 20 * 3600, "1d", all_of_it, ""),
             ("with much left", ("4d", "1d12h"), at_once, 3 * 3600, "3d", all_of_it, beyond),
+            ("and three days within a leg", ("4d", "2d"), at_once, 3 * 3600, "3d", all_of_it, beyond),
             ("far ahead", ("5d", "1d"), far, 3.3 * DAY, "4d", end_of_it, beyond),
         ):
             with self.subTest(name):
@@ -1744,6 +1745,30 @@ class Find(Case):
                 strides = [one["asked"]["stride_ns"] for one in self.there()["log"] if "asked" in one]
                 self.assertEqual(strides.count(400 * S), by_strides)
 
+    def test_a_fault_in_a_leg_that_goes_beyond_three_days(self):
+        """The leg ends there then, and what comes in it before is found."""
+        fault = 60 + 2.25 * DAY
+        late = {"strode": 60 + 3000, "from": 60 + 3000, "code": 1}
+        self.play(**fate(check=[{"from": fault, "code": 1}, late]))
+        ran = self.find("--json", until="4d", every="2d")
+        self.assertIs(self.fails(ran, fault)["late_timers_ruled_out"], True)
+        self.assertIn("\n+3d: ", ran.err)
+        self.assertNotIn("\n+4d: ", ran.err)
+
+    def test_a_fault_in_a_leg_after_day_0_could_not_be_gone(self):
+        """The copy that passed exactly from the last good point goes on all the same."""
+        fault, legs = 160000, {"until": "2d", "every": "12h"}
+        ill = {"check": [{"from": fault, "code": 1}, {"strode": 100000, "from": 100000, "code": 1}]}
+        for ruled_out in (True, False):
+            with self.subTest(ruled_out):
+                self.cluster.unlink(missing_ok=True)
+                self.play(machines={"later-*": ill, **({} if ruled_out else {first: {"start": "waits"}})})
+                ran = self.find("--json", **legs)
+                self.assertIs(self.fails(ran, fault)["late_timers_ruled_out"], ruled_out)
+                self.assertIn("The legs go on from there", ran.err)
+                self.assertEqual("That cannot be done" in ran.err, not ruled_out)
+                first, _ = self.longest_exact()
+
     def test_what_cannot_be_told_after_what_late_timers_did(self):
         """What strides showed is said all the same."""
         late, broken = {"strode": 60 + 3000, "code": 1}, {"from": 60 + 2 * 3600, "end": "BROKEN", "why": "a bug"}
@@ -1775,17 +1800,20 @@ class Find(Case):
         ]))
         self.fails(self.find("--json", until="5d", every="1d", within="15m"), end - 100, wide=603)
 
+    def longest_exact(self):
+        """The names of the copy that went all the way from day 0 exactly, and of the one after it."""
+        orders = [(entry["words"][2], entry["asked"]) for entry in self.there()["log"] if "asked" in entry]
+        longest = max((asked["span_ns"], machine) for machine, asked in orders if not asked["stride_ns"])[1]
+        made = list(dict.fromkeys(machine for machine, _ in orders))
+        return [f"later-*-copy-{made.index(longest) + number}" for number in (1, 2)]
+
     def test_the_way_from_day_0_cannot_be_gone(self):
         """Then it goes on from the last good point of the legs, as it does far ahead."""
         fault = 60 + 1.2 * DAY
         ill, legs = {"check": [{"from": fault, "code": 1}]}, {"until": "2d", "every": "12h"}
         self.play(**fate(**ill))
         self.fails(self.find("--json", **legs), fault)
-        orders = [(entry["words"][2], entry["asked"]) for entry in self.there()["log"] if "asked" in entry]
-        [longest] = [machine for machine, asked in orders if not asked["stride_ns"] and asked["span_ns"] > 20 * HOUR]
-        # The names of that copy and of the one after it.
-        made = list(dict.fromkeys(machine for machine, _ in orders))
-        first, second = (f"later-*-copy-{made.index(longest) + number}" for number in (1, 2))
+        first, second = self.longest_exact()
         slow = {"trips": [{"end": "OUT_OF_TIME", "why": "1800 s are over"}]}
         for name, keys, why in (
             ("it takes too long", slow, "the trip ended with OUT_OF_TIME: 1800 s are over"),
@@ -1901,7 +1929,8 @@ class Find(Case):
                 self.play(**fate(check=[{"strode": days * DAY, "from": days * DAY, "code": 1}]))
                 ran = self.find("--json", until=legs[0], every=legs[1])
                 self.assertEqual((ran.code, ran.answer["verdict"]), (3, "unproven"), ran)
-                self.assertRegex(ran.answer["why"], "; farther ahead nothing was looked at$")
+                beyond = r"; farther ahead nothing was gone exactly, and by strides it failed at \+20d too$"
+                self.assertRegex(ran.answer["why"], beyond)
                 there = later.span(re.search(r"it passes up to \+(\S+) ", ran.answer["why"])[1])
                 self.assertAlmostEqual(there / S / DAY, 3 if last else days + 3, delta=0.1)
                 self.assertLess(self.longest_exact_way(), 3.1 * DAY * S)
@@ -2185,8 +2214,8 @@ class Find(Case):
         self.assertIn("the fault itself may be older", ran.out)
         self.assertIn("What passed again by the end of a leg was not seen", ran.out)
         self.assertRegex(ran.out, (
-            r"\nStrides told where to look\. The way from day 0 to there is now gone exactly, from timer to timer:"
-            r"\n\+1h[\d.]*s?: .*; passed\n\+2h[\d.]*s?: .*; FAILED: "
+            r"\nStrides told where to look\. The way from day 0 to there is now gone exactly, from timer to timer,"
+            r" which takes minutes for each day of it:\n\+1h[\d.]*s?: .*; passed\n\+2h[\d.]*s?: .*; FAILED: "
         ))
         again = r"\n\+1h20m.*; passed\n\+1h20m.*; FAILED: .*"
         stretch = r"The last stretch twice more, each time from 3 s before it:"

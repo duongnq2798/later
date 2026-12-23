@@ -1115,12 +1115,12 @@ class Finder:
                 f" {spoken(asked.every)}."
             )
             asked.every, asked.until = needs, max(needs, asked.until)
-        farther = ""
+        farther = by_strides = ""
         for far in range(asked.every, asked.until + asked.every, asked.every):
             far = min(far, asked.until)
             if self.misled:
-                if not self.sure or far > ALL_THE_WAY:
-                    farther = "; farther ahead nothing was looked at"
+                far = min(far, ALL_THE_WAY)
+                if self.began + far <= good.began.at:
                     break
                 show.note("Exactly it passes to the end of this leg. The legs go on from there, all of them exactly:")
             # The last hours are as sure as those of `later fork`.
@@ -1138,10 +1138,12 @@ class Finder:
             good, bad = self.narrow(good, tried, self.began + far)
             if bad:
                 return self.repeated(good, bad)
+            if good.began.at < self.began + far:
+                by_strides = f", and by strides it failed at +{tried.to} too"
         if bad := self.misled:
             self.late = True
             if not farther and good.began.at < self.began + asked.until:
-                farther = "; farther ahead nothing was looked at"
+                farther = f"; farther ahead nothing was gone exactly{by_strides}"
             way = "its way" if self.sure else "the way on from the last good point"
             raise Unproven(
                 "only after timers that fired late, or only for a moment, as far as was seen: it failed at"
@@ -1181,7 +1183,8 @@ class Finder:
         # Whatever went by strides goes no further.
         self.back, self.good, self.live = self.good, self.sure or self.good, None
         first, whence = self.good, "from day 0 to there" if self.sure else "on from the last good point"
-        self.show.note(f"Strides told where to look. The way {whence} is now gone exactly, from timer to timer:")
+        self.show.note(f"Strides told where to look. The way {whence} is now gone exactly, from timer to timer,"
+                       " which takes minutes for each day of it:")
         try:
             passed, failed = gone_exactly(first.tried, good, bad, end, self.probe)
         except Unproven as why:
