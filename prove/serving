@@ -1,0 +1,112 @@
+#!/bin/bash
+# Group serving: what the machine itself has of it while copies of it are
+# skipped. It gets 100 requests a second, first with the copies lying still and
+# then with each on a trip, exactly from timer to timer.
+#   prove/serving OUT
+# $VMM is the vmm in place, with the patches; the machine runs on virtax's own.
+# Two and four copies want more processors than two: they count on four cores.
+out=${1:?prove/serving OUT}
+. "$(dirname "$0")/lib.sh"
+: "${VMM:?the vmm to put back in place}"
+
+# window SECONDS [COMMAND...]: $seen is how the machine served for so long. The
+# command runs when 5 s of them are over.
+window() {
+    local seconds=$1 asking
+    shift
+    python3 "$prove/ask.py" "$address:8080" "$seconds" > "$out/window.json" &
+    asking=$!
+    if [ $# != 0 ]; then
+        sleep 5
+        "$@" > /dev/null
+    fi
+    wait "$asking"
+    seen=$(< "$out/window.json")
+    echo "$seen"
+}
+
+# copies N: how the machine serves with so many copies.
+copies() {
+    local copies=() trips=() from=() words=() n
+    say "copies: $1"
+    for ((n = 0; n < $1; n++)); do copies+=("$(copy_of "$point" "copy-$n" "$apart")"); done
+    sleep 10
+    window 60
+    still=$seen
+    for ((n = 0; n < $1; n++)); do
+        depart "${copies[n]}" "$out/trip-$n.jsonl" --span 2592000 --within 300
+        trips+=($!)
+    done
+    for ((n = 0; n < $1; n++)); do soon 30 "a trip" grep GOING "$out/trip-$n.jsonl"; done
+    # The words that a trip says in the window, and no others.
+    for ((n = 0; n < $1; n++)); do from+=("$(wc -l < "$out/trip-$n.jsonl")"); done
+    window 60
+    for ((n = 0; n < $1; n++)); do
+        words+=("$(tail -n +$((from[n] + 1)) "$out/trip-$n.jsonl" | python3 -c '
+import json, sys
+words = [json.loads(line) for line in sys.stdin]
+print(json.dumps([[word.get("end") or word["failed"], word.get("gone_ns", 0) / 1e9] for word in words]))')")
+    done
+    keep "$report" "copies-$1" "$(object still:="$still" then:="$seen" trips:="[$(IFS=, && echo "${words[*]}")]")" ''
+    for n in "${trips[@]}"; do hang_up "$n"; done
+    for n in "${copies[@]}"; do stop "$n"; done
+}
+
+# faulty NAME COMMAND...: how the machine serves when the command does it harm.
+faulty() {
+    say "fault-$1"
+    window 20 "${@:2}"
+    keep "$report" "fault-$1" "$(object still:="$still" then:="$seen")" ''
+}
+stall() { sudo sh -c "kill -STOP $its; sleep 0.3; kill -CONT $its"; }
+drop() { inside "$original" wget -qO- http://127.0.0.1:8080/drop-the-next; }
+set_back() { inside "$original" sh -c 'date -s "@$(($(date +%s) - 1))"'; }
+
+leave() {
+    set +e
+    trap - ERR
+    kill $(jobs -p) 2> /dev/null
+    put_back
+    tidy
+}
+trap leave EXIT
+mkdir -p "$out"
+report=$out/serving.jsonl
+: > "$report"
+
+say "the machine, on virtax's own vmm"
+holders() { for pid in $(vmms); do if holds_a_machine "$pid"; then echo "$pid"; fi; done; }
+disk=$(image node:10.9.0-alpine)
+net=$(network originals)
+apart=$(network copies)
+take_out
+others=$(holders)
+original=$(machine original "$disk" --cpus 1 --memory 384M --net "eth0=$net" -- node -e '
+let drop = false;
+require("http").createServer((asked, answer) => {
+    if (drop) { drop = false; return asked.socket.destroy(); }
+    drop = asked.url === "/drop-the-next";
+    answer.end(JSON.stringify({ now: Date.now() }));
+}).listen(8080);')
+its=$(holders | grep -vxF "$others")
+put_back
+address=$(vx machine get "$original" --json | field shape.devices.1.address)
+soon 30 "the service" curl -fsS -m 5 "http://$address:8080"
+echo "$original at $address, held by process $its"
+
+say "captured"
+window 20 capture "$original"
+keep "$report" captured "$(object then:="$seen")" ''
+point=$(made point)
+
+copies 1
+faulty stalled stall
+faulty dropped drop
+if [ "$(nproc)" -ge 4 ]; then
+    copies 2
+    copies 4
+fi
+# Last, for the machine is wrong about the date from here on.
+faulty date set_back
+
+judge serving 1 "$report" "$out"
