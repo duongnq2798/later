@@ -328,24 +328,36 @@ def serving(run, _cpus, _maker, bars):
         if None in window["late_ms"] or None in window["clock_ms"]:
             raise ProvesNothing("for a while nobody answered")
     late = [max(part["p99"] for part in window["late_ms"]) for window in windows]
-    clock = [ms for window in windows for ms in window["clock_ms"]]
     measured = {
         "answers": min(window["answers"] for window in windows),
         "failures": sum(window["asked"] - window["answers"] for window in windows),
         "late_p99_ms": late[-1],
         "late_most_ms": max(part["p100"] for part in saw["then"]["late_ms"]),
-        "clock_moved_ms": max(clock) - min(clock),
     }
     if name == "captured":
         # What a capture costs the machine, with virtax's own vmm as with ours.
+        measured["clock_moved_ms"] = max(saw["then"]["clock_ms"]) - min(saw["then"]["clock_ms"])
         return measured, over(measured, {"failures": bars["at most"]["failures"]})
     measured["late_p99_more_ms"] = late[1] - late[0]
+    measured["clock_drift_ppm"], measured["clock_moved_ms"] = strayed(*windows)
     if signs := bars["caught when at least"].get(name):
         return measured, uncaught(measured, signs)
     measured["copies_least_s"] = least = went_on(saw["trips"], int(name.removeprefix("copies-")), bars)
     if least < bars["a copy goes on in a second by at least"]:
         raise ProvesNothing(f"a copy went on by {least:.4g} s only in a second: it was not skipped all through")
     return measured, under(measured, bars["at least"]) + over(measured, bars["at most"])
+
+
+def strayed(still, then):
+    """How fast the machine's clock drifted from this host's while the copies lay
+    still, for no two clocks run quite alike; and how far, in ms, it was from
+    going on like that afterwards."""
+    before, after = (
+        [(window["began_s"] + 10 * part, ms) for part, ms in enumerate(window["clock_ms"])] for window in (still, then)
+    )
+    (start, first), (end, last) = before[0], before[-1]
+    drift = (last - first) / (end - start)
+    return drift * 1e3, max(abs(ms - first - drift * (at - start)) for at, ms in after)
 
 
 def went_on(trips, copies, bars):

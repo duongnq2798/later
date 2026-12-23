@@ -24,26 +24,35 @@ judge, ask = program("judge"), program("ask")
 BARS = json.loads((PROVE / "bars.json").read_text(encoding="utf-8"))
 
 
-def window(asked=6000, failed=0, p99=(4, 5, 4), clock=(-0.4, 0.3)):
+# A clock that gains 0.4 ms in 10 s, as is seen, and goes on so in a window that
+# begins 70 s later.
+STILL, THEN = (0, 0.4, 0.8, 1.2, 1.6, 2), (2.8, 3.2, 3.6, 4, 4.4, 4.8)
+
+
+def window(asked=6000, failed=0, p99=(4, 5, 4), clock=THEN, began_s=170):
     late = [{"p50": 1.5, "p99": part, "p100": 30} for part in p99]
-    return {"asked": asked, "answers": asked - failed, "late_ms": late, "clock_ms": list(clock)}
+    return {"began_s": began_s, "asked": asked, "answers": asked - failed, "late_ms": late, "clock_ms": list(clock)}
+
+
+def still():
+    return window(clock=STILL, began_s=100)
 
 
 def copies(count):
     words = [["GOING", 500.0 * second] for second in range(60)]
-    seen = {"still": window(), "then": window(p99=(6, 14, 7)), "trips": [words] * count}
+    seen = {"still": still(), "then": window(p99=(6, 14, 7)), "trips": [words] * count}
     return {"run": f"copies-{count}", "saw": seen}
 
 
-SHORT = {"asked": 2000, "p99": (4,)}
+SHORT = {"asked": 2000, "p99": (4,), "clock": THEN[:2]}
 RUNS = [
-    {"run": "captured", "saw": {"then": window(**SHORT, clock=(0, -40))}},
+    {"run": "captured", "saw": {"then": window(**SHORT | {"clock": (0, -40)})}},
     copies(1),
     copies(2),
     copies(4),
-    {"run": "fault-stalled", "saw": {"still": window(), "then": window(asked=2000, p99=(102,))}},
-    {"run": "fault-dropped", "saw": {"still": window(), "then": window(**SHORT, failed=1)}},
-    {"run": "fault-date", "saw": {"still": window(), "then": window(**SHORT, clock=(-1.2, -1000))}},
+    {"run": "fault-stalled", "saw": {"still": still(), "then": window(**SHORT | {"p99": (102,)})}},
+    {"run": "fault-dropped", "saw": {"still": still(), "then": window(**SHORT, failed=1)}},
+    {"run": "fault-date", "saw": {"still": still(), "then": window(**SHORT | {"clock": (3, -1000)})}},
 ]
 
 
@@ -66,13 +75,17 @@ class Serving(unittest.TestCase):
 
     def test_what_is_right_passes(self):
         self.assertEqual(judged(), [])
+        drift, moved = judge.strayed(still(), window())
+        self.assertAlmostEqual(drift, 40)
+        self.assertAlmostEqual(moved, 0)
 
     def test_every_bar(self):
         self.then("copies-1", "failures is 1, at most 0 is right", failed=1)
         self.then("captured", "failures is 1, at most 0 is right", **SHORT, failed=1)
         self.then("copies-1", "answers is 5400, under 5500", asked=5400)
         self.then("copies-1", "late_p99_more_ms is 11, at most 10", p99=(4, 4, 16))
-        self.then("copies-1", "clock_moved_ms is 6.4, at most 5", clock=(0, 6))
+        self.then("copies-1", "clock_moved_ms is 6, at most 5", clock=[ms + 6 for ms in THEN])
+        self.then("copies-1", "clock_moved_ms is 5.2, at most 5", clock=[*THEN[:5], -0.4])
 
     def test_every_sign(self):
         self.then("fault-stalled", "NOT CAUGHT: late_p99_more_ms", **SHORT)
@@ -104,15 +117,14 @@ class Serving(unittest.TestCase):
 class Ask(unittest.TestCase):
     def test_who_stands_still_is_late_for_all_that_was_asked_meanwhile(self):
         """A service that drops its 10th request, and stands still for 0.3 s at its 50th."""
-        served = 0
+        numbers = iter(range(1, 101))
 
         async def serve(reader, writer):
-            nonlocal served
-            served += 1
-            await reader.readline()
-            if served == 50:
+            number = next(numbers)
+            await reader.readuntil(b"\r\n\r\n")
+            if number == 50:
                 time.sleep(0.3)
-            if served != 10:
+            if number != 10:
                 writer.write(b'HTTP/1.1 200 OK\r\n\r\n{"now": %d}' % (time.time() * 1e3 + 5000))
             writer.close()
 
@@ -121,8 +133,8 @@ class Ask(unittest.TestCase):
             async with server:
                 return await ask.keep_asking("127.0.0.1", server.sockets[0].getsockname()[1], 1)
 
-        answers, failures = asyncio.run(run())
-        self.assertEqual((len(answers), sum(failures.values())), (99, 1))
+        _, answers, failures = asyncio.run(run())
+        self.assertEqual((len(answers), sum(failures.values())), (99, 1), failures)
         self.assertGreaterEqual(sum(late > 100 for _, late, _ in answers), 15)
         self.assertAlmostEqual(ask.statistics.median(ahead for _, _, ahead in answers), 5000, delta=200)
 

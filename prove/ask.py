@@ -9,7 +9,8 @@ time from when it was due to the end of its answer: so a service that stands
 still is late for all that it was asked meanwhile. "late_ms" has these for each
 20 s. "clock_ms" has, for each 10 s, how far the service's clock is ahead of
 this host's, as {"now": ms} in its answers says. Either has null for a time in
-which nothing was answered.
+which nothing was answered. "began_s" is when the first request was due, by this
+host's uptime.
 """
 
 import asyncio
@@ -38,8 +39,9 @@ async def ask(host, port):
 
 
 async def keep_asking(host, port, seconds):
-    """For each answer: which request it is to, how late it is, and how far the
-    service's clock is ahead, in ms. And how often it failed, by the reason."""
+    """When it began. For each answer: which request it is to, how late it is, and
+    how far the service's clock is ahead, in ms. And how often it failed, by the
+    reason."""
     answers, failures = [], collections.Counter()
     start = time.monotonic() + 0.1
 
@@ -55,7 +57,7 @@ async def keep_asking(host, port, seconds):
             answers.append((number, (time.monotonic() - due) * 1e3, now - (sent + time.time()) / 2 * 1e3))
 
     await asyncio.gather(*(one(number) for number in range(seconds * A_SECOND)))
-    return answers, failures
+    return start, answers, failures
 
 
 def spread(late):
@@ -73,8 +75,9 @@ def each(over, seconds, answers, which, summed):
 def main(address, seconds):
     host, _, port = address.partition(":")
     seconds = int(seconds)
-    answers, failures = asyncio.run(keep_asking(host, int(port), seconds))
+    start, answers, failures = asyncio.run(keep_asking(host, int(port), seconds))
     seen = {
+        "began_s": round(start, 3),
         "asked": seconds * A_SECOND,
         "answers": len(answers),
         "failures": failures,

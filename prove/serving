@@ -92,7 +92,7 @@ its=$(holders | grep -vxF "$others")
 put_back
 address=$(vx machine get "$original" --json | field shape.devices.1.address)
 soon 30 "the service" curl -fsS -m 5 "http://$address:8080"
-echo "$original at $address, held by process $its"
+echo "$original at $address, held by process $its on the vmm $(sum_of "/proc/$its/exe" | cut -c1-16)"
 
 say "captured"
 window 20 capture "$original"
