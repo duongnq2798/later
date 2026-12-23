@@ -4,17 +4,20 @@ every bar and by every sign it has.
 The samples are what the machines of one run said, on an EPYC 7763."""
 
 import copy
+import re
 import unittest
 
 from tests.test_judge import AMD, BARS, TOLD, but, judge, run
 
+SCRIPT = (judge.HERE / "disks").read_text(encoding="utf-8")
 
-def postgres(told, lost=0, rows=None, amcheck=0, over_50ms=0, took=(1500, 9000, 21000), writer=0, errors=0,
+
+def postgres(told, lost=0, rows=None, amcheck=0, over_50ms=0, before=0, took=(1500, 9000, 21000), writer=0, errors=0,
              checkpoints=1, recoveries=0, kernel=0):
     """What `checks` and the logs said of a Postgres."""
     return {
         "told": told, "lost": lost, "rows": rows or told, "amcheck_ended": amcheck, "over_50ms": over_50ms,
-        "took_us": dict(zip(("p50", "p99", "p100"), took)), "writer_ended": writer, "postgres_errors": errors,
+        "over_50ms_before": before, "took_us": dict(zip(("p50", "p99", "p100"), took)), "writer_ended": writer, "postgres_errors": errors,
         "checkpoints": checkpoints, "recoveries": recoveries, "kernel_errors": kernel,
     }
 
@@ -25,23 +28,28 @@ def trip(hops, disk, owed=0):
 
 
 SPOILT = {"checkpoints": 1, "over_50ms": 4, "took": (3090, 8548, 173135)}
+PLAYED = {"e2fsck_ended": 0, "passes": 5, "journal_played": 1}
 DISKS = [
-    run("right", postgres(7140, checkpoints=57, over_50ms=2, took=(3945, 10547, 53281)),
+    run("right", postgres(7140, checkpoints=57, before=2, took=(3945, 10547, 53281)),
         [trip(29359, 1266), trip(27238, 1049)]),
-    run("captured", postgres(5380, **SPOILT), None),
-    run("cold-right", postgres(3600, over_50ms=2, took=(4014, 10773, 53281), writer=None, recoveries=1), None),
-    run("cold-captured", postgres(3580, rows=3584, over_50ms=2, took=(2983, 8008, 54827), writer=None,
-                                  recoveries=1), None),
-    run("files-right", {"e2fsck_ended": 0, "passes": 5}, None),
-    run("files-captured", {"e2fsck_ended": 0, "passes": 5}, None),
     run("fault-disk", postgres(7140, checkpoints=60, over_50ms=17, took=(3237, 14177, 567356)),
         [trip(58287, 0, owed=1174)]),
+    run("captured", postgres(5380, **SPOILT), None),
     run("fault-lost-row", postgres(5380, lost=1, rows=5379, **SPOILT), None),
     run("fault-postgres-error", postgres(5380, lost=1, rows=5379, errors=1, **SPOILT), None),
-    run("fault-kernel-error", postgres(5380, lost=1, rows=5379, errors=1, kernel=1, **SPOILT), None),
-    run("fault-kernel-log", postgres(5380, lost=1, rows=5379, errors=1, kernel=None, **SPOILT), None),
-    run("fault-index", postgres(5380, lost=1, rows=5380, errors=3, kernel=None, amcheck=2, **SPOILT), None),
-    run("fault-files", {"e2fsck_ended": 4, "passes": 5}, None),
+    run("fault-crash", postgres(5380, lost=1, rows=5379, errors=2, recoveries=1, **SPOILT), None),
+    run("fault-kernel-error", postgres(5380, lost=1, rows=5379, errors=2, recoveries=1, kernel=1, **SPOILT), None),
+    run("fault-kernel-log", postgres(5380, lost=1, rows=5379, errors=2, recoveries=1, kernel=None, **SPOILT), None),
+    run("fault-index", postgres(5380, lost=1, rows=5380, errors=4, recoveries=1, kernel=None, amcheck=2, **SPOILT),
+        None),
+    run("cold-right", postgres(3600, before=2, took=(4014, 10773, 53281), writer=None, recoveries=1), None),
+    run("cold-captured", postgres(3580, rows=3584, over_50ms=2, took=(2983, 8008, 54827), writer=None,
+                                  recoveries=1), None),
+    run("fault-mount", postgres(7140, over_50ms=17, took=(3237, 14177, 567356), recoveries=1, kernel=1), None),
+    run("files-right", PLAYED, None),
+    run("files-captured", PLAYED, None),
+    run("fault-journal", PLAYED | {"journal_played": 0}, None),
+    run("fault-files", PLAYED | {"e2fsck_ended": 4}, None),
 ]
 WHOLE = ("right", "captured", "cold-right", "cold-captured")
 
@@ -78,24 +86,30 @@ class Disks(unittest.TestCase):
             "lost_rows": {"lost": 1},
             "tables_broken": {"amcheck_ended": 2},
             "postgres_errors": {"postgres_errors": 1},
+            "crashes": {},
             "kernel_errors": {"kernel_errors": 1},
             "kernel_log_unread": {"kernel_errors": None},
         }
         most = BARS["disks"]["at most"]
         self.assertEqual(over.keys(), most["postgres"].keys())
         for name in WHOLE:
+            # The start on a captured disk is a recovery too, and is right.
+            over["crashes"] = {"recoveries": one_of(name)["saw"]["recoveries"] + 1}
             for bar, saw in over.items():
                 with self.subTest(name, bar=bar):
                     self.fails(altered(name, saw), f"{name}: {bar} is 1, at most 0")
-        self.assertEqual(list(most["files"]), ["e2fsck_ended"])
+        self.assertEqual(list(most["files"]), ["e2fsck_ended", "journal_unplayed"])
         for name in ("files-right", "files-captured"):
             with self.subTest(name):
                 self.fails(altered(name, {"e2fsck_ended": 4}), f"{name}: e2fsck_ended is 4, at most 0")
+                self.fails(altered(name, {"journal_played": 0}), f"{name}: journal_unplayed is 1, at most 0")
 
     def test_slow_transactions_fail_where_time_was_skipped(self):
         self.assertEqual(list(BARS["disks"]["at most"]["skipped"]), ["over_50ms"])
         self.assertEqual(wrong_with(altered("right", {"over_50ms": 2})), [])
         self.fails(altered("right", {"over_50ms": 3}), "right: over_50ms is 3, at most 2")
+        # The first ones in a copy take long, skipped or not.
+        self.assertEqual(wrong_with(altered("right", {"over_50ms_before": 9})), [])
 
     def test_a_postgres_that_did_little_in_all_that_time_fails(self):
         self.fails(altered("right", {"told": 5999}), "right: told_rows is 5999, under 6000")
@@ -106,9 +120,18 @@ class Disks(unittest.TestCase):
         self.assertEqual(sorted(signs), sorted(name for name in judge.DISKS if name.startswith("fault-")))
         clean = {"over_50ms": 2, "lost": 0, "amcheck_ended": 0, "postgres_errors": 0, "kernel_errors": 0}
         for name in signs:
-            saw = {"e2fsck_ended": 0} if name == "fault-files" else clean
+            saw = PLAYED if name in judge.FILES else clean | {"recoveries": int(name in judge.COLD)}
             with self.subTest(name):
                 self.fails(altered(name, saw), f"{name}: NOT CAUGHT: ")
+
+    def test_a_sign_from_before_the_fault_is_no_catch(self):
+        before = "fault-crash", "fault-kernel-error"
+        self.fails(altered(before[0], {"kernel_errors": 1}), f"{before[1]} proves nothing: kernel_errors was so before")
+        for before, name in zip(judge.SPOILT, judge.SPOILT[1:]):
+            # As if the fault had been planted a look too early.
+            runs = altered(before, one_of(name)["saw"])
+            with self.subTest(name):
+                self.assertIn(f"{name} proves nothing: ", " ".join(wrong_with(runs)))
 
     def test_a_host_that_stalls_is_no_catch(self):
         saw = one_of("fault-disk")["saw"]
@@ -123,14 +146,14 @@ class Disks(unittest.TestCase):
             }.items():
                 with self.subTest(name, why=why):
                     self.fails(altered(name, saw), f"{name} proves nothing: {why}")
-        for name in ("files-right", "files-captured", "fault-files"):
+        for name in judge.FILES:
             for ended in (0, 8):
                 with self.subTest(name, ended=ended):
                     runs = altered(name, {"e2fsck_ended": ended, "passes": 0})
                     self.fails(runs, f"{name} proves nothing: e2fsck went through 0 of its 5 passes")
 
     def test_the_run_must_have_been_what_its_name_says(self):
-        for name in ("cold-right", "cold-captured"):
+        for name in judge.COLD:
             runs = altered(name, {"recoveries": 0})
             self.fails(runs, f"{name} proves nothing: Postgres did not have to recover")
         for name in ("right", "captured", "fault-disk"):
@@ -165,8 +188,72 @@ class Disks(unittest.TestCase):
                 self.fails(without, f"{name} proves nothing: it is not in the report")
                 for what in one["saw"]:
                     saw = {key: value for key, value in one["saw"].items() if key != what}
-                    if what not in ("rows", "writer_ended", "recoveries"):
+                    if what not in ("rows", "writer_ended"):
                         self.fails(but(DISKS, run(name, saw, one["told"])), f"its report lacks '{what}'")
+
+
+def counted(pattern, but, line):
+    """Whether prove/disks counts the line, by two of its patterns for grep."""
+    found, passed_over = (re.search(rf"^{name}='(.*)'$", SCRIPT, re.MULTILINE)[1] for name in (pattern, but))
+    return bool(re.search(found, line, re.IGNORECASE) and not re.search(passed_over, line))
+
+
+class Logs(unittest.TestCase):
+    """What a log says of trouble is counted, whenever it says it, and what it
+    says of no trouble is not."""
+
+    def test_the_kernel_s(self):
+        for line in (
+            "blk_update_request: I/O error, dev vda, sector 2048 op 0x0:(READ) flags 0x0 phys_seg 1 prio class 2",
+            "INFO: task postgres:88 blocked for more than 122 seconds.",
+            "rcu: INFO: rcu_sched self-detected stall on CPU",
+            "watchdog: BUG: soft lockup - CPU#0 stuck for 26s! [postgres:88]",
+            "clocksource: timekeeping watchdog on CPU0: Marking clocksource 'tsc' as unstable because the skew is too large:",
+            "WARNING: CPU: 0 PID: 88 at kernel/time/timekeeping.c:1000 timekeeping_advance+0x5a/0x5e0",
+            "Oops: general protection fault, probably for non-canonical address 0xdead000000000100: 0000 [#1] SMP",
+            "Out of memory: Killed process 88 (postgres) total-vm:215120kB, anon-rss:1200kB",
+            "EXT4-fs error (device vda): ext4_validate_block_bitmap:423: comm postgres: bg 0: bad block bitmap checksum",
+            "EXT4-fs warning (device vda): ext4_clear_journal_err:6373: Filesystem error recorded from previous mount",
+            "EXT4-fs (vda): warning: mounting fs with errors, running e2fsck is recommended",
+            "EXT4-fs (vda): error loading journal",
+            "EXT4-fs (vda): Remounting filesystem read-only",
+            "JBD2: Detected IO errors while flushing file data on vda-8",
+            "Aborting journal on device vda-8.",
+            "postgres[88]: segfault at 0 ip 000055d0c8a3f2b1 sp 00007ffd3c2b8a10 error 4 in postgres[55d0c8600000+5c0000]",
+            "traps: postgres[88] general protection fault ip:55d0c8a3f2b1 sp:7ffd3c2b8a10 error:0 in postgres[55d0c8600000]",
+            "traps: postgres[88] trap invalid opcode ip:55d0c8a3f2b1 sp:7ffd3c2b8a10 error:0 in postgres[55d0c8600000]",
+        ):
+            for when in ("[    0.312345] ", "[  900.312345] "):
+                with self.subTest(when + line):
+                    self.assertTrue(counted("trouble", "of_processor", when + line))
+        for line in (
+            "[    0.084462] Speculative Return Stack Overflow: WARNING: See"
+            " https://kernel.org/doc/html/latest/admin-guide/hw-vuln/srso.html for mitigation options.",
+            "[    0.000000] x86/split lock detection: #DB: warning on user-space bus_locks",
+            "[    0.312345] EXT4-fs (vda): recovery complete",
+            "[    0.312345] EXT4-fs (vda): mounted filesystem 5f0c r/w with ordered data mode. Quota mode: none.",
+            "[    0.137522] clocksource: Switched to clocksource kvm-clock",
+        ):
+            with self.subTest(line):
+                self.assertFalse(counted("trouble", "of_processor", line))
+
+    def test_postgres_s(self):
+        for line in (
+            "ERROR:  division by zero",
+            "PANIC:  could not write to file \"pg_wal/xlogtemp.88\": Input/output error",
+            "LOG:  could not fsync file \"base/5/16384\": Input/output error",
+            "LOG:  checkpointer process (PID 27) was terminated by signal 11: Segmentation fault",
+            "FATAL:  the database system is in recovery mode",
+        ):
+            with self.subTest(line):
+                self.assertTrue(counted("complaint", "starting", line))
+        for line in (
+            "FATAL:  the database system is starting up",
+            "LOG:  database system is ready to accept connections",
+            "LOG:  database system was not properly shut down; automatic recovery in progress",
+        ):
+            with self.subTest(line):
+                self.assertFalse(counted("complaint", "starting", line))
 
 
 if __name__ == "__main__":

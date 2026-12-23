@@ -104,14 +104,27 @@ class Days(unittest.TestCase):
 
     def test_a_skipped_machine_that_is_given_the_host_s_date_fails(self):
         wrong = wrong_with(self.set_by("right-copied", -WENT["ahead_ns"]))
-        self.assertEqual(len(wrong), 2, wrong)
+        self.assertEqual(len(wrong), 3, wrong)
         self.assertIn("right-copied: days_ahead is ", wrong[0])
         self.assertIn("right-copied: date_set_ms is 2.143e+09", wrong[1])
+        self.assertIn("right-copied: lost_s is 2.143e+06", wrong[2])
+
+    def test_a_skipped_machine_whose_whole_clock_was_moved_fails(self):
+        """Its date still agrees with its uptime."""
+        for how in ("ahead", *HOW):
+            name = f"right-{how}"
+            saw = seen(name)
+            for moved, bar in {-400: "at most 60", 400: "under -5"}.items():
+                inside = saw["after"]["inside"]
+                set_on = inside | {key: inside[key] + moved * S for key in ("date_ns", "uptime_ns")}
+                runs = altered(name, saw | {"after": saw["after"] | {"inside": set_on}}, runs=DAYS)
+                with self.subTest(name, moved=moved):
+                    self.fails(runs, f"{name}: lost_s is ", bar)
 
     def test_a_machine_that_never_went_ahead_fails(self):
         """Its date agrees with its uptime, but neither went on."""
-        runs = altered("right-ahead", looks(FIRST, later(FIRST, 30 * S)), runs=DAYS)
-        self.fails(runs, "right-ahead: days_ahead is 0, under 24.7")
+        still = looks(FIRST, later(FIRST, 30 * S))
+        self.fails(but(DAYS, run("right-ahead", still, WENT | {"ahead_ns": 0})), "right-ahead: days_ahead is 0, under 24.7")
 
     def test_the_fault_is_not_caught_where_the_date_did_not_fall_back(self):
         for how in HOW:
@@ -121,6 +134,13 @@ class Days(unittest.TestCase):
                 runs = altered(name, looks(before, later(before, 6 * S, date_set)), runs=DAYS)
                 with self.subTest(name, fell=fell):
                     self.fails(runs, f"{name}: NOT CAUGHT: fell_back_s is {fell}, caught at 86000")
+
+    def test_a_date_that_fell_to_another_than_the_host_s_is_not_this_fault(self):
+        for how in HOW:
+            name = f"fault-{how}"
+            to_1970 = 5 * S - seen(name)["after"]["inside"]["date_ns"]
+            with self.subTest(name):
+                self.fails(self.set_by(name, to_1970), f"{name}: off_host_ms is 1.798e+12, at most 500")
 
     def test_a_machine_that_is_not_given_the_host_s_date_fails(self):
         for name in OF_THE_HOST:

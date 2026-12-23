@@ -5,9 +5,11 @@
 # with the libraries they need, as a small image has neither.
 #
 # The disk was captured under a machine that ran: its journal is played back
-# first, as a start from it would. Then e2fsck looks at all there is, also
-# where the file system says that it is clean, and changes nothing. With
-# `break` a program that is on the disk is first struck out, but not its name.
+# first, as a start from it would. It was only when nothing else was said of it:
+# e2fsck would go on without it, and might find whole what there was before.
+# Then e2fsck looks at all there is, also where the file system says that it is
+# clean, and changes nothing. With `break` a program that is on the disk is
+# first struck out, but not its name.
 # Prints one line of JSON, which judge.py reads.
 for disk in /sys/block/vd*; do
     [ "$(cat "$disk/serial")" != "$1" ] || device=/dev/${disk##*/}
@@ -15,9 +17,13 @@ done
 [ -n "$device" ] || { echo "no disk is called $1" >&2; exit 1; }
 tool() { name=$1; shift; /work/ld-linux-x86-64.so.2 --library-path /work "/work/$name" "$@"; }
 
-tool e2fsck -E journal_only -p "$device" >&2
+said=$(tool e2fsck -E journal_only -p "$device" 2>&1)
+ended=$?
+echo "$said (ended with $ended)" >&2
+played=0
+[ $ended -gt 1 ] || [ "$said" != "$device: recovering journal" ] || played=1
 [ -z "$2" ] || tool debugfs -w -R 'clri /usr/local/bin/docker-entrypoint.sh' "$device" >&2
 said=$(tool e2fsck -f -n "$device" 2>&1)
 ended=$?
 echo "$said" >&2
-echo "{\"e2fsck_ended\": $ended, \"passes\": $(echo "$said" | grep -c '^Pass [1-5]: ')}"
+echo "{\"e2fsck_ended\": $ended, \"passes\": $(echo "$said" | grep -c '^Pass [1-5]: '), \"journal_played\": $played}"

@@ -35,10 +35,10 @@
   },
   "days": {
     "at most": {
-      "its own date": {"date_set_ms": 5},
+      "its own date": {"date_set_ms": 5, "lost_s": 60},
       "the host's date": {"off_host_ms": 500}
     },
-    "at least": {"days_ahead": 24.7},
+    "at least": {"days_ahead": 24.7, "lost_s": -5},
     "set by at least, in ms": {"host-unskipped": 3500000, "host-original": 4000, "host-stock": 2000000000},
     "caught when at least": {
       "fault-paused": {"fell_back_s": 86000},
@@ -53,11 +53,12 @@
         "lost_rows": 0,
         "tables_broken": 0,
         "postgres_errors": 0,
+        "crashes": 0,
         "kernel_errors": 0,
         "kernel_log_unread": 0
       },
       "skipped": {"over_50ms": 2},
-      "files": {"e2fsck_ended": 0}
+      "files": {"e2fsck_ended": 0, "journal_unplayed": 0}
     },
     "at least": {"told_rows": 6000, "checkpoints": 50},
     "disk seen owing at least": 20,
@@ -65,9 +66,12 @@
       "fault-disk": {"over_50ms": 3, "hops_disk_owed": 1},
       "fault-lost-row": {"lost_rows": 1},
       "fault-postgres-error": {"postgres_errors": 1},
+      "fault-crash": {"crashes": 1},
       "fault-kernel-error": {"kernel_errors": 1},
       "fault-kernel-log": {"kernel_log_unread": 1},
       "fault-index": {"tables_broken": 1},
+      "fault-mount": {"kernel_errors": 1},
+      "fault-journal": {"journal_unplayed": 1},
       "fault-files": {"e2fsck_ended": 4}
     }
   }
