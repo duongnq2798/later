@@ -20,10 +20,13 @@ if [ ! -d "$tree/.git" ]; then
     # A target folder may be there already, from a cache.
     fetched=$(mktemp -d -p "$(dirname "$tree")")
     git clone -q -c advice.detachedHead=false --depth 1 --branch "v$version" https://github.com/boxd-sh/virtax.git "$fetched/tree"
+    "$here/tools/patches" apply "$fetched/tree"
+    # With .git last, by which the next call knows that all of it is there.
+    mv "$fetched/tree/.git" "$fetched/git"
     mkdir -p "$tree"
-    mv "$fetched"/tree/* "$fetched"/tree/.[!.]* "$tree/"
+    cp -a "$fetched/tree/." "$tree/"
+    mv "$fetched/git" "$tree/.git"
     rm -rf "$fetched"
-    "$here/tools/patches" apply "$tree"
     # All as old as each other, so that what the cache holds is not built again.
     find "$tree" -path "$tree/target" -prune -o -path "$tree/.git" -prune -o -type f -exec touch -d 2026-01-01 {} +
 fi

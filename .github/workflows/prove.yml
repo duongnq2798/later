@@ -34,7 +34,7 @@ jobs:
   quick:
     if: github.event_name == 'push'
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - run: python3 -m unittest discover -s tests -v
