@@ -122,6 +122,9 @@
   },
   "stock": {
     "cannot be taken on in strides": {"mysql": "wakes it all the time"},
+    "counts what it keeps": [
+      "mongo", "postgres", "mariadb", "rabbitmq", "redis", "valkey", "nats", "memcached", "registry", "consul", "gitea", "vault"
+    ],
     "at least": {"uptime_days": 50},
     "at most": {
       "a service": {"kernel_errors": 0},

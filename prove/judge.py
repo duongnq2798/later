@@ -339,6 +339,7 @@ def find(run, _cpus, _maker, bars):
     else:
         outside = max(passed["uptime_s"] - last, first - failed["uptime_s"], 0)
     measured |= {
+        "known_to_s": last - first,
         "outside_s": outside,
         "wide_s": failed["uptime_s"] - passed["uptime_s"],
         "failed_of_3": told["failed_of_3"],
@@ -723,6 +724,8 @@ def stock(run, _cpus, _maker, bars):
     if not fork["told"]:
         raise ProvesNothing(f"later fork ended with {fork['code']}, and said nothing in JSON")
     measured, wrong = {}, []
+    if saw["off"]["code"] == 0:
+        raise ProvesNothing(f"its check passes where the service was not started: {saw['off']['said']}")
     if saw["original"]["code"] != 0:
         wrong.append(f"the machine that was forked does not pass its check any more: {saw['original']['said']}")
     if name in bars["caught when at least"]:
@@ -741,6 +744,13 @@ def stock(run, _cpus, _maker, bars):
             return measured, [*wrong, f"later skip ended with {trip['code']}: {trip['told'] and trip['told']['why']}"]
     if saw["then"]["code"] != 0:
         wrong.append(f"its check ends with {saw['then']['code']} at last: {saw['then']['said']}")
+    elif name in bars["counts what it keeps"]:
+        # Each question adds one, and it was asked once at 25 days and once at 50.
+        then, last = (re.match(r"\s*(\d+)", said) for said in (fork["told"]["said"], saw["then"]["said"]))
+        if not then or not last:
+            raise ProvesNothing(f"it does not say how many it has: {fork['told']['said']!r}, {saw['then']['said']!r}")
+        if int(last[1]) != int(then[1]) + 1:
+            wrong.append(f"it had {then[1]} at 25 days and {last[1]} at last, and one more is right")
     if words:
         return measured | {"hour_took_s": saw["exactly"]["took_s"]}, wrong
     first, last = saw["at_first"], saw["at_last"]

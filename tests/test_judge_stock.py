@@ -22,23 +22,25 @@ def look(uptime, free=430_000, complaints=(), read=True):
     return {"uptime_s": uptime, "free_kib": free, "log_read": read, "complaints": list(complaints)}
 
 
-def trip(took, code=0, why=""):
-    return {"code": code, "took_s": took, "told": {"verdict": "", "why": why}}
+def trip(took, code=0, why="", said="3 times asked"):
+    return {"code": code, "took_s": took, "told": {"verdict": "", "why": why, "said": said}}
 
 
+OFF = {"code": 1, "said": "connection refused"}
 WELL = {
+    "off": OFF,
     "fork": trip(51),
     "at_first": look(82.4, complaints=["[0.1] clocksource: unstable"]),
     "strides": trip(20), "exactly": trip(4),
-    "then": {"code": 0, "said": "asked 4 times"},
+    "then": {"code": 0, "said": "4 times asked"},
     "at_last": look(4320032.9, 428_000, ["[0.1] clocksource: unstable"]),
-    "original": {"code": 0, "said": "asked 2 times"},
+    "original": {"code": 0, "said": "3 times asked"},
 }
 MYSQL = {
-    "fork": trip(14, 3, NEAR), "at_first": look(45.2, read=False), "exactly": trip(60),
+    "off": OFF, "fork": trip(14, 3, NEAR), "at_first": look(45.2, read=False), "exactly": trip(60),
     "then": {"code": 0, "said": "2"}, "original": {"code": 0, "said": "1"},
 }
-OLD = {"fork": trip(40, 1, STOPPED), "at_first": look(80), "original": {"code": 0, "said": "ok"}}
+OLD = {"off": OFF, "fork": trip(40, 1, STOPPED), "at_first": look(80), "original": {"code": 0, "said": "ok"}}
 LIVED = {"before": {"mch_1": [10.0, 100.0]}, "after": {"mch_1": [910.2, 1000.0]}}
 
 
@@ -73,6 +75,8 @@ class Stock(unittest.TestCase):
             "redis: later skip ended with 1: it stopped": {"exactly": trip(4, 1, "it stopped")},
             "redis: later skip ended with 124: None": {"exactly": {"code": 124, "took_s": 900, "told": None}},
             "redis: its check ends with 7 at last: refused": {"then": {"code": 7, "said": "refused"}},
+            "redis: it had 3 at 25 days and 1 at last, and one more is right": {"then": {"code": 0, "said": "1 times asked"}},
+            "redis: it had 3 at 25 days and 3 at last, and one more is right": {"then": {"code": 0, "said": "3 times asked"}},
             "redis: uptime_days is 49.98, under 50": {"at_last": look(4318000)},
             "redis: kernel_errors is 2, at most 0 is right": {"at_last": look(4320033, complaints=["rcu: stall", "BUG: x"])},
             "redis: the machine that was forked does not pass its check any more: refused": {
@@ -85,6 +89,10 @@ class Stock(unittest.TestCase):
     def test_what_was_not_seen_proves_nothing(self):
         for words, parts in {
             "redis proves nothing: its kernel's log could not be read": {"at_last": look(4320033, read=False)},
+            "redis proves nothing: its check passes where the service was not started: ok": {"off": {"code": 0, "said": "ok"}},
+            "redis proves nothing: it does not say how many it has: '3 times asked', 'ok 4'": {
+                "then": {"code": 0, "said": "ok 4"}
+            },
             "redis proves nothing: later fork ended with 2, and said nothing in JSON": {
                 "fork": {"code": 2, "took_s": 1, "told": None}
             },
