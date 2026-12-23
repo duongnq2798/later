@@ -5,7 +5,7 @@ on:
     inputs:
       newer:
         description: The release of virtax to upgrade to, and to build a virtax-vmm for on the server.
-        default: "0.1.18"
+        default: "0.1.19"
 permissions:
   contents: read
 defaults:
@@ -117,7 +117,7 @@ jobs:
           net=$(network mine)
           mine=$(machine mine "$(image busybox:1.37)" --cpus 1 --memory 256M --net "eth0=$net" -- sleep 1000000)
           ./later fork mine --to 1h --ask true
-          point=$(vx machine capture node-10.9.0 --name theirs --json | field id)
+          point=$(vx machine capture "$(id_of node-10.9.0)" --name theirs --json | field id)
           vx point wait "$point" > /dev/null
           disk=$(vx disk copy "$(vx point get "$point" --json | field disks.0.disk)" --name theirs --json | field id)
           vx disk wait "$disk" > /dev/null
@@ -204,15 +204,17 @@ jobs:
       NEWER: ${{ inputs.newer }}
     steps:
       - uses: actions/checkout@v4
-      # It may have been given one since.
-      - run: rm -f "vmm/$NEWER.lock"
-      - run: ./try --install
+      # vmm/ may name one for it by now. The newest there may be newer still, and
+      # virtax's installer goes back to no older release.
+      - run: |
+          rm -f "vmm/$NEWER.lock"
+          VIRTAX_VERSION=$(tools/patches release) ./try --install
       - name: virtax is upgraded, and ./try undo leaves nothing all the same
         run: |
           . prove/lib.sh
           # virtax's installer changes no single worker while machines run on it.
-          stop node-10.8.0
-          stop node-10.9.0
+          stop "$(id_of node-10.8.0)"
+          stop "$(id_of node-10.9.0)"
           install_virtax "$NEWER"
           sudo head -n 1 "$record" | grep -x "$NEWER"
           ./try undo
