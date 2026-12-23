@@ -302,7 +302,8 @@ def find(run, _cpus, _maker, bars):
         return {"failed_after_s": saw["failed_after_s"]}, []
     if name == "left":
         taken = saw["taken"]
-        measured = {"took_gib": taken["most"] - taken["before"], "stays_gib": taken["after"] - taken["before"]}
+        measured = {f"{what}_gib": taken[when] - taken["before"]
+                    for what, when in (("took", "most"), ("captures_keep", "kept"), ("stays", "after"))}
         return measured, only_points(saw) + over(measured, bars["at most"]["the pool"])
     told, must = saw["told"], bars["ends with"][name]
     if not told:

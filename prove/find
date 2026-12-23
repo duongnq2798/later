@@ -147,14 +147,20 @@ for name in "${all[@]}"; do
     timeout -k 10 120 "$prove/../later" rm "$name" || code=$?
     removed+=("$code")
 done
-# virtax gives the room back a moment later.
-given_back() { python3 -c 'import sys; sys.exit(float(sys.argv[1]) - float(sys.argv[2]) > 0.25)' "$(taken)" "$had"; }
-soon 60 "the room in the pool" given_back || true
-keep "$report" left "$(object before:="$before" found:="$found" frozen:="$frozen" after:="$(things)" \
-    taken:="$(object before:="$had" most:="$most" after:="$(taken)")" \
-    removed:="[$(IFS=, && echo "${removed[*]}")]")" ''
+after=$(things)
 row=$(object before:="$lived" after:="$(lives "${id[@]}")")
 echo "$row"
 keep "$report" originals "$row" ''
+
+# After a capture virtax keeps what the machine's memory was then for as long as
+# the machine runs, and gives the room back a moment after that.
+kept=$(taken)
+for name in "${all[@]}"; do stop "${id[$name]}" & done
+wait
+given_back() { python3 -c 'import sys; sys.exit(float(sys.argv[1]) - float(sys.argv[2]) > 0.25)' "$(taken)" "$had"; }
+soon 60 "the room in the pool" given_back || true
+keep "$report" left "$(object before:="$before" found:="$found" frozen:="$frozen" after:="$after" \
+    taken:="$(object before:="$had" most:="$most" kept:="$kept" after:="$(taken)")" \
+    removed:="[$(IFS=, && echo "${removed[*]}")]")" ''
 
 judge find 1 "$report" "$out"
