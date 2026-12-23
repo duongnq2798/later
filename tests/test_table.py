@@ -208,7 +208,7 @@ class Table(unittest.TestCase):
             row("days", 1) | {"vmm": None},
             lacks_a_run,
         )
-        self.assertIn("another virtax: 4, and 1 of them were not right.", said)
+        self.assertIn("another virtax: 4. Of these 1 were not right: 0 gave no verdict, and 1 failed.", said)
         self.assertIn("has the host's. | **none that counts** |  |  |", said)
         self.assertIn("**none that counts**", self.line(PAUSED)[3])
 
@@ -298,7 +298,7 @@ class Table(unittest.TestCase):
 
     def test_a_vmm_counts_only_on_the_virtax_that_it_is_for(self):
         there = row("days", 1) | {"virtax": "0.1.18"}
-        aside = "another virtax: 3, and 2 of them were not right."
+        aside = "another virtax: 3. Of these 2 were not right: 1 gave no verdict, and 1 failed."
         for _ in range(2):
             # Nor does what failed on a virtax that no lock is for.
             lost = died(there) | {"virtax": "0.1.19", "vmm": None}

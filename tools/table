@@ -401,7 +401,11 @@ def written(rows, vmms, bars):
             about = f"{title(row['group'], row['cpus'])}, [round {row['round']}]({row['run']}), {maker(row)}"
             out.append(f"- {about}: {plain(row['why'])}")
     if aside:
-        said = f"{len(aside)}, and {sum(not row['pass'] for row in aside)} of them were not right"
+        wrong = [row["why"] for row in aside if not row["pass"]]
+        untold = sum(why.startswith("no verdict") for why in wrong)
+        said = f"{len(aside)}. Of these {len(wrong)} were not right"
+        if wrong:
+            said += f": {untold} gave no verdict, and {len(wrong) - untold} failed"
         why = "for other bars, other runs, another virtax-vmm or another virtax"
         out += ["", f"Rounds set aside, {why}: {said}."]
     if skipped := len(rows) - len(judged):

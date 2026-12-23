@@ -1,13 +1,8 @@
 # What was proved
 
 Each file beside this one has the rows of one run at GitHub, a row for each round of each group, as the run gave them.
-Rounds that failed are kept too. `tools/table` writes from here on.
-
-One round of **serving** failed for how it was measured: the second of run 51325206173, where the machine's clock seemed
-to be moved by 7.9 ms while a copy was skipped. It was held against the host's date, and NTP was setting that right: it
-went on for six minutes, also while no copy was skipped. Since then it is held against the host's raw clock, which
-nobody sets. In run 51330483356 the host's date was moved by 8 ms on purpose while copies were skipped: against the date
-the machine seemed to move by 4 to 9 ms, and against the raw clock by less than 0.2 ms.
+Rounds that failed are kept too. One of the rounds that count was not right, for how it was measured: more on that and on
+the rounds set aside is below the tables. `tools/table` writes from here on.
 
 <!-- what was proved: tools/table writes from here -->
 A machine is skipped when the time in which it only waits is jumped over: each jump is a hop, and all hops to one time are a trip. A copy is a machine that was started from a capture of another, and to fork is to make one. virtax-vmm is the program of virtax that runs a machine. A machine keeps the time by the TSC, a counter of the processor, and by KVM's clock, which its host gives it.
@@ -63,7 +58,20 @@ Rounds that were not right:
 
 - **serving**, 1 processor, [round 2](https://github.com/duongnq2798/later/actions/runs/51325206173/attempts/1), Intel: copies-1: clock\_moved\_ms is 7.857, at most 5 is right
 
-Rounds set aside, for other bars, other runs, another virtax-vmm or another virtax: 101, and 35 of them were not right.
+Rounds set aside, for other bars, other runs, another virtax-vmm or another virtax: 101. Of these 35 were not right: 26 gave no verdict, and 9 failed.
 
 Rounds not made, as the processor was of another maker than was asked for: 6.
 <!-- what was proved: to here -->
+
+One round of **serving** failed for how it was measured: the second of run 51325206173, where the machine's clock seemed
+to be moved by 7.9 ms while a copy was skipped. It was held against the host's date, and NTP was setting that right: it
+went on for six minutes, also while no copy was skipped. Since then it is held against the host's raw clock, which
+nobody sets. In run 51330483356 the host's date was moved by 8 ms on purpose while copies were skipped: against the date
+the machine seemed to move by 4 to 9 ms, and against the raw clock by less than 0.2 ms.
+[What the logs of that run say of it](51330483356-clock.txt) is kept here too.
+
+All that were set aside had a virtax-vmm that is still used, and bars that were changed since. Of the 9 that failed, 3 did
+not catch a fault that skips past the disk: what it is known by was changed. In 2 a transaction took longer than the
+bar, on a host that was slow itself, which is now told apart by the host's clock. In 4 `later find` named up to 11 s in
+place of one, which was mended in `later`, or left more in virtax's pool than a bar allowed that is there no more.
+
