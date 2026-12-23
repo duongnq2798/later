@@ -631,6 +631,15 @@ def sha256(path):
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
 
 
+def bars_kept(group):
+    """By which bars a group was judged, as a sum of these alone: those of
+    another group may change and it is still the same proof."""
+    bars = json.loads((HERE / "bars.json").read_text(encoding="utf-8"))
+    if group not in RUNS:
+        return None
+    return hashlib.sha256(json.dumps(bars_of(group, bars), sort_keys=True).encode()).hexdigest()
+
+
 def row(group, round_, cpus, passed, why, figures=None, cpu=None, cores=None):
     """A line of results/."""
     env = os.environ
@@ -643,7 +652,7 @@ def row(group, round_, cpus, passed, why, figures=None, cpu=None, cores=None):
         "cores": cores,
         "vmm": sha256(pathlib.Path(env.get("VMM", "/usr/local/bin/virtax-vmm"))),
         "commit": env.get("GITHUB_SHA"),
-        "bars": sha256(HERE / "bars.json"),
+        "bars": bars_kept(group),
         "run": link.format_map(env) if "GITHUB_RUN_ID" in env else None,
         "at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
         "pass": passed,

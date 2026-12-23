@@ -349,10 +349,20 @@ class Rows(unittest.TestCase):
         self.assertEqual(list(row), "group round cpus cpu cores vmm commit bars run at pass why figures".split())
         self.assertEqual((row["group"], row["round"], row["cpus"], row["cpu"]), ("clocks", 3, 2, "EPYC"))
         self.assertEqual(row["vmm"], hashlib.sha256(b"a vmm").hexdigest())
-        self.assertEqual(row["bars"], hashlib.sha256((PROVE / "bars.json").read_bytes()).hexdigest())
+        self.assertEqual(row["bars"], hashlib.sha256(json.dumps(BARS["clocks"], sort_keys=True).encode()).hexdigest())
         self.assertEqual((row["commit"], row["run"]), ("c0ffee", "https://github.com/some/repo/actions/runs/7/attempts/2"))
         self.assertEqual((row["pass"], row["why"]), (True, ""))
         self.assertEqual(sorted(row["figures"]), sorted(judge.ON_TWO))
+
+    def test_the_bars_of_another_group_may_change(self):
+        kept = {group: judge.bars_kept(group) for group in ("clocks", "clocks-short", "speed", "sped")}
+        self.assertEqual(kept["clocks"], kept["clocks-short"])
+        self.assertIsNone(kept["sped"])
+        changed = BARS | {"speed": BARS["speed"] | {"at least": {"times": 301}}}
+        (self.folder / "bars.json").write_text(json.dumps(changed, indent=4), encoding="utf-8")
+        with mock.patch.object(judge, "HERE", self.folder):
+            self.assertEqual(judge.bars_kept("clocks"), kept["clocks"])
+            self.assertNotEqual(judge.bars_kept("speed"), kept["speed"])
 
     def test_a_group_that_fails_says_why(self):
         [row], code = self.said("judge", "clocks", 2, self.report(altered("right", {"missed": 1})))
