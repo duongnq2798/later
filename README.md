@@ -41,7 +41,7 @@ The check begins to fail between +31d23h59m59.1s and +32d0.1s, in 3 of 3 tries:
   ...
 ```
 
-That took thirteen and a half minutes, as this Vault wakes up often and Node seldom.
+That took thirteen and a half minutes, as this Vault wakes up far more often than that Node.
 
 ## Try it
 
