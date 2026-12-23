@@ -1,19 +1,26 @@
 #!/bin/bash
 # Proves a virtax-vmm on a fresh runner of GitHub's:
 #   prove/on-ci GROUPS ROUND VMM
-# Installs virtax, puts VMM in the place of its own while a machine runs, runs
-# each group of GROUPS, as in clocks+speed, and gives virtax's own back. The
-# programs of prove/guest are to be beside VMM, built.
+# Installs the release of virtax that tools/patches names, puts VMM in the place
+# of its own while a machine runs, runs each group of GROUPS, as in clocks+speed,
+# and gives virtax's own back. The programs of prove/guest are to be beside VMM,
+# built.
 # Leaves the reports in out/, and the rows of the groups in out/rows.jsonl.
 groups=${1:?prove/on-ci GROUPS ROUND VMM}
 export ROUND=${2:?} VMM=${3:?}
 . "$(dirname "$0")/lib.sh"
 programs=$(cd "$(dirname "$VMM")" && pwd)
+VIRTAX_VERSION=$("$prove/../tools/patches" release)
+export VIRTAX_VERSION
+# What a machine's saved state is differs from release to release. A build of
+# before does not say what it is for.
+built=$(cat "$programs/release" 2> /dev/null || echo "$VIRTAX_VERSION")
+[ "$built" = "$VIRTAX_VERSION" ] || refuse "$VMM is for virtax $built, and not for $VIRTAX_VERSION"
 out=$PWD/out
 mkdir -p "$out"
 
 say "virtax"
-time install_virtax "${VIRTAX_VERSION:-0.1.17}"
+time install_virtax "$VIRTAX_VERSION"
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 own=$(sum_of "$installed")

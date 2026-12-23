@@ -1,24 +1,27 @@
 #!/bin/bash
-# Builds virtax-vmm of virtax v0.1.17, or of VIRTAX_VERSION, with patches/ on
-# Linux x86-64. With --test runs its unit tests too, some of which need KVM,
-# and with --each lints and tests it after each patch alone. TREE is fetched
-# when it is not there. Needs git, curl, make, gcc, rustup's cargo and the
-# headers of the running kernel: virtax's host module is among what the vmm is
-# built with, and so is Zig, which is fetched into TREE/target when it is not
+# Builds virtax-vmm with patches/ on Linux x86-64, of the release of virtax that
+# they are written on, or of VIRTAX_VERSION. With --test runs its unit tests too,
+# some of which need KVM, and with --each lints and tests it after each patch
+# alone. TREE is for one release only. It is fetched when it is not there, and
+# where the patches do not fit it this ends with 3. OUT/release says for which
+# release the program in OUT is. Needs git, curl, make, gcc, rustup's cargo and
+# the headers of the running kernel: virtax's host module is among what the vmm
+# is built with, and so is Zig, which is fetched into TREE/target when it is not
 # on the PATH. The tests need erofs-utils as well.
 #   tools/build TREE OUT [--test | --each]
 set -euo pipefail
-version=${VIRTAX_VERSION:-0.1.17}
-export VIRTAX_VERSION=$version
 zig=0.17.1
 zig_sum=3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
 here=$(cd "$(dirname "$0")/.." && pwd)
 tree=${1:?where the source is or goes}
 out=${2:?where the program goes}
+version=$("$here/tools/patches" release)
 
 if [ ! -d "$tree/.git" ]; then
-    # A target folder may be there already, from a cache.
-    fetched=$(mktemp -d -p "$(dirname "$tree")")
+    # A target folder may be there already, from a cache. What a call that was
+    # stopped has left is fetched anew.
+    fetched=$tree.new
+    rm -rf "$fetched"
     git clone -q -c advice.detachedHead=false --depth 1 --branch "v$version" https://github.com/boxd-sh/virtax.git "$fetched/tree"
     "$here/tools/patches" apply "$fetched/tree"
     # With .git last, by which the next call knows that all of it is there.
@@ -31,6 +34,7 @@ if [ ! -d "$tree/.git" ]; then
     find "$tree" -path "$tree/target" -prune -o -path "$tree/.git" -prune -o -type f -exec touch -d 2026-01-01 {} +
 fi
 tree=$(cd "$tree" && pwd)
+[ "$(git -C "$tree" describe --tags --abbrev=0)" = "v$version" ] || { echo "$tree is not of virtax v$version" >&2; exit 1; }
 mkdir -p "$out" "$tree/target"
 out=$(cd "$out" && pwd)
 
@@ -38,8 +42,9 @@ if [ "$(zig version 2> /dev/null)" != "$zig" ]; then
     if [ ! -x "$tree/target/zig/zig" ]; then
         curl -fsSL --retry 3 -o "$tree/target/zig.tar.xz" "https://ziglang.org/download/$zig/zig-x86_64-linux-$zig.tar.xz"
         echo "$zig_sum  $tree/target/zig.tar.xz" | sha256sum -c --quiet
-        mkdir -p "$tree/target/zig"
-        tar -xJf "$tree/target/zig.tar.xz" -C "$tree/target/zig" --strip-components=1
+        mkdir -p "$tree/target/zig.new"
+        tar -xJf "$tree/target/zig.tar.xz" -C "$tree/target/zig.new" --strip-components=1
+        mv "$tree/target/zig.new" "$tree/target/zig"
         rm "$tree/target/zig.tar.xz"
     fi
     export PATH="$tree/target/zig:$PATH"
@@ -81,5 +86,6 @@ if [ "${3:-}" = --each ]; then
 fi
 cargo build --release --locked --package virtax-vmm
 install -m 755 target/release/virtax-vmm "$out/virtax-vmm"
+echo "$version" > "$out/release"
 if [ "${3:-}" = --test ]; then tested; fi
 sha256sum "$out/virtax-vmm"

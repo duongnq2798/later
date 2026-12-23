@@ -2,9 +2,10 @@
 # Packs a built virtax-vmm for ./try to fetch, with the programs that look at a
 # machine's clocks and the license texts that virtax's own releases carry:
 #   tools/pack TREE PROGRAMS OUT
-# TREE is virtax's source with the patches, PROGRAMS where virtax-vmm, ticks and
-# reads are. Leaves OUT/later-vmm-x86_64.tar.gz, the same for the same files,
-# and OUT/vmm.lock, by which ./try knows it.
+# TREE is virtax's source with the patches, PROGRAMS where tools/build left
+# virtax-vmm, and where ticks and reads are. Leaves OUT/later-vmm-x86_64.tar.gz,
+# the same for the same files, and OUT/RELEASE.lock, by which ./try knows it once
+# that is in vmm/.
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 tree=$(cd "${1:?where the source is}" && pwd)
@@ -24,8 +25,7 @@ trap 'rm -rf "$work"' EXIT
 mkdir "$work/$name"
 install -m 755 "$programs"/{virtax-vmm,ticks,reads} "$work/$name"
 "$tree/release/license-files" "$work/$name"
-version=$(sed -n 's/^version=${VIRTAX_VERSION:-\(.*\)}$/\1/p' "$here/tools/build")
-version=${VIRTAX_VERSION:-$version}
+version=$(cat "$programs/release")
 cat > "$work/$name/README" <<E2
 virtax-vmm of virtax v$version, changed by the patches of $repo
 at the commit ${GITHUB_SHA:-$(git -C "$here" rev-parse HEAD)}. Its source is
@@ -41,11 +41,11 @@ tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$work" -cf - 
 
 sum() { sha256sum "$1" | cut -c1-64; }
 vmm=$(sum "$programs/virtax-vmm")
-cat > "$out/vmm.lock" <<E2
+cat > "$out/$version.lock" <<E2
 # The virtax-vmm that ./try puts in place, as tools/pack wrote it down.
 virtax=$version
 archive=$repo/releases/download/vmm-${vmm:0:8}/$name.tar.gz
 archive_sha256=$(sum "$out/$name.tar.gz")
 vmm_sha256=$vmm
 E2
-cat "$out/vmm.lock"
+cat "$out/$version.lock"

@@ -326,7 +326,8 @@ class Rows(unittest.TestCase):
         self.folder = pathlib.Path(folder.name)
         vmm = self.folder / "virtax-vmm"
         vmm.write_bytes(b"a vmm")
-        env = {"VMM": str(vmm), "ROUND": "3", "GITHUB_SHA": "c0ffee", "GITHUB_RUN_ID": "7", "GITHUB_RUN_ATTEMPT": "2",
+        env = {"VMM": str(vmm), "VIRTAX_VERSION": "0.1.18", "ROUND": "3",
+               "GITHUB_SHA": "c0ffee", "GITHUB_RUN_ID": "7", "GITHUB_RUN_ATTEMPT": "2",
                "GITHUB_SERVER_URL": "https://github.com", "GITHUB_REPOSITORY": "some/repo"}
         for patch in (mock.patch.dict(os.environ, env), mock.patch.object(judge, "processor", lambda: (AMD, "EPYC"))):
             patch.start()
@@ -355,13 +356,19 @@ class Rows(unittest.TestCase):
     def test_a_row_says_what_was_proved_and_where(self):
         [row], code = self.said("judge", "clocks", 2, self.report(CLOCKS))
         self.assertEqual(code, 0)
-        self.assertEqual(list(row), "group round cpus cpu cores vmm commit bars run at pass why figures".split())
+        self.assertEqual(list(row), "group round cpus cpu cores virtax vmm commit bars run at pass why figures".split())
         self.assertEqual((row["group"], row["round"], row["cpus"], row["cpu"]), ("clocks", 3, 2, "EPYC"))
-        self.assertEqual(row["vmm"], hashlib.sha256(b"a vmm").hexdigest())
+        self.assertEqual((row["virtax"], row["vmm"]), ("0.1.18", hashlib.sha256(b"a vmm").hexdigest()))
         self.assertEqual(row["bars"], hashlib.sha256(json.dumps(BARS["clocks"], sort_keys=True).encode()).hexdigest())
         self.assertEqual((row["commit"], row["run"]), ("c0ffee", "https://github.com/some/repo/actions/runs/7/attempts/2"))
         self.assertEqual((row["pass"], row["why"]), (True, ""))
         self.assertEqual(sorted(row["figures"]), sorted(judge.ON_TWO))
+
+    def test_a_row_does_not_guess_the_release(self):
+        with mock.patch.dict(os.environ, {"VIRTAX_VERSION": ""}):
+            self.assertIsNone(judge.row("clocks", 1, 1, True, "")["virtax"])
+            del os.environ["VIRTAX_VERSION"]
+            self.assertIsNone(judge.row("clocks", 1, 1, True, "")["virtax"])
 
     def test_the_bars_of_another_group_may_change(self):
         kept = {group: judge.bars_kept(group) for group in ("clocks", "clocks-short", "speed", "sped")}
@@ -399,7 +406,7 @@ class Rows(unittest.TestCase):
              ("speed", 3, 1, False), ("speed", 4, 1, False)],
         )
         self.assertEqual({row["why"] for row in rows if not row["pass"]}, {"no verdict: failure"})
-        self.assertEqual({row["vmm"] for row in rows}, {good[0]["vmm"]})
+        self.assertEqual({(row["virtax"], row["vmm"]) for row in rows}, {("0.1.18", good[0]["vmm"])})
 
     def test_no_job_left_anything(self):
         rows, code = self.collected(["speed"], [1], "cancelled")
