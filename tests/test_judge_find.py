@@ -36,15 +36,19 @@ def nothing(code, why, truth=None):
 
 
 DATE = 1798859046  # 2027-01-02T03:04:06Z
+LATE = (
+    "; timers on the way fired up to 400 s late, so what the service does by a timer of its own may still come before"
+    " --until"
+)
 USERS = {"mch_1": "by-uptime", "dsk_1": "by-uptime", "net_1": "originals"}
 POINTS = {f"pnt_{number}": f"later-{number}" for number in range(4)}
 SAW = {
     "node-10.8.0": found(2147487.6, 2147490.6, end(2147487.2), end(2147488.9), ruled_out=False),
-    "node-10.9.0": nothing(0, "checked every 1d, all passed"),
+    "node-10.9.0": nothing(0, f"checked every 1d, all passed{LATE}"),
     "by-uptime": found(5000, 5000, end(4999.4), end(5000.6)),
     "by-date": found(DATE, DATE, end(700.1, "2027-01-02T03:04:05Z"), end(701.2, "2027-01-02T03:04:06Z")),
     "by-its-end": found(7000.25, 7000.75, end(6999.9), end(7001.3)),
-    "heals": nothing(0, "checked every 6h, all passed", [26000, 27800]),
+    "heals": nothing(0, f"checked every 6h, all passed{LATE}", [26000, 27800]),
     "nervous": nothing(3, "only after timers that fired late, or only for a moment, as far as was seen: it failed at"
                           " +6m41.4s (uptime 462 s), and when its way is gone exactly it passes up to +6h (uptime 21661"
                           " s)"),
