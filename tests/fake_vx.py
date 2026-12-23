@@ -96,6 +96,8 @@ A rule of `check`:
   strode        only when a stride took the machine, or one that it is a copy
                 of, past this age
   noticed       only when the timer of `loop` went off at this age or later
+  unasked       only when no check has been asked for longer than this, neither
+                in the machine nor in one that it is a copy of
   says, errors  its output
   size          so many bytes of output, of which `says` is the end
   code          0 unless given; null: vx does not say how it ended
@@ -249,6 +251,7 @@ def booted(now, age=0):
         "ahead": 0,
         "strode": [],  # from which age to which it went by strides
         "ticked": 0,  # at which age the timer of its loop went off last
+        "asked": 0,  # at which age a check was asked last
         "layers": 1,
         "copy": False,
     }
@@ -260,6 +263,8 @@ def holds(rule, guest, asked=""):
     if "strode" in rule and not any(a < rule["strode"] * S <= b for a, b in guest["strode"]):
         return False
     if rule.get("dated", 0) * S > guest["date"] or rule.get("noticed", 0) * S > guest["ticked"]:
+        return False
+    if "unasked" in rule and age - guest["asked"] <= rule["unasked"] * S:
         return False
     return rule.get("from", 0) * S <= age and fnmatch.fnmatchcase(asked, rule.get("ask", "*"))
 
@@ -1192,6 +1197,8 @@ def machine_exec(cluster, said, out):
         answer = cluster.first(how.get("check", []), f"{id} check", fits)
         if looks:
             answer = dict(zip(("says", "errors", "code"), looked_at(script, machine, guest, how))) | answer
+        else:
+            guest["asked"] = guest["age"]
         if words[0] in how.get("lacks", []):
             answer = {"unbegun": "No such file or directory (os error 2)"}
         if answer.get("does"):
@@ -1444,7 +1451,7 @@ KEYS = {
     "machines": "patched lacks warns process listens connections start start_off capture start_takes stop_takes"
     " capture_takes again_takes service loop once_ended check trips",
     "service": "at does strode",
-    "check": "ask from dated strode noticed times says errors size code signal takes hangs does unbegun looks",
+    "check": "ask from dated strode noticed unasked times says errors size code signal takes hangs does unbegun looks",
     "trips": "from strode times gets says every end why last does does_after date uptime",
 }
 WORDS = {
