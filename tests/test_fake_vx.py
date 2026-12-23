@@ -503,6 +503,16 @@ class Machines(Fake):
         self.assertEqual([self.look(web)["uptime"] for _ in range(2)], [60.5, 60.75])
         self.assertEqual(self.did("machine", "get", web)["phase"], "stopped")
 
+    def test_init_is_the_first_process_until_the_service_is_there_again(self):
+        again = {"service": [{"at": 100, "does": "restarts"}], "again_takes": 1}
+        self.play(still=True, machines={"later-1": again, "later-2": {"start": "restarts"}})
+        fork = self.fork()
+        for span, name, start in ((40.5, "init", 2), (0.5, "node", 10100)):
+            self.last(fork, span)
+            self.assertIn(f"1 ({name}) S", self.ask(fork, "cat", "/proc/1/stat").side("output"))
+            self.assertEqual(self.look(fork)["start"], start)
+        self.assertEqual(self.look(self.fork("later-2"))["start"], 6000)
+
     def test_a_check_that_fails_from_a_date_on(self):
         self.play(still=True)
         fork = self.fork()
