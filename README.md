@@ -127,8 +127,8 @@ of them beside their bars.
   others is lost to it. `later` counts these connections, and does not blame the time for a check that fails after.
 - Points and copies take room in virtax's storage pool. When less of it is free than virtax keeps for new disks, whatever
   is written waits, in every machine. So `later` looks first, and refuses where the room may not do. To find a fault in
-  26 days takes about 6 GiB for a machine of 256 MiB, and `later rm` gives them back; about 0.2 GiB is kept by virtax for
-  each machine that was captured.
+  26 days takes about 6 GiB for a machine of 256 MiB. The point that is left holds them until `later rm` removes it.
+  About 0.2 GiB is kept by virtax for each machine that was captured.
 - A machine that is busy is not skipped. One that writes to its disk all the time gets ahead about 40 times as fast as
   real time, and one that computes gets ahead no faster than it would.
 - What wakes up more often than every 10 ms keeps a machine from going in steps. It can only go exactly, which is much
