@@ -1,8 +1,8 @@
 # What was proved
 
 Each file beside this one has the rows of one run at GitHub, a row for each round of each group, as the run gave them.
-Rounds that failed are kept too. One of the rounds that count was not right, for how it was measured: more on that and on
-the rounds set aside is below the tables. `tools/table` writes from here on.
+Rounds that failed are kept too. One of the rounds that count was not right, for how it was measured: more on that and
+on the rounds set aside is below the tables. `tools/table` writes from here on.
 
 <!-- what was proved: tools/table writes from here -->
 A machine is skipped when the time in which it only waits is jumped over: each jump is a hop, and all hops to one time are a trip. A copy is a machine that was started from a capture of another, and to fork is to make one. virtax-vmm is the program of virtax that runs a machine. A machine keeps the time by the TSC, a counter of the processor, and by KVM's clock, which its host gives it.
@@ -65,7 +65,7 @@ Rounds that were not right:
 
 - **serving**, 1 processor, [round 2](https://github.com/duongnq2798/later/actions/runs/51325206173/attempts/1), Intel: copies-1: clock\_moved\_ms is 7.857, at most 5 is right
 
-Rounds set aside, for other bars, other runs, another virtax-vmm or another virtax: 142. Of these 45 were not right: 27 gave no verdict, and 18 failed.
+Rounds set aside, for other bars, other runs, another virtax-vmm or another virtax: 148. Of these 51 were not right: 33 gave no verdict, and 18 failed.
 
 Rounds not made, as the processor was of another maker than was asked for: 6.
 <!-- what was proved: to here -->
@@ -74,16 +74,39 @@ One round of **serving** failed for how it was measured: the second of run 51325
 to be moved by 7.9 ms while a copy was skipped. It was held against the host's date, and NTP was setting that right: it
 went on for six minutes, also while no copy was skipped. Since then it is held against the host's raw clock, which
 nobody sets. In run 51330483356 the host's date was moved by 8 ms on purpose while copies were skipped: against the date
-the machine seemed to move by 4 to 9 ms, and against the raw clock by less than 0.2 ms.
+the machine seemed to move by 6 to 9 ms, and against the raw clock by less than 0.2 ms.
 [What the logs of that run say of it](51330483356-clock.txt) is kept here too.
 
-All that were set aside had a virtax-vmm that is still used, and bars that were changed since. Of the 18 that failed, 3 did
-not catch a fault that skips past the disk: what it is known by was changed. In 2 a transaction took longer than the
-bar, on a host that was slow itself, which is now told apart by the host's clock. In 4 `later find` named up to 11 s in
-place of one, which was mended in `later`, or left more in virtax's pool than a bar allowed that is there no more.
+All that were set aside had a virtax-vmm that is still used, and bars that were changed since. Of those without a
+verdict
+
+- 20 are of two runs that only tried how to measure a disk that is not waited for (51308154820, 51309443328): their jobs
+  ended well and left no rows.
+- 6 are of two runs of the groups **stock** that were cancelled after a minute and a half (51396244398, 51396290260).
+- 6 are of **odd** and **find** (51256742592, 51261208652, 51317297166), where a script around them failed.
+- 1 is of **stock-apps** (51386428472), which asked for hashicorp/vault:2, a tag that Docker Hub does not have. It is
+  vault:2.2 since.
+
+The bars of the groups **stock** were changed when each service was given a question that makes it do its work. Five had
+only been asked by their own health check.
+
+Of the 18 that failed, 3 did not catch a fault that skips past the disk: what it is known by was changed. In 2 a
+transaction took longer than the bar, 412 and 106 ms. Those rounds could not tell a slow host from time that was
+skipped. Since then the host's clock tells them apart: in the rounds that count one took 118 ms, and none of that was
+skipped. In 4 `later find` named up to 11 s in place of one, which was mended in `later`, or left more in virtax's pool
+than a bar allowed that is there no more.
 
 The other 9 were of **clocks-four**, whose own bars were set by its first 23 rounds. The 12 that count were made after
 that. It had begun with the bars of 1 and 2 processors. By these 6 rounds did not catch a fault, as with 4 processors it
-shows less often, and in 3 on a Xeon 8573C up to 1.2% of the timers were 1 ms late or more. In none of the 35 did a clock
-go back or was a timer lost or early, but where a fault was planted.
+shows less often, and in 3 on a Xeon 8573C up to 1.2% of the timers were 1 ms late or more. One of these 3 also ran out
+of the 110 s that its look at the disk had. Since then that look has 170 s, and late timers have no bar on Intel with 4
+processors. Two of the three Xeons that were met would have kept it. In none of the 35 did a clock go back or was a
+timer lost or early, but where a fault was planted.
 
+GitHub shows two runs of **try** as failed for jobs beside these rounds. In 51421585345 ziglang.org stood still while
+`./try --build` fetched Zig, which has other places to come from since then. In 51425633822 a unit test looked for git's
+old words.
+
+Not here are the runs that ended before a round began (51278924034, 51281677832), one that only tried what copies take
+of the storage pool (51321318566), and those of `./try` before 23 December 2026, 19:41 UTC, which left no rows yet: 12
+of these 18 failed.

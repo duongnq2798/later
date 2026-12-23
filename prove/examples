@@ -1,0 +1,33 @@
+#!/bin/bash
+# The two examples of README.md, one after the other and alone, and how much of
+# virtax's pool each takes. On a server where ./try has been, which leaves the
+# machine node-10.8.0:
+#   prove/examples
+. "$(dirname "$0")/lib.sh"
+work=$(mktemp -d)
+trap 'tidy; rm -rf "$work"' EXIT
+
+# seek NAME WORDS...: has `later` find when this machine begins to fail.
+seek() {
+    local name=$1 code=0 from=$SECONDS had watch
+    had=$(taken)
+    while taken; do sleep 1; done > "$work/pool" 2> /dev/null &
+    watch=$!
+    echo "\$ ./later find ${*@Q}"
+    "$prove/../later" find "$@" || code=$?
+    kill "$watch"
+    say "it ended with $code after $((SECONDS - from)) s"
+    echo "GiB taken of the pool: $had before, $(sort -g "$work/pool" | tail -1) at most, $(taken) after"
+    timeout 100 "$prove/../later" rm "$name" > /dev/null
+}
+
+seek node-10.8.0 --until 26d --ask "$check"
+
+# Vault as it comes, and somebody who logs in once.
+disk=$(vx disk from-image docker.io/hashicorp/vault:2.2 $(named disk vault) --json | field id)
+timeout 300 vx disk wait "$disk" > /dev/null
+vault=$(machine vault "$disk" --cpus 1 --memory 512M --net "eth0=$(network vault)" \
+    --env VAULT_DEV_ROOT_TOKEN_ID=root --env VAULT_ADDR=http://127.0.0.1:8200)
+soon 60 "Vault" inside "$vault" vault status
+inside "$vault" sh -c 'vault login -no-print "$(VAULT_TOKEN=root vault token create -policy=default -field=token)"'
+seek vault --until 40d --every 5d --ask 'vault token lookup'
