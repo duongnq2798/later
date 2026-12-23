@@ -31,8 +31,8 @@ in seconds, and may be fractions. An age is a machine's uptime.
                 machine that has 64 none is ever ready.
   still         true: machines' clocks go on by trips alone, so that no answer
                 hangs on how fast the tests run
-  lives         with still, how long a machine lives at each command besides,
-                which then takes as long at the least
+  lives         how long each command takes at the least; with still, machines
+                live as long at each besides
   node          what is different of the worker in `node list`: {"cpus": 1}
   pool          the storage pool, in GiB: {"size": 16, "used": 0.5, "point": 0}.
                 Each capture takes `point` more of it for good.
@@ -66,11 +66,13 @@ Of a machine:
   connections   ["10.64.0.2:41000 10.64.0.9:5432"], each its own end and the
                 other, and the state when that is not 01
   start         as a copy it "runs"; or "waits" for room, "hangs", "ends" at
-                once, or is "called off"
+                once, is "called off", or its service "restarts" at once
   start_off     as a copy, how far its date is off when it starts
   capture       a point of it is "kept"; or "waits" for room, "fails", or the
                 machine "ends" before it is kept
   start_takes, stop_takes, capture_takes    0.1 unless given
+  again_takes   how long a service that restarts is gone, 0 unless given. For so
+                long the first process is init, as on virtax for a second.
   service       what its service does by the machine's own clock:
                   [{"at": AGE, "does": "exits"}]
                 exits: virtax stops the machine. restarts: in the same machine.
@@ -287,8 +289,11 @@ def sockets(how, six):
 def looked_at(script, machine, guest, how):
     """What a machine shows of itself: output, errors and exit code."""
     age = guest["age"] / S
+    first, start = how.get("process", "node"), guest["start"]
+    if start * S // 100 > guest["age"]:  # guest/init/src/machine.rs:1082, 669
+        first, start = "init", 2
     # proc_pid_stat(5): the name may have spaces, and the start is the 22nd.
-    stat = f"1 ({how.get('process', 'node')}) S 0 1 1 0 -1 4194560 2467 0 11 0 35 8 0 0 20 0 11 0 {guest['start']}"
+    stat = f"1 ({first}) S 0 1 1 0 -1 4194560 2467 0 11 0 35 8 0 0 20 0 11 0 {start}"
     files = {
         "/proc/sys/kernel/random/boot_id": guest["boot"] + "\n",
         "/proc/uptime": f"{age:.2f} {age * 0.97:.2f}\n",
@@ -362,11 +367,11 @@ class Cluster:
         if not os.path.exists(self.path):
             return None
         with open(self.path, encoding="utf-8") as file:
-            return file.read()
+            return json.load(file)
 
-    def write(self, text):
+    def write(self, all):
         with open(self.path + ".new", "w", encoding="utf-8", newline="\n") as file:
-            file.write(text)
+            file.write(json.dumps(all, ensure_ascii=False))
         # Windows refuses it while someone reads the file.
         for _ in range(500):
             with contextlib.suppress(PermissionError):
@@ -375,12 +380,10 @@ class Cluster:
         raise TimeoutError(f"{self.path} is held open by another program")
 
     def __enter__(self):
-        text = self.read()
-        self.now, new = time.time_ns(), text is None
+        self.all = self.read()
+        self.now, new = time.time_ns(), self.all is None
         if new:
             self.all = {name: {} for name in (*THINGS, "guests", "used")} | {"due": [], "log": []}
-        else:
-            self.all = json.loads(text)
         self.networks, self.disks, self.points, self.machines = (self.all[things] for things in THINGS)
         # Of a machine as it is now, and of a point as its machine was then.
         self.guests = self.all["guests"]
@@ -409,7 +412,7 @@ class Cluster:
                 disks=sum(not disk["frozen"] for disk in self.disks.values()),
                 networks=len(self.networks),
             )
-            self.write(json.dumps(self.all, ensure_ascii=False))
+            self.write(self.all)
 
     def begin(self, name="web", age=60, phase="running", labels=None, tags=(), blocks=None, nets=("main",),
               architecture="x86-64", kind="oci", layers=1):
@@ -558,7 +561,8 @@ class Cluster:
                 self.fails(point["id"])
 
     def restarts(self, id):
-        self.guests[id]["start"] = self.guests[id]["age"] * 100 // S
+        gone = int(self.how(id).get("again_takes", 0) * S)
+        self.guests[id]["start"] = (self.guests[id]["age"] + gone) * 100 // S
 
     def reboots(self, id):
         self.guests[id] = booted(self.now)
@@ -580,8 +584,8 @@ class Cluster:
             guest |= {"at": self.now, "date": (guest["date"] if guest["ahead"] else self.now) + off}
             machine["phase"] = "running"
             del machine["from"]
-            if self.how(id).get("start") == "ends":
-                self.exits(id)
+            if does := {"ends": self.exits, "restarts": self.restarts}.get(self.how(id).get("start")):
+                does(id)
 
     def called_off(self, id, why="the pool is full"):
         """cluster/src/apply.rs:5008"""
@@ -1423,13 +1427,13 @@ KEYS = {
     "pool": "size used point",
     "commands": "words times delay refuse linger cut without exit",
     "machines": "patched lacks warns process listens connections start start_off capture start_takes stop_takes"
-    " capture_takes service once_ended check trips",
+    " capture_takes again_takes service once_ended check trips",
     "service": "at does strode",
     "check": "ask from dated strode times says errors size code signal takes hangs does unbegun looks",
     "trips": "from strode times gets says every end why last does does_after date uptime",
 }
 WORDS = {
-    "start": ("runs", "waits", "hangs", "ends", "called off"),
+    "start": ("runs", "waits", "hangs", "ends", "called off", "restarts"),
     "capture": ("kept", "waits", "fails", "ends"),
     "once_ended": ("stopped", "ending", "missing"),
     "does": ("exits", "restarts", "reboots", None),
