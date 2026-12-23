@@ -1149,10 +1149,19 @@ class Finder:
         """Brings the two ends of the leg to `end` together, a try that passed and one
         that failed. Gives None for the latter when exact copies pass to there."""
         strode = good.strode or bad.strode
+
+        def too_far():
+            """Whether the way from day 0 is longer than is gone exactly."""
+            if self.sure is not self.good and good.began.at - self.began > ALL_THE_WAY:
+                self.sure = None
+            return not self.sure
+
         if strode:
-            good, bad = narrowed(good, bad, lambda at: self.attempt(at, STRIDE), EXACTLY)
-        if self.sure is not self.good and good.began.at - self.began > ALL_THE_WAY:
-            self.sure = None
+            # What goes on from the last good point of the legs need not go on from its
+            # beginning: each try that passes then leaves a point that is nearer.
+            near = too_far()
+            good, bad = narrowed(good, bad, lambda at: self.attempt(at, STRIDE, near), EXACTLY)
+        too_far()
         if strode or self.sure and self.sure is not self.good:
             good, bad = self.go_exactly(good, bad, end)
         return search(good, bad, self.probe, S) if bad else (good, None)
