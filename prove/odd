@@ -1,0 +1,367 @@
+#!/bin/bash
+# Group odd: what `later` says of machines that are not like most, and what it
+# leaves behind of them, on real virtax. Beside each stand the exit code and the
+# words that must come.
+#   prove/odd OUT
+# $VMM is the vmm in place, with the patches. The originals are made on virtax's
+# own, as a user's are who puts ours in place later on.
+out=${1:?prove/odd OUT}
+. "$(dirname "$0")/lib.sh"
+: "${VMM:?the vmm to put back in place}"
+
+## What is run, what is looked at, and what is put down
+
+# later WORDS...: $code is then its exit code, and $said all that it said. It
+# is a job of this script's, for `leave` to end: it would go on making things.
+later() {
+    code=0
+    timeout -k 10 300 "$prove/../later" "$@" > "$out/said.txt" 2>&1 &
+    wait $! || code=$?
+    said=$(< "$out/said.txt")
+    printf '$ later %s\n%s\nIt ended with %s.\n' "$*" "$said" "$code"
+}
+
+# things: the names of all that is in the cluster, by their ids. Whose a thing
+# is, is told by when it came, and not by the labels that `later` goes by.
+things() {
+    python3 -c '
+import json, subprocess
+found = {}
+for kind in ("machine", "point", "disk", "network"):
+    said = subprocess.run(["vx", kind, "list", "--json"], stdout=subprocess.PIPE, check=True, timeout=60).stdout
+    found |= {one["id"]: one.get("name") or "" for one in json.loads(said)[kind + "s"]}
+print(json.dumps(found))'
+}
+
+# take_away MACHINE BEFORE: has `later rm` take away what it made of the
+# machine. $left then has what there was before, with it, and is there after.
+take_away() {
+    local made removed=0
+    made=$(things)
+    timeout -k 10 120 "$prove/../later" rm "$1" || removed=$?
+    left=(before:="$2" made:="$made" removed:="$removed" after:="$(things)")
+}
+
+# put NAME CODE WORDS KEY:=JSON...: a row: with which code the last `later` had
+# to end and what it had to say, a regular expression; what it did; and more.
+put() {
+    keep "$report" "$1" "$(object must:="$2" words="$3" code:="$code" said="$said" "${@:4}")" ''
+}
+
+# odd NAME CODE WORDS LATER'S-WORDS...: such a row, of the machine that the
+# second of later's words names.
+odd() {
+    local name=$1 must=$2 words=$3 before
+    shift 3
+    say "$name"
+    before=$(things)
+    later "$@"
+    take_away "$2" "$before"
+    put "$name" "$must" "$words" "${left[@]}"
+}
+
+# clocks_of FORK ORIGINAL: the uptime and the date of each, by its own clocks.
+clocks_of() {
+    local own='read up rest < /proc/uptime; echo "[$up, $(date +%s)]"'
+    object fork:="$(inside "$1" sh -c "$own")" original:="$(inside "$2" sh -c "$own")"
+}
+# The fork that the last `later`, with --json, was about.
+forked() { grep '^{' <<< "$said" | field fork; }
+
+# look FORK: what its vmm says of a trip, its own uptime, and this host's.
+look() {
+    object told:="$(skip "$1" 0)" uptime_s:="$(inside "$1" cut -d' ' -f1 /proc/uptime)" \
+        host_s:="$(cut -d' ' -f1 /proc/uptime)"
+}
+# lives MACHINE...: the uptime of each, and this host's then. One that does not
+# answer has none.
+lives() {
+    local one looks=()
+    for one; do
+        looks+=("$one:=[$(inside "$one" cut -d' ' -f1 /proc/uptime 2> /dev/null || echo null), $(cut -d' ' -f1 /proc/uptime)]")
+    done
+    object "${looks[@]}"
+}
+# at_rest FORK COMMAND...: $going is what the vmm of a fork on its trip says, and
+# says 2 s later. The command then ends whoever asked for the trip, and $rest is
+# two looks at the fork from 2 s after that, 2 s apart too.
+at_rest() {
+    local fork=$1
+    shift
+    soon 60 "a trip" is_going "$fork"
+    going=$(skip "$fork" 0)
+    sleep 2
+    going="[$going, $(skip "$fork" 0)]"
+    "$@" || true
+    sleep 2
+    rest=$(look "$fork")
+    sleep 2
+    rest="[$rest, $(look "$fork")]"
+    printf 'going: %s\nrest: %s\n' "$going" "$rest"
+}
+
+# state MACHINE: whether a point of it can be made and kept, or why not; whether
+# it answers; and its phase.
+state() {
+    local id kept=true why="$out/refusal.txt" answers=true
+    : > "$why"
+    { id=$(vx machine capture "$1" --name state --label "$label" --json 2> "$why") &&
+        timeout 90 vx point wait "$(field id <<< "$id")" > /dev/null 2> "$why"; } || kept=false
+    inside "$1" true > /dev/null 2>&1 || answers=false
+    object kept:="$kept" why="$(< "$why")" answers:="$answers" phase="$(vx machine get "$1" --json | field phase)"
+}
+
+put_away() {
+    stop "$1"
+    vx machine remove "$1" --disks all > /dev/null
+}
+
+guest= mine= theirs=
+leave() {
+    set +e
+    trap - ERR
+    {
+        kill $(jobs -p)
+        wait
+        put_back
+        # Before the network that it is on, which `later` made.
+        [ -z "$guest" ] || put_away "$guest"
+        for id in $(made machine); do timeout -k 10 120 "$prove/../later" rm "$id"; done
+        # These have the labels of the fork that they were made of, and not ours.
+        [ -z "$theirs" ] || put_away "$theirs"
+        [ -z "$mine" ] || vx point remove "$mine"
+    } > /dev/null 2>&1
+    tidy
+}
+trap leave EXIT
+mkdir -p "$out"
+ones=$out/odd-1.jsonl twos=$out/odd-2.jsonl
+: > "$ones"
+: > "$twos"
+report=$ones
+
+## The machines
+
+say "the originals, on virtax's own vmm"
+busybox=$(image busybox:1.37)
+node=$(image node:10.9.0-alpine)
+take_out
+net=$(network originals)
+side=$(network side)
+apart=$(network copies)
+one=(--cpus 1 --memory 256M)
+
+# A service that notes the time once a minute, and a check that it still does.
+notes='while :; do date +%s > /new; mv /new /noted; sleep 60; done'
+noted='[ $(($(date +%s) - $(cat /noted))) -le 61 ]'
+plain=$(machine plain "$busybox" "${one[@]}" --net "eth0=$net" -- sh -c "$notes")
+no_card=$(machine no-card "$busybox" "${one[@]}" -- sh -c "$notes")
+card_main=$(machine card-main "$busybox" "${one[@]}" --net "main=$net" -- sh -c "$notes")
+machine two-cards "$busybox" "${one[@]}" --net "eth0=$net" --net "other=$side" -- sh -c "$notes"
+pair=$(machine two-cpus "$busybox" --cpus 2 --memory 256M --net "eth0=$net" -- sh -c "$notes")
+machine no-sh "$busybox" "${one[@]}" --net "eth0=$net" -- sh -c 'rm /bin/sh; exec sleep 1000000'
+
+data=$(vx disk create 1GiB --name data --label "$label" --json | field id)
+timeout 60 vx disk wait "$data" > /dev/null
+disk=$(machine disk "$busybox" "${one[@]}" --net "eth0=$net" --block "data=$data:/data" -- sh -c "$notes")
+word=word-$RANDOM
+inside "$disk" sh -c "echo $word > /data/kept; sync"
+# Read from the disk, and not from what the fork's memory still has of it.
+kept="echo 3 > /proc/sys/vm/drop_caches && grep -x $word /data/kept"
+
+# After 30 to 55 minutes something happens in these. `later` cannot know when.
+hidden() { echo $((1800 + RANDOM % 1500)); }
+ends_at=$(hidden) again_at=$(hidden) restarts_at=$(hidden) back_at=$(hidden)
+ends=$(machine ends "$busybox" "${one[@]}" --net "eth0=$net" -- sh -c "sleep $ends_at; exit 7")
+begins=$(machine begins-again "$busybox" "${one[@]}" --net "eth0=$net" --when-it-ends restart -- sh -c "sleep $again_at; exit 7")
+restarts=$(machine restarts "$busybox" "${one[@]}" --net "eth0=$net" -- sh -c "sleep $restarts_at; reboot -f")
+back=$(machine date-back "$busybox" "${one[@]}" --net "eth0=$net" -- sh -c "sleep $back_at
+date -s \"@\$((\$(date +%s) - 3600))\"
+while :; do sleep 1000; done")
+
+# These say by themselves whether all is well.
+well='wget -qO- http://127.0.0.1:8080 | grep -x well'
+says='require("http").createServer((asked, answer) => answer.end(well() ? "well\n" : "not well\n")).listen(8080);'
+served=(--cpus 1 --memory 384M --net "eth0=$net")
+wakes=$(machine wakes "$node" "${served[@]}" -- node -e "$says"'
+let woke = 0;
+setInterval(() => woke++, 5);
+// Since it was last asked: what it did before the capture says nothing of the way.
+let asked = 0;
+const well = () => {
+    const since = process.uptime() - asked, enough = woke * 10 > since * 1000;
+    woke = 0;
+    asked += since;
+    return enough;
+};')
+server=$(machine server "$node" "${served[@]}" -- node -e "$says"'
+const well = () => true;
+require("net").createServer((client) => client.on("error", () => {}).resume()).listen(9000);')
+soon 30 "the server" inside "$server" sh -c "$well"
+address=$(vx machine get "$server" --json | field shape.devices.1.address)
+client=$(machine client "$node" "${served[@]}" --env "SERVER=$address" -- node -e "$says"'
+let lost = false;
+const well = () => !lost;
+const server = require("net").connect(9000, process.env.SERVER);
+server.on("error", () => {}).on("close", () => { lost = true; });
+setInterval(() => server.write("still here"), 10000);')
+soon 30 "the client's connection" inside "$client" grep ' 01 ' /proc/net/tcp
+soon 30 "a timer every 5 ms" inside "$wakes" sh -c "$well"
+
+ids=$(made machine)
+lived=$(lives $ids)
+
+## What `later` must say of each
+
+odd stock             2 'not on the patched vmm'                     fork plain --to 1h --ask "$noted"
+put_back
+
+passed='^\+1h: reached in [0-9]+ s; date inside [-0-9: ]+; passed$'
+odd no-card           0 "$passed"                                    fork no-card --to 1h --ask "$noted"
+odd card-main         0 "$passed"                                    fork card-main --to 1h --ask "$noted"
+odd two-cards         0 "$passed"                                    fork two-cards --to 1h --ask "$noted"
+odd disk              0 "$passed"                                    fork disk --to 1h --ask "$kept"
+
+on_day_0='^\+1h: UNPROVEN: the check fails on day 0 already(.*\n)+.*never.*No such file(.*\n)+Three things'
+odd fails-on-day-0    3 "$on_day_0"                                  fork disk --to 1h --ask 'cat /data/never'
+odd no-sh             2 "the machine's image has no sh"              fork no-sh --to 1h
+
+# around MACHINE SECOND: a time a minute before that second of its life, and one
+# a minute after it. What was hidden must not have happened at the first.
+around() {
+    local left=$(($2 - $(inside "$1" cut -d. -f1 /proc/uptime)))
+    echo "$((left - 60))s,$((left + 60))s"
+}
+early='^\+[0-9hms]+: .*; passed$(.*\n)+\+[0-9hms]+: '
+odd ends              1 "${early}FAILED: the service ended on the way" \
+                                          fork ends --to "$(around "$ends" $ends_at)" --ask true
+odd begins-again      1 "$early.*FAILED: the service was started again on the way" \
+                                          fork begins-again --to "$(around "$begins" $again_at)" --ask true
+odd restarts          3 "${early}UNPROVEN: the trip ended with STOPPED: the machine restarted itself" \
+                                          fork restarts --to "$(around "$restarts" $restarts_at)" --ask true
+
+near='^\+3h: UNPROVEN: the trip ended with NO_PROGRESS: something in this machine wakes it all the time'
+odd wakes-by-strides  3 "$near"                                      fork wakes --to 3h --ask "$well"
+odd wakes-exactly     0 '^\+2m: reached in .*; passed$'              fork wakes --to 2m --ask "$well"
+
+lost='^\+1h: .*UNPROVEN: .*lost its connections to other machines(.*\n)+Connections .* at the capture: 1\.'
+odd client            3 "$lost"                                      fork client --to 1h --ask "$well"
+odd server            0 "$passed(.*\n)+Clients .* at the capture: 1\." fork server --to 1h --ask "$well"
+
+report=$twos \
+odd two-cpus          0 "$passed"                                    fork two-cpus --to 1h --ask "$noted"
+
+## Clocks that were moved in part
+
+say "broken"
+point=$(capture "$pair")
+copy=$(copy_of "$point" broken "$apart")
+sleep 2
+before=$(state "$copy")
+# KVM's refusal to move the clock of the second processor, as is ordered.
+told=$(skip "$copy" 8 --span 60)
+# Its vmm has ended it by now, but it takes virtax a moment to say so.
+at_once=$(state "$copy")
+has_stopped() { [ "$(vx machine get "$1" --json | field phase)" = stopped ]; }
+soon 30 "the machine's end" has_stopped "$copy"
+row=$(object before:="$before" at_once:="$at_once" after:="$(state "$copy")")
+printf 'told: %s\nsaw: %s\n' "$told" "$row"
+keep "$twos" broken "$row" "$told"
+
+## A trip that is called off on the way
+
+say "called-off"
+before=$(things)
+# In a group of its own, which gets the signal whole, as from a terminal. A job
+# that begins without -m is made to ignore a Ctrl-C, and `later` leaves it so.
+set -m
+"$prove/../later" fork wakes --to 2h > "$out/called-off.txt" 2>&1 &
+run=$!
+set +m
+its_fork() { vx machine list --label "later.of=$wakes" --json | field machines.0.id; }
+soon 60 "a fork" its_fork
+at_rest "$(its_fork)" kill -INT -- "-$run"
+has_ended() { ! kill -0 "$1" 2> /dev/null; }
+soon 60 "later's end" has_ended "$run"
+code=0
+wait "$run" || code=$?
+said=$(< "$out/called-off.txt")
+printf '%s\nIt ended with %s.\n' "$said" "$code"
+take_away wakes "$before"
+put called-off 3 '`later rm wakes` removes what is left\.\n.*called off before it was done' \
+    from_ns:=0 asked_s:=7200 going:="$going" rest:="$rest" "${left[@]}"
+
+## What later says, beside the clocks of the fork itself
+
+say "date-back"
+before=$(things)
+later fork date-back --to 1h --json
+clocks=$(clocks_of "$(forked)" "$back")
+take_away date-back "$before"
+put date-back 3 '"why": "the date inside did not keep: it is 3[56][0-9]+ s behind"' clocks:="[null, $clocks]" "${left[@]}"
+
+## What becomes of one fork
+
+say "ahead"
+before=$(things)
+later fork plain --to 24d21h12m --ask "$noted" --json
+fork=$(forked)
+clocks=$(clocks_of "$fork" "$plain")
+how='24d19h12m in steps of 400 s .*, the last 2h exactly'
+put ahead 0 "\"verdict\": \"passed\", .*\"how\": \"$how\"" span_s:=2149920 clocks:="[null, $clocks]"
+
+say "further"
+later skip "$fork" --for 1h --json
+put further 0 '"verdict": "not asked", .*"how": "exactly"' span_s:=3600 clocks:="[$clocks, $(clocks_of "$fork" "$plain")]"
+
+say "killed"
+from=$(skip "$fork" 0 | field ahead_ns)
+depart "$fork" "$out/killed.jsonl" --span 86400 --within 600
+at_rest "$fork" hang_up $!
+keep "$report" killed "$(object from_ns:="$from" asked_s:=86400 going:="$going" rest:="$rest")" ''
+
+say "theirs"
+with_fork=$(things)
+mine=$(vx machine capture "$fork" --name mine --json | field id)
+timeout 90 vx point wait "$mine" > /dev/null
+copy=$(vx disk copy "$(vx point get "$mine" --json | field disks.0.disk)" --name theirs --label "$label" --json | field id)
+timeout 60 vx disk wait "$copy" > /dev/null
+theirs=$(timeout 90 vx machine create "$copy" --point "$mine" --name theirs --net "eth0=$net" --wait --json | field id)
+with_theirs=$(things)
+later skip theirs --for 1h
+put theirs 2 'theirs is not a fork that later made'
+
+say "held"
+# A machine of the user's on the network of a fork: that must stay as long.
+its_net=$(vx network list --label "later.of=$plain" --json | field networks.0.id)
+guest=$(machine guest "$busybox" "${one[@]}" --net "eth0=$its_net" -- sleep 1000000)
+later rm plain
+stays='^the network later-[0-9a-f]+-24d21h12m-net \(net_[0-9a-f]+\) stays: machines still have nets on the network$'
+put held 3 "$stays"'\n^removed 3 things that later made from plain$'
+inside "$guest" true
+put_away "$guest"
+guest=
+
+say "removed"
+later rm plain
+put removed 0 '^removed 1 thing that later made from plain$' \
+    before:="$before" made:="$with_fork" theirs:="$with_theirs" removed:="$code" after:="$(things)"
+
+say "originals"
+row=$(object before:="$lived" after:="$(lives $ids)")
+echo "$row"
+keep "$report" originals "$row" ''
+
+say "fault-originals"
+stop "$card_main"
+stop "$no_card"
+timeout 60 vx machine start "$no_card" --wait > /dev/null
+row=$(object before:="$lived" after:="$(lives $ids)")
+echo "$row"
+keep "$report" fault-originals "$row" ''
+
+echo "What was hidden, in s: ends at $ends_at, begins again at $again_at, restarts at $restarts_at, date back at $back_at"
+wrong=
+judge odd 1 "$ones" "$out" || wrong=yes
+judge odd 2 "$twos" "$out" || wrong=yes
+[ -z "$wrong" ] || exit 1

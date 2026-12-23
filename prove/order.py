@@ -110,7 +110,8 @@ def order(machine, asked, limit):
                 yield {"failed": f"no last word within {limit:g} s"}
             elif ended != 0:
                 yield {"failed": said or f"vx ended with {ended}"}
-            elif end in ("", "GOING"):
+            # Who only asks is told of a trip that another has ordered.
+            elif not end or end == "GOING" and asked["span_ns"]:
                 yield {"failed": "the answers ended before the trip did"}
         finally:
             alarm.cancel()

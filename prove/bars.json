@@ -32,5 +32,28 @@
   "speed": {
     "at least": {"times": 300},
     "at most": {"apart_share": 0.01}
+  },
+  "odd": {
+    "seen on its way at least": 10,
+    "at most": {
+      "cut off": {"looks_not_idle": 0, "goes_on_s": 0, "lives_apart_s": 1},
+      "the originals": {"silent": 0, "lives_apart_s": 1},
+      "by its clocks": {"date_apart_s": 15, "way_apart_s": 15, "told_uptime_apart_s": 15, "told_date_apart_s": 15}
+    },
+    "caught when at least": {
+      "date-back": {"date_apart_s": 3000},
+      "fault-originals": {"silent": 1, "lives_apart_s": 60}
+    }
+  },
+  "serving": {
+    "a copy goes on in a second by at least": 30,
+    "words of a trip at least": 55,
+    "at least": {"answers": 5500},
+    "at most": {"failures": 0, "late_p99_more_ms": 10, "clock_drift_ppm": 100, "clock_moved_ms": 5},
+    "caught when at least": {
+      "fault-stalled": {"late_p99_more_ms": 50},
+      "fault-dropped": {"failures": 1},
+      "fault-date": {"clock_moved_ms": 900}
+    }
   }
 }

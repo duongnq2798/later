@@ -32,6 +32,30 @@ except (ValueError, LookupError):
 print(value)' "$1"
 }
 
+# object KEY=TEXT KEY:=JSON...: an object of these, on one line.
+object() {
+    python3 -c '
+import json, sys
+made = {}
+for word in sys.argv[1:]:
+    key, _, value = word.partition("=")
+    try:
+        made[key.removesuffix(":")] = json.loads(value) if key.endswith(":") else value
+    except ValueError:
+        sys.exit(f"{key[:-1]} is not JSON: {value!r}")
+print(json.dumps(made))' "$@"
+}
+
+# soon SECONDS WHAT COMMAND...: waits until the command succeeds.
+soon() {
+    local latest=$((SECONDS + $1)) seconds=$1 what=$2
+    shift 2
+    until "$@" > /dev/null 2>&1; do
+        [ $SECONDS -lt $latest ] || { echo "waited $seconds s in vain for $what" >&2; return 1; }
+        sleep 0.3
+    done
+}
+
 ## The host's vmms
 
 vmms() { pgrep -x virtax-vmm || true; }
@@ -42,6 +66,17 @@ sum_of() { { sudo sha256sum "$1" 2> /dev/null || true; } | cut -c1-64; }
 # holds_a_machine PID: a spare one, kept ready for the next machine, does not.
 # grep reads to the end: were it to leave at the first match, ls would fail.
 holds_a_machine() { { sudo ls -l "/proc/$1/fd" 2> /dev/null || true; } | grep kvm-vm > /dev/null; }
+
+# Between these the next machines run on virtax's own vmm, as those of a user who
+# puts $VMM in its place later on. put_back is also for a script that is stopped.
+take_out() {
+    taken_out=yes
+    bash "$prove/swap" out
+}
+put_back() {
+    [ -z "${taken_out:-}" ] || bash "$prove/swap" in "$VMM"
+    taken_out=
+}
 
 ## Machines
 
@@ -124,6 +159,21 @@ skip() {
     [ "$fault" = 0 ] || sudo touch "$allow_faults"
     python3 "$prove/order.py" "$machine" --fault "$fault" "$@" | tail -1 || true
     sudo rm -f "$allow_faults"
+}
+
+# is_going MACHINE: its vmm says that it is being skipped.
+is_going() { [ "$(skip "$1" 0 | field end)" = GOING ]; }
+
+# depart MACHINE FILE WORDS...: a trip by order.py's words that goes on beside
+# the script, and each of its words in the file. $! is then its process.
+depart() {
+    python3 "$prove/order.py" "$1" "${@:3}" > "$2" 2> /dev/null &
+}
+
+# hang_up TRIP: kills the vx of a trip that departed, as if it had crashed.
+hang_up() {
+    pkill -KILL -P "$1" -x vx || true
+    wait "$1" || true
 }
 
 # keep REPORT RUN SAW TOLD: adds a run to the report. Of what the program

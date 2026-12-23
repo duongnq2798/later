@@ -441,7 +441,7 @@ class Order(unittest.TestCase):
         with self.assertRaises(ValueError):
             order.decode(whole[:-1])
 
-    def answers(self, script, limit=300):
+    def answers(self, script, limit=300, span_ns=5):
         """What an order gives when `vx` is this Python script."""
         started = order.subprocess.Popen
 
@@ -449,7 +449,7 @@ class Order(unittest.TestCase):
             return started([order.sys.executable, "-c", script], **how)
 
         with mock.patch.object(order.subprocess, "Popen", instead):
-            return list(order.order("mch", {"span_ns": 5, "within_ms": 1000}, limit))
+            return list(order.order("mch", {"span_ns": span_ns, "within_ms": 1000}, limit))
 
     # Says what it was asked, and then two answers: GOING, and one that is filled in.
     VX = (
@@ -465,6 +465,10 @@ class Order(unittest.TestCase):
     def test_answers_that_end_on_the_way_are_a_failure(self):
         self.assertEqual(self.answers(self.VX % "0802")[-1], {"failed": "the answers ended before the trip did"})
         self.assertEqual(self.answers("pass"), [{"failed": "the answers ended before the trip did"}])
+
+    def test_who_only_asks_may_hear_of_another_s_trip(self):
+        going = "print('{\"bytes\": \"CAI=\"}')"
+        self.assertEqual([told["end"] for told in self.answers(going, span_ns=0)], ["GOING"])
 
     def test_a_call_that_nothing_answers_is_given_up(self):
         self.assertEqual(self.answers("import time; time.sleep(600)", 0.5), [{"failed": "no last word within 0.5 s"}])
