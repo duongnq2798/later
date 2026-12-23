@@ -1326,11 +1326,12 @@ class Ended(unittest.TestCase):
 
     def test_when_it_was_heard_of(self):
         outcome = later.Outcome("1h", True, "", last=later.Look("", 60.0, 0, 0, 0, 0))
+        there = later.Outcome("1h", True, "", uptime=60.0)
         finder = later.Finder(self, None, {"id": "", "shape": {"memory": 256 << 20}}, "", None)
 
         def refused():
             self.heard = time.monotonic_ns()
-            raise later.refused(self, "", later.Refused({"failure": "missing", "reason": ""}), 1)
+            raise later.refused(self, there, later.Refused({"failure": "missing", "reason": ""}))
 
         for name, found in (
             ("by a trip", lambda: later.travel(outcome, self, later.SkipRequest(5))),
