@@ -5,6 +5,7 @@ A copy of ./try runs in a folder of its own, by programs that stand in for the
 server's: they answer as a server does that is fit, but for the one thing that
 a test puts wrong, and they note whatever would change the server."""
 
+import contextlib
 import hashlib
 import io
 import json
@@ -60,6 +61,7 @@ esac""",
 while [ $# -gt 0 ] && [ "$1" != -o ]; do shift; done
 [ $# = 0 ] || exec /bin/cp "$ARCHIVE" "$2"
 echo "curl, for the installer" >> "$CHANGED"; exit 2""",
+    "sshd": "exit 99",
     "ssh-keyscan": """echo "# $1:22 SSH-2.0" >&2; echo "$1 ssh-ed25519 AAAAhost" """,
 }
 
@@ -134,6 +136,17 @@ class Server(unittest.TestCase):
             [self.repo / "try", *words], env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60
         )
 
+    @contextlib.contextmanager
+    def held(self, seconds):
+        """As if a ./try ran, for so long at most."""
+        ran = ["flock", "--no-fork", self.repo / "try", "sh", "-c", f"echo; exec sleep {seconds}"]
+        with subprocess.Popen(ran, stdout=subprocess.PIPE) as other:
+            other.stdout.readline()
+            try:
+                yield
+            finally:
+                other.kill()
+
     def refused(self, sentence, *words, **wrong):
         ran = self.run_try(*words, **wrong)
         self.assertEqual((ran.stderr, ran.returncode), (sentence + "\n", 2), ran.stdout)
@@ -203,6 +216,13 @@ class Refusals(Server):
         self.refused(
             "there is something of virtax on this server, in /var/lib/virtax, and ./try --install is for an empty one",
             "--install", **EMPTY, SOMETHING="yes",
+        )
+
+    def test_an_installation_where_no_one_can_sign_in(self):
+        (self.bin / "sshd").unlink()
+        self.refused(
+            "there is no ssh server here, and virtax's installer signs in over ssh: apt install openssh-server",
+            "--install", **EMPTY,
         )
 
     def test_a_virtax_that_vx_does_not_reach(self):
@@ -287,12 +307,8 @@ class Refusals(Server):
         self.assertFalse(self.changed.exists())
 
     def test_a_try_that_still_runs(self):
-        with subprocess.Popen(["flock", self.repo / "try", "sleep", "30"]) as other:
-            for words in ([], ["undo"]):
-                while (ran := self.run_try(*words)).returncode != 2 and other.poll() is None:
-                    pass
-                self.assertEqual(ran.stderr, "another ./try still runs here: wait until it has ended, or end it\n")
-            other.kill()
+        with self.held(30):
+            self.refused("another ./try still runs here: wait until it has ended, or end it")
 
     def test_a_word_it_does_not_know(self):
         ran = self.run_try("redo")
@@ -325,6 +341,10 @@ class Runs(Server):
             ran = self.run_try("undo", **EMPTY)
             self.assertEqual((ran.returncode, ran.stderr), (0, ""))
         self.assertFalse(self.changed.exists())
+
+    def test_undo_waits_for_one_that_was_stopped_and_clears_up(self):
+        with self.held(2):
+            self.assertEqual(self.run_try("undo", **EMPTY).returncode, 0)
 
     def test_what_is_left_when_virtax_is_not_reached_is_not_called_undone(self):
         ran = self.run_try("undo")

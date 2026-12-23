@@ -66,6 +66,8 @@ its_virtax() {
         # Our own cluster.toml is there when an installation was stopped.
         [ -e "$lab/cluster.toml" ] || ! sudo test -e /var/lib/virtax ||
             refuse "there is something of virtax on this server, in /var/lib/virtax, and ./try --install is for an empty one"
+        command -v sshd > /dev/null ||
+            refuse "there is no ssh server here, and virtax's installer signs in over ssh: apt install openssh-server"
         return 0
     fi
     way="Set version = \"$virtax\" under [release] in your cluster.toml, stop or hibernate your machines, run virtax-install up cluster.toml, then ./try again. Or use an empty server: ./try --install"
@@ -171,7 +173,7 @@ take_back() {
     sudo test -e "$record" || return 0
     machines=$(made machine) || { echo "vx does not reach virtax: nothing is taken back" >&2; return 1; }
     # What later made of a machine is found by the machine, which goes last.
-    for id in $machines; do "$here/later" rm "$id" || return 3; done
+    for id in $machines; do "$here/later" rm "$id" > /dev/null || return 3; done
     # Those of prove/clocks are there when it was killed.
     for label in "$label" later.proof=clocks; do
         (tidy) || true
@@ -232,7 +234,7 @@ T
     Start no machine in that moment: it could be given a process that is about to be ended
   - fork both, an hour and 24 days 21 hours ahead, and ask the forks whether all is well there
   - skip time with faults planted in the skipping, to see that they are found
-That takes about 5 minutes. ./try undo takes it back.
+That takes about 3 minutes. ./try undo takes it back.
 
 T
 }
@@ -280,7 +282,7 @@ for one in map(json.loads, sys.stdin):
 body() {
     local version image net others new before own code=0 pids=() at=()
     if [ -z "$has" ]; then
-        step "virtax $virtax is installed"
+        step "virtax's own installer puts virtax $virtax here"
         install_virtax "$virtax" 2>&1 | tee -a "$log" >&3
         # Once more, as the other side of a pipe is a shell of its own.
         . "$lab/env"
@@ -352,7 +354,10 @@ esac
 # Held by all that it starts but the client, which ends with it: when it is let
 # go, nothing runs any more that changes virtax.
 exec 9< "$here/try"
-flock -n 9 || refuse "another ./try still runs here: wait until it has ended, or end it"
+# One that was stopped may still be clearing up, and undo is what comes next.
+within=0
+[ "$*" != undo ] || within=30
+flock -w $within 9 || refuse "another ./try still runs here: wait until it has ended, or end it"
 
 if [ "$*" = undo ]; then
     undo

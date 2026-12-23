@@ -54,21 +54,39 @@ jobs:
       - *kept
       - name: Undone, and once more, when there is nothing to undo
         run: |
+          sudo test ! -e /run/virtax/skip-faults
+          prove/undone "/usr/local/bin/virtax-vmm is not virtax's own" "a process runs another virtax-vmm" \
+            "/var/lib/later is there" "the installer's key is let in" "a machine of ours is there" "a disk of ours is there" \
+            "a network of ours is there" "the next machine does not run on virtax's own vmm" \
+            "the next machine can be told to skip"
           ./try undo
           ./try undo
           prove/undone
-      # Killed, so that nothing of it can clean up, and while a fault may be planted.
-      - name: Stopped half way, it is put right by undo
+      # While a fault may be planted. After a KILL nothing of it can clear up.
+      - name: Stopped half way, by a signal and killed, it is put right by undo
         run: |
-          setsid ./try > stopped 2>&1 &
-          its=$!
-          until sudo test -e /run/virtax/skip-faults; do
-            [ $SECONDS -lt 480 ] && kill -0 $its || { cat stopped; exit 1; }
-            sleep 0.1
-          done
-          kill -KILL -- -$its
+          stopped_by() {
+            local its until=$((SECONDS + 480))
+            setsid ./try > stopped 2>&1 &
+            its=$!
+            until sudo test -e /run/virtax/skip-faults; do
+              [ $SECONDS -lt $until ] && kill -0 $its || { cat stopped; echo "no fault was planted"; exit 1; }
+              sleep 0.1
+            done
+            kill "-$1" -- -$its
+            wait $its || echo "stopped by $1, it ended with $?"
+            cat stopped
+          }
+          stopped_by TERM
+          grep "did not come to its end" stopped
+          sudo test ! -e /run/virtax/skip-faults
+          ./try undo
+          prove/undone
+          stopped_by KILL
           sudo test -e /run/virtax/skip-faults
-          cat stopped
+          prove/undone "/run/virtax/skip-faults is there" "a point of ours is there"
+          # The look has taken it away.
+          sudo touch /run/virtax/skip-faults
           ./try undo
           prove/undone
       - if: always()
