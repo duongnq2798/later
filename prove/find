@@ -74,8 +74,22 @@ original heals "$busybox" 12h 6h \
     'up=$(cut -d. -f1 /proc/uptime) at=$(cat /hidden); [ $up -lt $at ] || [ $up -ge $((at + 1800)) ]' \
     sh -c "echo $at > /hidden; exec sleep 1000000"
 truth[heals]="[$at, $((at + 1800))]"
+# Vault as it comes, and one who has logged in once: the token is good for as long
+# as Vault gives by default, 32 days, and nobody renews it.
+disk=$(vx disk from-image docker.io/hashicorp/vault:2.2 $(named disk vault) --json | field id)
+timeout 300 vx disk wait "$disk" > /dev/null
+at='VAULT_ADDR=http://127.0.0.1:8200 VAULT_TOKEN='
+id[vault-token]=$(machine vault-token "$disk" --cpus 1 --memory 512M --net "eth0=$net" --env VAULT_DEV_ROOT_TOKEN_ID=root)
+until[vault-token]=40d every[vault-token]=1d ask[vault-token]="$at\$(cat /token) vault token lookup"
+soon 60 "Vault" inside "${id[vault-token]}" sh -c "${at}root vault token lookup"
+inside "${id[vault-token]}" sh -c "${at}root vault token create -policy=default -field=token > /token"
+at=$(inside "${id[vault-token]}" sh -c "${ask[vault-token]} -format=json" | python3 -c '
+import datetime, json, re, sys
+ends = re.sub(r"\.[0-9]+", "", json.load(sys.stdin)["data"]["expire_time"]).replace("Z", "+00:00")
+print(int(datetime.datetime.fromisoformat(ends).timestamp()))')
+truth[vault-token]="[$at, $((at + 1))]"
 put_back
-all=(node-10.8.0 node-10.9.0 by-uptime by-date by-its-end heals nervous)
+all=(vault-token node-10.8.0 node-10.9.0 by-uptime by-date by-its-end heals nervous)
 lived=$(lives "${id[@]}")
 before=$(things) had=$(taken)
 watched=$out/find-pool.txt

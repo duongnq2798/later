@@ -41,12 +41,13 @@ LATE = (
     " --until"
 )
 USERS = {"mch_1": "by-uptime", "dsk_1": "by-uptime", "net_1": "originals"}
-POINTS = {f"pnt_{number}": f"later-{number}" for number in range(4)}
+POINTS = {f"pnt_{number}": f"later-{number}" for number in range(5)}
 SAW = {
     "node-10.8.0": found(2147487.6, 2147490.6, end(2147487.2), end(2147488.9), ruled_out=False),
     "node-10.9.0": nothing(0, f"checked every 1d, all passed{LATE}"),
     "by-uptime": found(5000, 5000, end(4999.4), end(5000.6)),
     "by-date": found(DATE, DATE, end(700.1, "2027-01-02T03:04:05Z"), end(701.2, "2027-01-02T03:04:06Z")),
+    "vault-token": found(DATE, DATE + 1, end(2764790.2), end(2764790.9, "2027-01-02T03:04:07Z"), ruled_out=False),
     "by-its-end": found(7000.25, 7000.75, end(6999.9), end(7001.3)),
     "heals": nothing(0, f"checked every 6h, all passed{LATE}", [26000, 27800]),
     "nervous": nothing(3, "only after timers that fired late, or only for a moment, as far as was seen: it failed at"
@@ -55,7 +56,7 @@ SAW = {
     "typed": {"at_first": 0, "failed_after_s": 13},
     "left": {
         "before": USERS, "found": USERS | POINTS | {"dsk_7": ""}, "frozen": ["dsk_7"], "after": USERS,
-        "removed": [0] * 7, "taken": {"before": 1.5, "most": 6.25, "after": 3},
+        "removed": [0] * 8, "taken": {"before": 1.5, "most": 6.25, "after": 3},
     },
     "originals": {"before": {"mch_1": [10.0, 100.0]}, "after": {"mch_1": [910.2, 1000.0]}},
 }
@@ -154,7 +155,7 @@ class Find(unittest.TestCase):
         changes = {
             "is left, but": {"found": found | {"mch_8": "later-copy"}},
             "(pnt_3)": {"found": found | {"pnt_9": "later-9"}},
-            "for each of 4 faults": {"found": {one: name for one, name in found.items() if one != "pnt_3"}},
+            "for each of 5 faults": {"found": {one: name for one, name in found.items() if one != "pnt_3"}},
             "(dsk_7)": {"frozen": []},
             "later rm ended with": {"removed": [0, 3, 0]},
             "later rm leaves later-0 (pnt_0)": {"after": after | {"pnt_0": "later-0"}},
