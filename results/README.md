@@ -66,7 +66,7 @@ Rounds that were not right:
 
 - **serving**, 1 processor, [round 2](https://github.com/duongnq2798/later/actions/runs/51325206173/attempts/1), Intel: copies-1: clock\_moved\_ms is 7.857, at most 5 is right
 
-Rounds set aside, for other bars, other runs, another virtax-vmm or another virtax: 112, and 41 of them were not right.
+Rounds set aside, for other bars, other runs, another virtax-vmm or another virtax: 124, and 44 of them were not right.
 
 Rounds not made, as the processor was of another maker than was asked for: 6.
 <!-- what was proved: to here -->

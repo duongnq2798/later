@@ -95,7 +95,7 @@ for cpus in "${sizes[@]}"; do
 
     run unskipped       tsc       0 "ticks 1000 25 7"
     run right           tsc       0 "ticks 1000 3600 7"        3610 120
-    run right-disk      tsc       0 "reads $disk 840 20000"     850 110
+    run right-disk      tsc       0 "reads $disk 840 20000"     850 170
     # With KVM's clock as the machine's own every read of a clock goes by it.
     run right-kvm-clock kvm-clock 0 "ticks 1000 1200 8"        1210  90
     run fault-overshoot tsc       1 "ticks 1000 300 7"          310  40

@@ -221,6 +221,9 @@ class Clocks(unittest.TestCase):
             with self.subTest(skipped=skipped):
                 wrong = wrong_with(runs, group="clocks-four", cpus=4)
                 self.assertEqual(wrong == [], caught, wrong)
+        late = [one if one["run"] != "right" else run("right", one["saw"] | {"late_1ms_or_more": 12}, one["told"]) for one in four]
+        self.assertEqual(wrong_with(late, group="clocks-four", cpus=4, maker=INTEL), [])
+        self.assertIn("late_share is 0.012", wrong_with(late, group="clocks-four", cpus=4)[0])
         self.assertEqual(judge.bars_of("clocks-four", BARS)["at most"], BARS["clocks"]["at most"])
         self.assertEqual(judge.bars_of("clocks-short", BARS), BARS["clocks"])
 
