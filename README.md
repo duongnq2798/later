@@ -45,6 +45,7 @@ On a server that has virtax 0.1.17, 0.1.18 or 0.1.19, or on an empty Ubuntu 26.0
 git clone https://github.com/duongnq2798/later && cd later
 ./try            # on a server that has virtax
 ./try --install  # on an empty one: runs virtax's own installer first
+./try --build    # on one with another release that the patches fit: builds the virtax-vmm there, from source
 ./try undo       # gives everything back
 ```
 
