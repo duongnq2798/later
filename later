@@ -548,6 +548,7 @@ LOOK = (
 )
 ENDED = "the service ended on the way, and virtax does not say with what code"
 STOPPED = "the fork stopped: its service ended, or somebody or the host stopped it, and virtax does not say which"
+BEGAN_AGAIN = "the machine started again on the way, and its date is today's"
 
 # start is when its service began, in hundredths of a second from its boot.
 # others and clients are how many TCP connections it holds to other machines
@@ -618,7 +619,7 @@ def went_on(before, now, distance, real):
     """Sees that it is still the same machine, and `distance` s later in it. Of
     the `real` s that went by meanwhile it may have lived any part besides."""
     if now.boot != before.boot:
-        raise Unproven("the machine started again on the way, and its date is today's")
+        raise Unproven(BEGAN_AGAIN)
     gone = now.uptime - before.uptime
     # Two clocks of one machine run up to a millionth apart.
     if not distance * (1 - 1e-6) - 1 <= gone <= distance * (1 + 1e-6) + real + 1:
@@ -734,10 +735,10 @@ def judged(outcome, way, *more):
         outcome.why = f"later itself failed: {type(wrong).__name__}: {wrong}"
 
 
-def whole_way(outcome, vx, point, marked, ask, within, own_risk):
+def whole_way(outcome, vx, point, marked, ask, within, own_risk, exactly):
     """Makes a fork, sees that it is well on day 0, and takes it ahead."""
     begin(outcome, vx, point, outcome.to, marked, ask, within)
-    all_of_it(outcome, vx, by_strides(span(outcome.to), EXACTLY), ask, within, own_risk)
+    all_of_it(outcome, vx, by_strides(span(outcome.to), exactly), ask, within, own_risk)
 
 
 def all_of_it(outcome, vx, legs, ask, within, own_risk):
@@ -746,13 +747,22 @@ def all_of_it(outcome, vx, legs, ask, within, own_risk):
         go_ahead(outcome, vx, lambda _: legs, ask, within, own_risk)
     except (NoSteps, OutOfTime) as short:
         left = sum(far for far, _ in legs) - outcome.gone
-        skip_on = f"`later skip {outcome.name} --for {spoken((left + S - 1) // S * S)}"
+
+        def skip_on(far, steps=""):
+            return f"`later skip {outcome.name} --for {spoken((far + S - 1) // S * S)}{steps}`"
+
         if isinstance(short, NoSteps):
-            outcome.notes.append(f"{skip_on}` takes it on exactly, from timer to timer, which is slower.")
-        else:
-            # Only a first leg goes by strides.
-            strides = f" --steps {legs[0][1] / S:g}s" if legs[0][1] and outcome.gone < legs[0][0] else ""
-            outcome.notes.append(f"It got {spoken(outcome.gone // S * S)} ahead, and {skip_on}{strides}` takes it on.")
+            outcome.notes.append(f"{skip_on(left)} takes it on exactly, from timer to timer, which is slower.")
+            raise
+        # Only a first leg goes by strides, and the vmm may have it a tick short of its end.
+        (far, stride), ways = legs[0], []
+        if stride and far - outcome.gone > 1000:
+            ways.append(skip_on(far - outcome.gone, f" --steps {stride / S:g}s"))
+            left -= far - outcome.gone
+        if left > 0:
+            ways.append(skip_on(left))
+        words = f"{' and then '.join(ways)} take{'s' if len(ways) == 1 else ''} it on."
+        outcome.notes.append(f"It got {spoken(outcome.gone // S * S)} ahead, and {words}")
         raise
 
 
@@ -923,9 +933,13 @@ def refused(vx, outcome, no):
     if kind in ("conflict", "missing") and has_stopped(vx, outcome.fork):
         return ended if outcome.been else Unproven("the fork stopped before it was skipped")
     # The vmm's own refusals are of these two classes.
-    if outcome.gone or "phase" in no.failure or kind not in ("conflict", "invalid"):
+    if "phase" in no.failure or kind not in ("conflict", "invalid"):
         return no
-    return Refusal(str(no))
+    if not outcome.gone:
+        return Refusal(str(no))
+    # What it took before it takes no more, as from a machine that is no copy since it has started again.
+    before = outcome.last
+    return Unproven(BEGAN_AGAIN) if outcome.look(vx, ended).boot != before.boot else no
 
 
 def has_stopped(vx, machine):
@@ -1156,7 +1170,7 @@ class Finder:
                     break
                 show.note("Exactly it passes to the end of this leg. The legs go on from there, all of them exactly:")
             # The last hours are as sure as those of `later fork`.
-            exactly = math.inf if self.misled else EXACTLY if far == asked.until else STRIDE
+            exactly = math.inf if self.misled or asked.exactly else EXACTLY if far == asked.until else STRIDE
             try:
                 tried = self.attempt(self.began + far, exactly, keep=True)
             except Unproven as why:
@@ -1192,7 +1206,8 @@ class Finder:
         self.good = self.sure = None
         late = (
             f"; timers on the way fired up to {STRIDE // S} s late, so what the service does by a timer of its own may"
-            " still come before --until"
+            " still come before --until, and one that takes a late timer for a changed clock may not have got that far:"
+            " --exactly leaves out both"
         )
         slow = (
             "; copies were slow to pass and so were asked at their beginning too: what shows only when nobody asks for"
@@ -1556,7 +1571,8 @@ def send_out(vx, asked, machine, run, room, services, show):
     if min(many, len(asked.to)) > room:
         show.note(f"warning: there are processors for {counted(room, 'fork')} at once: timers may fire late.")
     outcomes = [Outcome(to, bool(asked.ask), f"later-{run}-{to}", captured=when) for to in asked.to]
-    more = (vx, point, marked, asked.ask, asked.ask_within, netless(machine))
+    exactly = math.inf if asked.exactly else EXACTLY
+    more = (vx, point, marked, asked.ask, asked.ask_within, netless(machine), exactly)
     show.head()
     shown = []
     with concurrent.futures.ThreadPoolExecutor(many) as pool:
@@ -1592,7 +1608,7 @@ def removes(asked):
 def find(vx, asked):
     shortest = -(-asked.until // (LEGS * S)) * S
     asked.every = asked.every or max(UNITS["d"], shortest)
-    if asked.every < shortest:
+    if asked.until > LEGS * asked.every:
         raise Refusal(
             f"that is more than {LEGS} legs: each adds a layer to the machine's memory, and virtax bears no more than"
             f" 64: give --every {spoken(shortest)} or longer"
@@ -1710,6 +1726,8 @@ def parse(words):
             help="the check, for sh in the fork: it passes when it ends with 0")
         add("--ask-within", type=seconds, default=30, metavar="TIME",
             help="how long the check may take, 30s unless given")
+        add("--exactly", action="store_true",
+            help=f"go all the way from timer to timer, and not in steps of {STRIDE // S} s: slower, but no timer fires late")
     one("--at-once", type=count, metavar="N", help="how many forks go at once, as many as have processors unless given")
     two = command(skip, "take a fork that later made further ahead")
     two("machine", metavar="FORK", help="its id or its name")

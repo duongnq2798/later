@@ -561,6 +561,21 @@ class Trips(Case):
         self.assertEqual((ran.row["how"], len(self.commands("machine", "call"))), ("exactly", 1))
         self.assertEqual(self.there()["guests"][ran.row["fork"]]["strode"], [])
 
+    def test_a_long_way_that_is_exact(self):
+        """What takes a timer that fires late for a changed clock, and keeps a time of its own then, fails only so."""
+        fault = {"check": [{"counted": 60 + 2 * DAY, "code": 1}]}
+        for words, code, verdict, how, spans in (
+            ((), 0, "passed", HOW.replace("24d19h12m", "2d"), [2 * DAY + 0, 7200]),
+            (("--exactly",), 1, "failed", "exactly", [2 * DAY + 7200]),
+        ):
+            with self.subTest(words):
+                self.cluster.unlink(missing_ok=True)
+                self.play(**fate(**fault))
+                ran = self.later("fork", "web", "--to", "2d2h", "--ask", ASK, "--json", *words)
+                self.assertEqual((ran.code, ran.rows[0]["verdict"], ran.rows[0]["how"]), (code, verdict, how), ran)
+                asked = [entry["asked"]["span_ns"] // S for entry in self.there()["log"] if "asked" in entry]
+                self.assertEqual(asked, spans)
+
     def ends(self, end, code, verdict, reason, **more):
         self.play(**fate(trips=[{"end": end, **more}]))
         self.verdict(code, verdict, reason)
@@ -621,14 +636,20 @@ class Trips(Case):
         for to, trips, got, rest in (
             ("20d", [{"times": 1}, {"end": "OUT_OF_TIME", "gets": 3600}], "19d23h", "1h"),
             ("1h", [{"end": "OUT_OF_TIME", "gets": 60.5}], "1m", "59m0s"),
-            ("3d", [{"end": "OUT_OF_TIME", "gets": 86400}], "1d", "2d --steps 400s"),
+            ("3d", [{"end": "OUT_OF_TIME", "gets": 86400}], "1d", "1d22h --steps 400s` and then `later skip {} --for 2h"),
+            ("50d", [{"times": 1}, {"end": "OUT_OF_TIME", "gets": 86400}], "41d",
+             "8d22h --steps 400s` and then `later skip {} --for 2h"),
+            # All that was to be gone by strides is gone, but for a tick.
+            ("1d", [{"times": 1, "gets": 22 * 3600 - 5e-7}, {"end": "OUT_OF_TIME", "gets": 60}], "22h", "1h59m0s"),
         ):
             with self.subTest(to):
                 self.cluster.unlink(missing_ok=True)
                 self.play(**fate(trips=trips))
                 ran = self.verdict(3, "unproven", "OUT_OF_TIME", to=to)
-                hint = f"It got {got} ahead, and `later skip {ran.row['name']} --for {rest}` takes it on.\n"
-                self.assertIn(hint.replace("59m0s", "59m"), ran.err)
+                name = ran.row["name"]
+                rest = rest.replace("59m0s", "59m").format(name)
+                hint = f"It got {got} ahead, and `later skip {name} --for {rest}` take{'' if 'then' in rest else 's'} it on.\n"
+                self.assertIn(hint, ran.err)
 
     def test_no_timer(self):
         self.ends("NO_TIMER", 3, "unproven", "NO_TIMER: every processor sleeps")
@@ -690,6 +711,16 @@ class Trips(Case):
     def test_the_whole_machine_starts_again_right_after(self):
         self.play(**fate(trips=[{"does": "reboots"}]))
         self.verdict(3, "unproven", "the machine started again on the way")
+
+    def test_the_whole_machine_starts_again_between_two_orders(self):
+        """It is no copy any more, and so the next order is refused; but that is not what is to be said of it."""
+        self.play(**fate(trips=[{"times": 1, "does": "reboots"}]))
+        for to in ("1d", "50d"):
+            with self.subTest(to):
+                ran = self.verdict(3, "unproven", "the machine started again on the way, and its date is today's", to=to)
+                self.assertNotIn("not a copy", ran.err)
+                self.cluster.unlink()
+                self.play(**fate(trips=[{"times": 1, "does": "reboots"}]))
 
     def test_the_date_inside_does_not_keep(self):
         self.play(**fate(trips=[{"date": -3600}]))
@@ -1714,7 +1745,8 @@ class Find(Case):
         self.assertEqual((ran.code, ran.answer["verdict"]), (0, "passed"), ran)
         passed = (
             "checked every 1d, all passed; timers on the way fired up to 400 s late, so what the service does by a"
-            " timer of its own may still come before --until"
+            " timer of its own may still come before --until, and one that takes a late timer for a changed clock may not"
+            " have got that far: --exactly leaves out both"
         )
         self.assertEqual((ran.answer["why"], ran.answer["late_timers_ruled_out"]), (passed, False))
         self.assertEqual((ran.answer["failed_at"], ran.answer["point"]), (None, None))
@@ -1989,6 +2021,22 @@ class Find(Case):
         self.assertTrue(self.fails(ran, 480.5)["late_timers_ruled_out"])
         self.assertNotIn("timers", ran.err)
         self.assertEqual({one["asked"]["stride_ns"] for one in self.there()["log"] if "asked" in one}, {0})
+
+    def test_all_the_way_exactly(self):
+        """What keeps a time of its own when timers fire late is never seen to fail by strides."""
+        fault = 60 + 2 * DAY + 5000
+        for words, code in (((), 0), (("--exactly",), 1)):
+            with self.subTest(words):
+                self.cluster.unlink(missing_ok=True)
+                self.play(**fate(check=[{"counted": fault, "code": 1}]))
+                ran = self.find("--json", *words, until="4d", every="1d")
+                if code:
+                    self.assertIs(self.fails(ran, fault)["late_timers_ruled_out"], True)
+                    self.assertNotIn("timers", ran.err)
+                    self.assertEqual({one["asked"]["stride_ns"] for one in self.there()["log"] if "asked" in one}, {0})
+                else:
+                    self.assertEqual((ran.code, ran.answer["late_timers_ruled_out"]), (0, False), ran)
+                    self.assertIn("timers on the way fired up to 400 s late", ran.answer["why"])
 
     def longest_exact_way(self):
         orders = [entry["asked"] for entry in self.there()["log"] if "asked" in entry]

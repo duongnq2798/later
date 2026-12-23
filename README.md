@@ -133,23 +133,29 @@ goes the way of any call to a guest service, by `vx machine call`.
 ## Use it
 
 ```
-later find MACHINE --until TIME --ask CMD            finds when the check begins to fail, by copies that go day by day
+later find MACHINE --until TIME --ask CMD            finds when the check begins to fail, by copies, each a day farther
 later fork MACHINE --to TIME[,TIME...] [--ask CMD]   forks it, takes a fork to each time, and asks the check there
 later skip FORK --for TIME [--steps 400s]            takes a fork further ahead
 later rm MACHINE                                     removes all that later made from it: until then its forks run on
 ```
 
 `later` is one file of Python 3 with nothing but the standard library, and does everything by `vx`. It needs the patched
-`virtax-vmm`, which is in place from `./try` to `./try undo`. A TIME is at most 40 days. `later fork` goes in steps too,
-but for the last two hours before each time. `later skip` goes on from there: exactly, unless `--steps` is given.
+`virtax-vmm`, which is in place from `./try` to `./try undo`. A TIME is at most 60 days. The `virtax-vmm` takes a machine
+at most 40 by one order, and so farther ones go by two.
 
-The check is a command for `sh` in the fork, and passes when it ends with 0 within 30 s (`--ask-within`). It is asked in
-each fork before any time is skipped too: what fails there fails for being a fork, and not for its age.
+`later fork` goes in steps of 400 s, but for the last two hours before each time. With `--exactly` it goes from timer to
+timer all the way, and so does `later find`. `later skip` goes on from there: exactly, unless `--steps` is given.
 
-`later find` has a copy go on by a day at a time (`--every`), and asks it each time. Days go in steps, which make
-timers late, and so they only tell where to look. The day in which the check fails is halved in steps too, to two
-hours. From there on copies go exactly, always from the last point that was good, until about a second is left. Then
-two more have to pass 3 s before it and to fail at its end.
+The check is a command for `sh` in the fork, and passes when it ends with 0 within 30 s (`--ask-within`). `later fork`
+asks it in each fork before any time is skipped too, and `later find` in its first copy: what fails there fails for
+being a copy, and not for its age.
+
+`later find` goes ahead a day at a time (`--every`), or a day and a half to look 60 days ahead, each time with a new
+copy, made from the last good point and asked once, when it is there. So nobody has asked since day 0, and what is gone
+as soon as somebody asks is found too: `later` then says that it may show only when nobody asks for long. Days go in
+steps, which make timers late, and so they only tell where to look. The leg in which the check fails is halved in steps
+too, to two hours. From there on copies go exactly, until about a second is left. Then, twice over, one copy has to pass
+3 s before it and another to fail at its end.
 
 Up to three days ahead, all of the way from day 0 is gone exactly for this. Farther ahead only what is near is, and
 `later` says that timers which were late before may have a part in what it found. A check that fails after steps and
@@ -202,7 +208,8 @@ answered every request, the slowest 1% at most 3.5 ms later.
 
 - **It has not run on a server of its own yet**, only on GitHub's runners, which are virtual machines themselves.
 - **Days ahead go in steps, with timers late.** A fault that builds up a little at each tick, such as a slow leak, is
-  not found that way.
+  not found that way, unless `--exactly` is given.
+- **`later find` asks each copy once.** What builds up with each request is not found.
 - **A machine that is busy is not skipped.** One that reads 4 MiB from its disk every 20 ms gets ahead 9 to 24 times as
   fast as real time, and one that computes gets ahead no faster than it would. What wakes up more often than every 10
   ms, as MySQL 9 does, keeps a machine from going in steps: `later find` and `later fork` end with 3. `later skip` takes

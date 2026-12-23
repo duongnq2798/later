@@ -95,6 +95,8 @@ A rule of `check`:
   dated         only from this date on, by the machine's own, since 1970
   strode        only when a stride took the machine, or one that it is a copy
                 of, past this age
+  counted       only from this age on by a clock of the service's own, which
+                leaves out all that was gone by strides
   noticed       only when the timer of `loop` went off at this age or later
   unasked       only when no check has been asked for longer than this, neither
                 in the machine nor in one that it is a copy of
@@ -260,6 +262,8 @@ def booted(now, age=0):
 def holds(rule, guest, asked=""):
     """Whether a rule of the scenario fits a machine as it is, and what it is asked."""
     age = guest["age"]
+    if "counted" in rule and guest["age"] - sum(b - a for a, b in guest["strode"]) < rule["counted"] * S:
+        return False
     if "strode" in rule and not any(a < rule["strode"] * S <= b for a, b in guest["strode"]):
         return False
     if rule.get("dated", 0) * S > guest["date"] or rule.get("noticed", 0) * S > guest["ticked"]:
@@ -1451,7 +1455,7 @@ KEYS = {
     "machines": "patched lacks warns process listens connections start start_off capture start_takes stop_takes"
     " capture_takes again_takes service loop once_ended check trips",
     "service": "at does strode",
-    "check": "ask from dated strode noticed unasked times says errors size code signal takes hangs does unbegun looks",
+    "check": "ask from dated strode counted noticed unasked times says errors size code signal takes hangs does unbegun looks",
     "trips": "from strode times gets says every end why last does does_after date uptime",
 }
 WORDS = {
