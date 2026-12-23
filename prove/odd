@@ -11,10 +11,13 @@ out=${1:?prove/odd OUT}
 
 ## What is run, what is looked at, and what is put down
 
-# later WORDS...: $code is then its exit code, and $said all that it said.
+# later WORDS...: $code is then its exit code, and $said all that it said. It
+# is a job of this script's, for `leave` to end: it would go on making things.
 later() {
     code=0
-    said=$(timeout -k 10 300 "$prove/../later" "$@" 2>&1) || code=$?
+    timeout -k 10 300 "$prove/../later" "$@" > "$out/said.txt" 2>&1 &
+    wait $! || code=$?
+    said=$(< "$out/said.txt")
     printf '$ later %s\n%s\nIt ended with %s.\n' "$*" "$said" "$code"
 }
 
@@ -70,6 +73,15 @@ look() {
     object told:="$(skip "$1" 0)" uptime_s:="$(inside "$1" cut -d' ' -f1 /proc/uptime)" \
         host_s:="$(cut -d' ' -f1 /proc/uptime)"
 }
+# lives MACHINE...: the uptime of each, and this host's then. One that does not
+# answer has none.
+lives() {
+    local one looks=()
+    for one; do
+        looks+=("$one:=[$(inside "$one" cut -d' ' -f1 /proc/uptime 2> /dev/null || echo null), $(cut -d' ' -f1 /proc/uptime)]")
+    done
+    object "${looks[@]}"
+}
 # at_rest FORK COMMAND...: $going is what the vmm of a fork on its trip says, and
 # says 2 s later. The command then ends whoever asked for the trip, and $rest is
 # two looks at the fork from 2 s after that, 2 s apart too.
@@ -99,16 +111,24 @@ state() {
     object kept:="$kept" why="$(< "$why")" answers:="$answers" phase="$(vx machine get "$1" --json | field phase)"
 }
 
-mine= theirs=
+put_away() {
+    stop "$1"
+    vx machine remove "$1" --disks all > /dev/null
+}
+
+guest= mine= theirs=
 leave() {
     set +e
     trap - ERR
     {
         kill $(jobs -p)
+        wait
         put_back
+        # Before the network that it is on, which `later` made.
+        [ -z "$guest" ] || put_away "$guest"
         for id in $(made machine); do timeout -k 10 120 "$prove/../later" rm "$id"; done
         # These have the labels of the fork that they were made of, and not ours.
-        [ -z "$theirs" ] || { stop "$theirs"; vx machine remove "$theirs" --disks all; }
+        [ -z "$theirs" ] || put_away "$theirs"
         [ -z "$mine" ] || vx point remove "$mine"
     } > /dev/null 2>&1
     tidy
@@ -135,8 +155,8 @@ one=(--cpus 1 --memory 256M)
 notes='while :; do date +%s > /new; mv /new /noted; sleep 60; done'
 noted='[ $(($(date +%s) - $(cat /noted))) -le 61 ]'
 plain=$(machine plain "$busybox" "${one[@]}" --net "eth0=$net" -- sh -c "$notes")
-machine no-card "$busybox" "${one[@]}" -- sh -c "$notes"
-machine card-main "$busybox" "${one[@]}" --net "main=$net" -- sh -c "$notes"
+no_card=$(machine no-card "$busybox" "${one[@]}" -- sh -c "$notes")
+card_main=$(machine card-main "$busybox" "${one[@]}" --net "main=$net" -- sh -c "$notes")
 machine two-cards "$busybox" "${one[@]}" --net "eth0=$net" --net "other=$side" -- sh -c "$notes"
 pair=$(machine two-cpus "$busybox" --cpus 2 --memory 256M --net "eth0=$net" -- sh -c "$notes")
 machine no-sh "$busybox" "${one[@]}" --net "eth0=$net" -- sh -c 'rm /bin/sh; exec sleep 1000000'
@@ -152,9 +172,9 @@ kept="echo 3 > /proc/sys/vm/drop_caches && grep -x $word /data/kept"
 # After 30 to 55 minutes something happens in these. `later` cannot know when.
 hidden() { echo $((1800 + RANDOM % 1500)); }
 ends_at=$(hidden) again_at=$(hidden) restarts_at=$(hidden) back_at=$(hidden)
-machine ends "$busybox" "${one[@]}" --net "eth0=$net" -- sh -c "sleep $ends_at; exit 7"
-machine begins-again "$busybox" "${one[@]}" --net "eth0=$net" --when-it-ends restart -- sh -c "sleep $again_at; exit 7"
-machine restarts "$busybox" "${one[@]}" --net "eth0=$net" -- sh -c "sleep $restarts_at; reboot -f"
+ends=$(machine ends "$busybox" "${one[@]}" --net "eth0=$net" -- sh -c "sleep $ends_at; exit 7")
+begins=$(machine begins-again "$busybox" "${one[@]}" --net "eth0=$net" --when-it-ends restart -- sh -c "sleep $again_at; exit 7")
+restarts=$(machine restarts "$busybox" "${one[@]}" --net "eth0=$net" -- sh -c "sleep $restarts_at; reboot -f")
 back=$(machine date-back "$busybox" "${one[@]}" --net "eth0=$net" -- sh -c "sleep $back_at
 date -s \"@\$((\$(date +%s) - 3600))\"
 while :; do sleep 1000; done")
@@ -166,7 +186,14 @@ served=(--cpus 1 --memory 384M --net "eth0=$net")
 wakes=$(machine wakes "$node" "${served[@]}" -- node -e "$says"'
 let woke = 0;
 setInterval(() => woke++, 5);
-const well = () => woke * 10 > process.uptime() * 1000;')
+// Since it was last asked: what it did before the capture says nothing of the way.
+let asked = 0;
+const well = () => {
+    const since = process.uptime() - asked, enough = woke * 10 > since * 1000;
+    woke = 0;
+    asked += since;
+    return enough;
+};')
 server=$(machine server "$node" "${served[@]}" -- node -e "$says"'
 const well = () => true;
 require("net").createServer((client) => client.on("error", () => {}).resume()).listen(9000);')
@@ -180,6 +207,9 @@ server.on("error", () => {}).on("close", () => { lost = true; });
 setInterval(() => server.write("still here"), 10000);')
 soon 30 "the client's connection" inside "$client" grep ' 01 ' /proc/net/tcp
 soon 30 "a timer every 5 ms" inside "$wakes" sh -c "$well"
+
+ids=$(made machine)
+lived=$(lives $ids)
 
 ## What `later` must say of each
 
@@ -196,12 +226,19 @@ on_day_0='^\+1h: UNPROVEN: the check fails on day 0 already(.*\n)+.*never.*No su
 odd fails-on-day-0    3 "$on_day_0"                                  fork disk --to 1h --ask 'cat /data/never'
 odd no-sh             2 "the machine's image has no sh"              fork no-sh --to 1h
 
-early='^\+5m: .*; passed$(.*\n)+\+1h: '
-odd ends              1 "${early}FAILED: the service ended on the way" fork ends --to 5m,1h --ask true
+# around MACHINE SECOND: a time a minute before that second of its life, and one
+# a minute after it. What was hidden must not have happened at the first.
+around() {
+    local left=$(($2 - $(inside "$1" cut -d. -f1 /proc/uptime)))
+    echo "$((left - 60))s,$((left + 60))s"
+}
+early='^\+[0-9hms]+: .*; passed$(.*\n)+\+[0-9hms]+: '
+odd ends              1 "${early}FAILED: the service ended on the way" \
+                                          fork ends --to "$(around "$ends" $ends_at)" --ask true
 odd begins-again      1 "$early.*FAILED: the service was started again on the way" \
-                                                                     fork begins-again --to 5m,1h --ask true
+                                          fork begins-again --to "$(around "$begins" $again_at)" --ask true
 odd restarts          3 "${early}UNPROVEN: the trip ended with STOPPED: the machine restarted itself" \
-                                                                     fork restarts --to 5m,1h --ask true
+                                          fork restarts --to "$(around "$restarts" $restarts_at)" --ask true
 
 near='^\+3h: UNPROVEN: the trip ended with NO_PROGRESS: something in this machine wakes it all the time'
 odd wakes-by-strides  3 "$near"                                      fork wakes --to 3h --ask "$well"
@@ -235,9 +272,12 @@ keep "$twos" broken "$row" "$told"
 
 say "called-off"
 before=$(things)
-# In a group of its own, which gets the signal whole, as from a terminal.
-setsid "$prove/../later" fork wakes --to 2h > "$out/called-off.txt" 2>&1 &
+# In a group of its own, which gets the signal whole, as from a terminal. A job
+# that begins without -m is made to ignore a Ctrl-C, and `later` leaves it so.
+set -m
+"$prove/../later" fork wakes --to 2h > "$out/called-off.txt" 2>&1 &
 run=$!
+set +m
 its_fork() { vx machine list --label "later.of=$wakes" --json | field machines.0.id; }
 soon 60 "a fork" its_fork
 at_rest "$(its_fork)" kill -INT -- "-$run"
@@ -248,7 +288,7 @@ wait "$run" || code=$?
 said=$(< "$out/called-off.txt")
 printf '%s\nIt ended with %s.\n' "$said" "$code"
 take_away wakes "$before"
-put called-off 3 '`later rm wakes` removes it\.\n.*called off, and nothing was proved' \
+put called-off 3 '`later rm wakes` removes what is left\.\n.*called off before it was done' \
     from_ns:=0 asked_s:=7200 going:="$going" rest:="$rest" "${left[@]}"
 
 ## What later says, beside the clocks of the fork itself
@@ -291,10 +331,34 @@ with_theirs=$(things)
 later skip theirs --for 1h
 put theirs 2 'theirs is not a fork that later made'
 
+say "held"
+# A machine of the user's on the network of a fork: that must stay as long.
+its_net=$(vx network list --label "later.of=$plain" --json | field networks.0.id)
+guest=$(machine guest "$busybox" "${one[@]}" --net "eth0=$its_net" -- sleep 1000000)
+later rm plain
+stays='^the network later-[0-9a-f]+-24d21h12m-net \(net_[0-9a-f]+\) stays: machines still have nets on the network$'
+put held 3 "$stays"'\n^removed 3 things that later made from plain$'
+inside "$guest" true
+put_away "$guest"
+guest=
+
 say "removed"
 later rm plain
-put removed 0 '^removed [0-9]+ things that later made from plain$' \
+put removed 0 '^removed 1 thing that later made from plain$' \
     before:="$before" made:="$with_fork" theirs:="$with_theirs" removed:="$code" after:="$(things)"
+
+say "originals"
+row=$(object before:="$lived" after:="$(lives $ids)")
+echo "$row"
+keep "$report" originals "$row" ''
+
+say "fault-originals"
+stop "$card_main"
+stop "$no_card"
+timeout 60 vx machine start "$no_card" --wait > /dev/null
+row=$(object before:="$lived" after:="$(lives $ids)")
+echo "$row"
+keep "$report" fault-originals "$row" ''
 
 echo "What was hidden, in s: ends at $ends_at, begins again at $again_at, restarts at $restarts_at, date back at $back_at"
 wrong=
