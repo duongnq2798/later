@@ -4,7 +4,7 @@
   {"say": "Is it well? This asks it from inside the machine.",
    "run": "echo \"$check\"", "hold": 4, "within": 1},
   {"say": "And in 24 days? later forks the running machine, and takes the forks there. Only the forks skip time.",
-   "run": "./later fork node-10.8.0 --to 1h,24d21h12m --ask \"$check\"", "hold": 7, "within": 14},
+   "run": "./later fork node-10.8.0 --to 1h,24d21h12m --ask \"$check\"", "hold": 7, "within": 14, "exit": 1},
   {"say": "The same service on Node 10.9.0, where that fault is mended.",
    "run": "./later fork node-10.9.0 --to 1h,24d21h12m --ask \"$check\"", "hold": 4, "within": 8},
   {"say": "When does it begin to fail? later goes day by day, then halves the day, always from the last good point.",

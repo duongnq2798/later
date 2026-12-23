@@ -28,7 +28,15 @@ jobs:
           import json, sys
           print(*(one["address"] for one in json.load(sys.stdin)["shape"]["devices"] if one["kind"] == "net"))')
           film/record out/film "$address"
-      - run: film/render out/film out/film/later.mp4
+      # Also of a take that went wrong, to see how.
+      - if: always()
+        run: |
+          python3 -c '
+          import json
+          for row in map(json.loads, open("out/film/terminal.jsonl")):
+              if row["kind"] == "said": print(row["text"], end="")
+              if row["kind"] in ("scene", "ended"): print("--", row)'
+          film/render out/film out/film/later.mp4
       - if: always()
         uses: actions/upload-artifact@v4
         with:

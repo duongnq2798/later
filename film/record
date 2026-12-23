@@ -72,11 +72,11 @@ def play(scene, note):
     code = ran.wait()
     os.close(ours)
     note(kind="ended", code=code)
-    if code != scene.get("exit", 0):
-        raise SystemExit(f"{scene['run']} ended with {code}")
     time.sleep(scene["hold"])
+    return [] if code == scene.get("exit", 0) else [f"{scene['run']} ended with {code}"]
 
 
+wrong = []
 over = threading.Event()
 asker = threading.Thread(target=keep_asking, args=(over,))
 asker.start()
@@ -86,8 +86,10 @@ try:
             print(json.dumps({"t": now(), **what}), file=terminal, flush=True)
 
         for scene in json.loads((pathlib.Path(__file__).parent / "scenes.json").read_text()):
-            play(scene, note)
+            wrong += play(scene, note)
         note(kind="end")
 finally:
     over.set()
     asker.join()
+if wrong:
+    raise SystemExit("\n".join(wrong))
