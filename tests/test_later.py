@@ -19,6 +19,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 LATER = str(HERE.parent / "later")
@@ -1178,7 +1179,7 @@ if Cluster.text:
 sys.exit(code)
 """
 
-Try = collections.namedtuple("Try", "passed began over")
+Try = collections.namedtuple("Try", "passed began over strode", defaults=[True])
 HOUR = 3600 * S
 
 
@@ -1272,24 +1273,30 @@ class Search(unittest.TestCase):
             later.search(*self.ends(0, 400 * S), probe, S)
 
     def all_of_it(self, probe):
-        """As `later find` has it, for a leg of a day."""
+        """What `later find` makes of a leg of a day that failed at its end."""
         firm, bad = self.ends(0, DAY * S)
-        good, bad = later.narrowed(firm, bad, probe, 2 * HOUR)
-        good, bad = later.gone_exactly(firm, good, bad, DAY * S, probe)
-        return later.search(good, bad, probe, S) if bad else (good, None)
+        finder = later.Finder(None, None, {"id": ""}, "", mock.Mock())
+        finder.good = finder.sure = later.Kept(None, None, 0, firm)
+        finder.attempt = lambda at, *_, **more: probe(at)
+        return finder.narrow(firm, bad, DAY * S)
 
     def test_what_cannot_be_told_ends_it(self):
         fails = self.probe(10 * HOUR)
-        # While it is halved by strides, when that is gone exactly, and in the search.
-        for last in (1, 5, 9):
-            def probe(at):
-                if len(self.tries) == last:
-                    raise later.Unproven("the stream broke")
-                return fails(at)
 
+        def probe(at):
+            if len(self.tries) == last:
+                raise later.Unproven("the stream broke")
+            return fails(at)
+
+        # While it is halved by strides, and when that is gone exactly.
+        for last in (1, 5):
             with self.subTest(last), self.assertRaisesRegex(later.Unproven, "the stream broke"):
                 self.all_of_it(probe)
             self.assertEqual(len(self.tries), last)
+        # In the search there are two ends already, that hold.
+        last = 9
+        self.assertBetween(self.all_of_it(probe), 10 * HOUR, wide=HOUR)
+        self.assertEqual(len(self.tries), last)
 
     def test_what_fails_by_chance_ends_all_the_same(self):
         for number in range(200):
@@ -2036,6 +2043,26 @@ class Find(Case):
                     r"^it failed in 1 of 3 tries, and so nothing is concluded: one failed"
                     r" at \+1h2\S+s already, before the stretch$"
                 ))
+
+    def test_a_try_of_the_search_cannot_be_told(self):
+        """The two ends that there are then are as right as nearer ones, and are gone twice more like them."""
+        keys, broken = {"check": [{"from": self.AGE, "code": 1}]}, {"trips": [{"end": "BROKEN", "why": "a bug"}]}
+        self.play(**fate(**keys))
+        self.find("--json")
+        number = len(self.commands("machine", "create")) - 4
+        self.cluster.unlink()
+        self.play(machines={"later-*": keys, f"later-*-copy-{number}": broken})
+        ran = self.find("--json")
+        self.assertRegex(ran.err, r"\n\+1h2\S+: UNPROVEN: the trip ended with BROKEN: a bug\nThe last stretch twice more")
+        self.assertOnlyThePointLeft(self.fails(ran, self.AGE, wide=600))
+        # When the last tries cannot be told either, the ends and the last good point are there all the same.
+        self.cluster.unlink()
+        self.play(machines={"later-*": keys, **{f"later-*-copy-{number + more}": broken for more in range(3)}})
+        ran = self.find("--json")
+        self.assertEqual((ran.code, ran.answer["failed_of_3"]), (3, 1), ran)
+        self.assertIn("nothing is concluded: the trip ended with BROKEN: a bug", ran.answer["why"])
+        self.assertTrue(ran.answer["passed_at"]["uptime_s"] < self.AGE <= ran.answer["failed_at"]["uptime_s"], ran)
+        self.assertOnlyThePointLeft(ran.answer)
 
     def test_one_of_the_last_cannot_be_told(self):
         """What the others showed is kept all the same, with the last good point."""

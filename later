@@ -1044,8 +1044,8 @@ def gone_exactly(firm, good, bad, end, probe):
 
 
 def search(good, bad, probe, stop_ns):
-    """Brings a try that passed and a later one that failed together, and gives
-    the two that are left."""
+    """Brings a try that passed and a later one that failed together, as far as
+    can be told, and gives the two that are left."""
     before = None
     while True:
         if bad.over.at <= good.began.at:
@@ -1059,7 +1059,11 @@ def search(good, bad, probe, stop_ns):
         if left <= stop_ns or before and before - left < stop_ns // 2:
             return good, bad
         before = left
-        tried = probe(good.began.at + left // 2)
+        try:
+            tried = probe(good.began.at + left // 2)
+        except Unproven:
+            # The two are right as they are, if not so near.
+            return good, bad
         if not tried.passed:
             bad = min(bad, tried, key=lambda one: one.over.at)
         elif tried.began.at < bad.over.at:
