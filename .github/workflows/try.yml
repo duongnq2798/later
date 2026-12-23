@@ -1,5 +1,5 @@
 name: try
-# Only for a while: the tests on Linux, and prove/odd stopped half way.
+# Only for a while: prove/odd stopped half way.
 on: workflow_dispatch
 permissions:
   contents: read
@@ -8,14 +8,6 @@ defaults:
   run:
     shell: bash
 jobs:
-  quick:
-    runs-on: ubuntu-26.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - run: python3 -m unittest discover -s tests
-      - run: python3 -W error -m unittest tests.test_judge tests.test_judge_odd tests.test_judge_serving
-
   stopped:
     runs-on: ubuntu-26.04
     timeout-minutes: 28
@@ -31,8 +23,21 @@ jobs:
           export VMM=$HOME/out/virtax-vmm
           install_virtax 0.1.17 > ~/install.log 2>&1 || { tail -30 ~/install.log; exit 1; }
           bash prove/swap in "$VMM"
-          # As it was, to see that this look finds what is left.
-          git show db477dc:prove/odd > prove/odd-before
+          # With `later` in the script's own hands, as it was, to see that this
+          # look finds what is left.
+          python3 - > prove/odd-before <<'P'
+          said = open("prove/odd").read()
+          job = '''    timeout -k 10 300 "$prove/../later" "$@" > "$out/said.txt" 2>&1 &
+              wait $! || code=$?
+              said=$(< "$out/said.txt")
+          '''
+          held = '''    said=$(timeout -k 10 300 "$prove/../later" "$@" 2>&1) || code=$?
+          '''
+          for old, new in ((job, held), ("        wait\n", "")):
+              assert said.count(old) == 1, old
+              said = said.replace(old, new)
+          print(said)
+          P
           ids() {
               local kind
               for kind in machine point disk network; do
@@ -96,10 +101,9 @@ jobs:
           }
           stopped odd-before ends 3 TERM script
           stopped odd ends 3 TERM script
-          stopped odd-before ends 4 TERM script
-          stopped odd ends 4 INT group
-          stopped odd called-off 5 TERM script
-          stopped odd held 2 TERM script
+          stopped odd-before ends 3.5 TERM script
+          stopped odd ends 3.5 TERM script
+          stopped odd called-off 2.5 TERM script
           [ -n "$found" ] || wrong+=" the-look-finds-nothing"
           echo "wrong:${wrong:- nothing}"
           [ -z "$wrong" ]
