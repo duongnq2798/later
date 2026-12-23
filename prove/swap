@@ -75,6 +75,8 @@ in)
     ;;
 out)
     if [ "$now" != "$stock" ]; then put "$kept"; fi
+    # There when an in was stopped at the wrong moment.
+    sudo rm -f "$installed.new"
     end_spares
     echo "in place: ${stock:0:16}, as virtax's installer put it there"
     left=

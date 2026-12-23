@@ -10,15 +10,34 @@ jobs:
   # Among them each server that ./try refuses, by programs that stand in for one.
   tests:
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - name: A password that sudo was given is enough for ./try, and not for virtax's installer
+        run: |
+          sudo useradd --create-home --groups sudo --shell /bin/bash asked
+          echo asked:a-word | sudo chpasswd
+          sudo cp -r . /srv/later
+          sudo tee /srv/later/asks <<'T'
+          cd /srv/later
+          ./try; echo "ended with $?"
+          echo a-word | sudo -S -v
+          ./try; echo "ended with $?"
+          ./try --install; echo "ended with $?"
+          T
+          sudo chown -R asked /srv/later
+          # sudo keeps a password for a terminal.
+          sudo -u asked env HOME=/home/asked script -qec "bash /srv/later/asks" /dev/null < /dev/null | tr -d '\r' | tee said
+          [ "$(grep -c '^ended with 2$' said)" = 3 ]
+          grep '^sudo asks for a password here: run sudo -v, and then ./try again$' said
+          grep '^there is no virtax worker on this server' said
+          grep "^sudo asks for a password here, and virtax's installer, .* give asked NOPASSWD in /etc/sudoers.d first$" said
       - run: python3 -m unittest discover -s tests -v
 
   try:
     runs-on: ubuntu-26.04
     timeout-minutes: 45
-    env:
+    env: &env
       # ./try fetches the release with it while the repository is private.
       GH_TOKEN: ${{ github.token }}
       # Where ./try --install leaves vx, for the scripts of prove/ that look on.
@@ -35,6 +54,21 @@ jobs:
           PATH=$HOME/bare
           for gone in jq gcc cc; do ! command -v "$gone" || exit 1; done
           echo "PATH=$PATH" >> "$GITHUB_ENV"
+      # Before virtax's installer has begun, and when it has written down that
+      # the worker is there, and not all of it is.
+      - name: An installation that is stopped is known as one, and the next goes on with it
+        run: |
+          for there in /var/lib/virtax /var/lib/virtax/installed-server-version-worker; do
+            prove/stopped INT "sudo test -e $there" --install
+            grep "^./try was stopped" out/stopped
+            code=0
+            ./try 2> said || code=$?
+            cat said
+            [ $code = 2 ]
+            grep "^an installation of virtax was begun here and did not come to its end: ./try --install goes on with it$" said
+            ./try undo | tee said
+            grep "did not come to its end: ./try --install goes on with it" said
+          done
       - run: ./try --install
       - &kept
         name: Both machines ran on, and still do, in the process and by the program they were started with
@@ -50,76 +84,117 @@ jobs:
                   sys.exit("it did not run on as it was")'
           df -h / /var/lib/virtax/storage
           sudo du -h /var/lib/virtax/pool.img /var/lib/virtax-room.img
+      # A machine, a fork of it, and what was made from a machine of ./try's and
+      # so has its labels. All of them run on the patched virtax-vmm.
+      - name: Somebody uses the server meanwhile
+        run: |
+          . prove/lib.sh
+          label=its=mine
+          net=$(network mine)
+          mine=$(machine mine "$(image busybox:1.37)" --cpus 1 --memory 256M --net "eth0=$net" -- sleep 1000000)
+          ./later fork mine --to 1h --ask true
+          point=$(vx machine capture node-10.9.0 --name theirs --json | field id)
+          vx point wait "$point" > /dev/null
+          disk=$(vx disk copy "$(vx point get "$point" --json | field disks.0.disk)" --name theirs --json | field id)
+          vx disk wait "$disk" > /dev/null
+          theirs=$(vx machine create "$disk" --point "$point" --name theirs --net "eth0=$net" --wait --json | field id)
+          vx machine get "$theirs" --json | field labels
+          echo "$mine $theirs $point $disk" > theirs
       - run: ./try
       - *kept
-      - name: Undone, and once more, when there is nothing to undo
+      - name: Undone, but for the machines of others, and ./try undo names them
         run: |
+          . prove/lib.sh
           sudo test ! -e /run/virtax/skip-faults
           prove/undone "/usr/local/bin/virtax-vmm is not virtax's own" "a process runs another virtax-vmm" \
             "/var/lib/later is there" "the installer's key is let in" "a machine of ours is there" "a disk of ours is there" \
             "a network of ours is there" "the next machine does not run on virtax's own vmm" \
             "the next machine can be told to skip"
-          ./try undo
-          ./try undo
-          prove/undone
-      - name: Machines of one's own are let be, and undo says so
+          for _ in 1 2; do
+            code=0
+            ./try undo > said 2>&1 || code=$?
+            cat said
+            [ $code = 3 ]
+            grep -E "^They are the machines .*\bmine\b" said
+            grep -E "^They are the machines .*\btheirs\b" said
+            grep -E "^later rm takes away the forks that it made: later-[0-9a-f]+-1h$" said
+          done
+          read -r mine theirs point disk < theirs
+          for machine in "$mine" "$theirs"; do [ "$(vx machine get "$machine" --json | field phase)" = running ]; done
+          vx point get "$point" > /dev/null
+          vx disk get "$disk" > /dev/null
+      - name: Undone, and once more, when there is nothing to undo
         run: |
           . prove/lib.sh
-          label=its=mine
-          trap tidy EXIT
-          prove/swap in .target/vmm-*/virtax-vmm
-          mine=$(machine mine "$(image busybox:1.37)" --cpus 1 --memory 256M --net "eth0=$(network mine)" -- sleep 1000000)
-          ./later fork mine --to 1h --ask true
-          code=0
-          ./try undo > said 2>&1 || code=$?
-          cat said
-          [ $code = 3 ]
-          grep "machines still run on a build of ours" said
-          grep "later rm removes the forks that it made: later-" said
-          [ "$(vx machine get "$mine" --json | field phase)" = running ]
+          read -r mine theirs point disk < theirs
           ./later rm mine
+          stop "$theirs"
+          vx machine remove "$theirs" --disks all
+          vx point remove "$point"
+          label=its=mine
           (tidy)
           ./try undo
+          ./try undo
           prove/undone
-      # While a fault may be planted. After a KILL nothing of it can clear up.
-      - name: Stopped half way, by signals and killed, it is put right by undo
+      - name: Stopped half way, it ends at once, and is put right by undo
         run: |
-          # Else what runs behind this script would not heed an INT.
-          set -m
-          stopped_by() {
-            local its until=$((SECONDS + 480))
-            ./try > stopped 2>&1 &
-            its=$!
-            until sudo test -e /run/virtax/skip-faults; do
-              [ $SECONDS -lt $until ] && kill -0 $its || { cat stopped; echo "no fault was planted"; exit 1; }
-              sleep 0.1
-            done
-            kill "-$1" -- -$its
-            wait $its || echo "stopped by $1, it ended with $?"
-            cat stopped
-          }
-          for signal in INT TERM; do
-            stopped_by $signal
-            grep "did not come to its end" stopped
-            sudo test ! -e /run/virtax/skip-faults
-            ./try undo
-            prove/undone
-          done
-          stopped_by KILL
-          sudo test -e /run/virtax/skip-faults
+          right() { ./try undo && prove/undone; }
+          prove/stopped INT 'grep "Waiting for the disk" out/try/log'
+          grep "^./try was stopped" out/stopped
+          right
+          # While a fault may be planted.
+          prove/stopped TERM "sudo test -e /run/virtax/skip-faults"
+          grep "did not come to its end" out/stopped
+          sudo test ! -e /run/virtax/skip-faults
+          right
+          # After a KILL nothing of it can clear up.
+          prove/stopped KILL 'grep "node-10.8.0 is captured" out/try/log'
+          right
+          prove/stopped KILL "sudo test -e /run/virtax/skip-faults"
           prove/undone "/run/virtax/skip-faults is there" "a point of ours is there"
           # The look has taken it away.
           sudo touch /run/virtax/skip-faults
-          ./try undo
-          prove/undone
-      - if: always()
+          right
+      - &say
+        if: always()
         run: |
           cat out/try/log || true
           free -h; df -h / /var/lib/virtax/storage || true
-      - if: failure() || cancelled()
+      - &journal
+        if: failure() || cancelled()
         run: |
           sudo journalctl --no-pager -n 200 -u virtax-worker -u virtax-storage || true
           sudo dmesg | tail -50
       - if: always()
         uses: actions/upload-artifact@v4
         with: {name: try, path: out/try, retention-days: 30, if-no-files-found: ignore}
+
+  # Somebody whose virtax is newer does what ./try says to that, word for word.
+  newer:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    env: *env
+    steps:
+      - uses: actions/checkout@v4
+      - name: virtax 0.1.18
+        run: |
+          . prove/lib.sh
+          install_virtax 0.1.18
+      - name: ./try refuses it, and says how to come to 0.1.17
+        run: |
+          code=0
+          ./try 2> said || code=$?
+          cat said
+          [ $code = 2 ]
+          grep '^this server runs virtax 0.1.18; .* Set version = "0.1.17" under \[release\] in your cluster.toml, ' said
+      - name: That way leads there
+        run: |
+          cd "$LAB"
+          sed -i 's/^version = .*/version = "0.1.17"/' cluster.toml
+          ssh-agent bash -euc 'ssh-add -q key; ./virtax-install-linux-x86_64 up cluster.toml' 2>&1 | grep -v downloading
+      - run: ./try
+      - run: |
+          ./try undo
+          prove/undone
+      - *say
+      - *journal

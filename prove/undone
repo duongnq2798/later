@@ -19,7 +19,7 @@ for pid in $(vmms); do
     # One that has ended since has none.
     [ -z "$sum" ] || [ "$sum" = "$stock" ] || found "a process runs another virtax-vmm: $pid, ${sum:0:16}"
 done
-for file in "$allow_faults" /var/lib/later; do
+for file in "$allow_faults" /var/lib/later "$installed.new"; do
     sudo test ! -e "$file" || found "$file is there"
 done
 if grep -qs " $key_mark\$" ~/.ssh/authorized_keys ~/.ssh/known_hosts; then found "the installer's key is let in"; fi

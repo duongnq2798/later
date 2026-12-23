@@ -12,9 +12,11 @@ import json
 import os
 import pathlib
 import shutil
+import signal
 import subprocess
 import tarfile
 import tempfile
+import time
 import unittest
 
 HERE = pathlib.Path(__file__).resolve().parent.parent
@@ -25,7 +27,7 @@ STOCK = "5" * 64
 # What is not here is an error: so it is seen that ./try needs no jq and no gcc.
 REAL = (
     "awk basename bash cut date dirname env flock grep gzip head id mkdir mktemp mv python3 rm sed sh"
-    " sha256sum sleep sort ssh-keygen tail tar tee timeout tr"
+    " seq sha256sum sleep sort ssh-keygen tail tar tee timeout tr true"
 ).split()
 
 STAND_INS = {
@@ -37,11 +39,15 @@ STAND_INS = {
 esac""",
     "sudo": """case "$*" in
 "-n true") exit $ASKS ;;
+"-k -n true") exit $FORGETS ;;
 "test -c /dev/kvm") exit $NO_KVM ;;
 "test -e /var/lib/virtax" | "test -e /var/lib/virtax/installed-server-version-worker") [ -n "$HAS$SOMETHING" ] ;;
 "head -n 1 /var/lib/virtax/installed-server-version-worker") [ -n "$HAS" ] && echo "$HAS" ;;
 "grep -qs put_away /etc/virtax/worker.toml") exit $PUTS_NONE_AWAY ;;
 "grep -qsx "*) exit $IS_FOREIGN ;;
+"cat /etc/virtax/storage.toml") echo "local = \\"$STORAGE\\"" ;;
+"test -d $STORAGE") [ -n "$STORAGE" ] ;;
+"df "*) [ "${!#}" = "$STORAGE" ] || [ "${!#}" = /var/lib ] || { echo "nobody has its disks in ${!#}" >&2; exit 1; } ;;&
 "df -B1 --output=size "*) echo "1B-blocks"; echo "$SIZE" ;;
 "df -B1 --output=avail /var/lib") echo Avail; echo "$FREE" ;;
 "df -B1 --output=avail "*) echo Avail; echo "$STORAGE_FREE" ;;
@@ -49,12 +55,15 @@ esac""",
 "sha256sum /usr/local/bin/virtax-vmm") echo "$IN_PLACE  virtax-vmm" ;;
 "sha256sum "*) exec "$@" ;;
 "rm -f /run/virtax/skip-faults" | "-n rm -f /run/virtax/skip-faults") ;;
+"rm -f /usr/local/bin/virtax-vmm.new" | "rm -rf /var/lib/later") ;;
 *) echo "sudo $*" >> "$CHANGED"; exit 99 ;;
 esac""",
     "vx": """case "$*" in
 "cluster version --json") echo "{\\"build\\": \\"b\\", \\"rules\\": $RULES}" ;;
 "node list --json") [ -n "$NODES" ] || { echo '{"reason": "refused"}' >&2; exit 5; }; echo "$NODES" ;;
 "machine list --json") echo "$MACHINES" ;;
+"machine list --label later.proof=try --json") [ -n "$MADE" ] || exit 5; echo "$MADE" ;;
+*" list --label later.proof="*) kind=$1; echo "{\\"${kind}s\\": []}" ;;
 *) echo "vx $*" >> "$CHANGED"; exit 99 ;;
 esac""",
     "curl": """[ -z "$UNREACHED" ] || { echo "curl: (22) The requested URL returned error: 404" >&2; exit 22; }
@@ -62,6 +71,7 @@ while [ $# -gt 0 ] && [ "$1" != -o ]; do shift; done
 [ $# = 0 ] || exec /bin/cp "$ARCHIVE" "$2"
 echo "curl, for the installer" >> "$CHANGED"; exit 2""",
     "sshd": "exit 99",
+    "pgrep": "exit 1",
     "ssh-keyscan": """echo "# $1:22 SSH-2.0" >&2; echo "$1 ssh-ed25519 AAAAhost" """,
 }
 
@@ -81,7 +91,8 @@ def machines(*all_of_them):
 
 
 FIT = {
-    "ARCH": "x86_64", "KERNEL": "6.17.0-5-generic", "CLOCK": "tsc", "RP_FILTER": "2", "ASKS": "0", "NO_KVM": "0",
+    "ARCH": "x86_64", "KERNEL": "6.17.0-5-generic", "CLOCK": "tsc", "RP_FILTER": "2", "ASKS": "0", "FORGETS": "0",
+    "NO_KVM": "0", "STORAGE": "/var/lib/virtax/storage", "MADE": machines(),
     "HAS": "0.1.17", "SOMETHING": "", "RULES": "9", "PUTS_NONE_AWAY": "1", "IS_FOREIGN": "1", "UNREACHED": "",
     "NODES": nodes("worker-0"), "MACHINES": machines(("web", "running", "running"), ("old", "hibernated", "hibernated")),
     "SIZE": str(100 * GIB), "FREE": str(50 * GIB), "STORAGE_FREE": str(50 * GIB), "STOCK": STOCK, "IN_PLACE": STOCK,
@@ -100,6 +111,7 @@ class Server(unittest.TestCase):
         for made in (self.repo, self.bin, self.home):
             made.mkdir()
         shutil.copytree(HERE / "prove", self.repo / "prove")
+        shutil.copytree(HERE / "tools", self.repo / "tools")
         for name in ("try", "later"):
             shutil.copy2(HERE / name, self.repo / name)
         for name in REAL:
@@ -147,12 +159,19 @@ class Server(unittest.TestCase):
             finally:
                 other.kill()
 
+    def installation(self, *came_to):
+        """What an installation by ./try has left in its folder."""
+        (self.home / "later-virtax").mkdir(exist_ok=True)
+        for name in came_to:
+            (self.home / "later-virtax" / name).touch()
+
     def refused(self, sentence, *words, **wrong):
+        there = list(self.home.iterdir())
         ran = self.run_try(*words, **wrong)
         self.assertEqual((ran.stderr, ran.returncode), (sentence + "\n", 2), ran.stdout)
         self.assertEqual(ran.stdout, "")
         self.assertFalse(self.changed.exists(), "it changed the server first")
-        self.assertEqual(list(self.home.iterdir()), [])
+        self.assertEqual(list(self.home.iterdir()), there)
 
 
 class Refusals(Server):
@@ -168,6 +187,16 @@ class Refusals(Server):
 
     def test_a_sudo_that_asks(self):
         self.refused("sudo asks for a password here: run sudo -v, and then ./try again", ASKS="1")
+
+    def test_a_sudo_that_asks_and_was_given_its_password(self):
+        """That is enough for ./try, and not for the installer, which signs in anew."""
+        name = subprocess.run(["id", "-un"], capture_output=True, text=True, check=True).stdout.strip()
+        self.refused(
+            "sudo asks for a password here, and virtax's installer, which signs in over ssh, cannot give one:"
+            f" give {name} NOPASSWD in /etc/sudoers.d first",
+            "--install", **EMPTY, FORGETS="1",
+        )
+        self.assertIn("It will now", self.run_try(FORGETS="1").stdout)
 
     def test_no_kvm(self):
         self.refused("there is no /dev/kvm here, and virtax runs its machines by it", NO_KVM="1")
@@ -218,11 +247,28 @@ class Refusals(Server):
             "--install", **EMPTY, SOMETHING="yes",
         )
 
+    def test_an_installation_that_did_not_come_to_its_end(self):
+        """Stopped before the worker was there, or after its record was written."""
+        self.installation("cluster.toml")
+        for has in ("", "0.1.17"):
+            with self.subTest(has=has):
+                self.refused(
+                    "an installation of virtax was begun here and did not come to its end: ./try --install goes on with it",
+                    HAS=has, NODES="", SOMETHING="yes",
+                )
+
     def test_an_installation_where_no_one_can_sign_in(self):
         (self.bin / "sshd").unlink()
         self.refused(
             "there is no ssh server here, and virtax's installer signs in over ssh: apt install openssh-server",
             "--install", **EMPTY,
+        )
+
+    def test_no_vx(self):
+        (self.bin / "vx").unlink()
+        self.refused(
+            "there is no vx on the PATH here, and ./try does everything by it: put it there, and set VIRTAX_API and"
+            " VIRTAX_API_KEY"
         )
 
     def test_a_virtax_that_vx_does_not_reach(self):
@@ -262,6 +308,13 @@ class Refusals(Server):
         )
         self.refused("/var/lib has 3 GiB free, and ./try needs 4 GiB", FREE=str(3 * GIB))
         self.refused("/var/lib has 6 GiB free, and ./try needs 7 GiB", "--install", **EMPTY, FREE=str(6 * GIB))
+
+    def test_disks_in_another_place(self):
+        self.refused(
+            "/data has 23 GiB free, and ./try needs 4 GiB above the 20 GiB that virtax keeps free",
+            STORAGE="/data", STORAGE_FREE=str(23 * GIB),
+        )
+        self.refused("/etc/virtax/storage.toml does not say where virtax has its disks here", STORAGE="")
 
     def test_a_virtax_vmm_in_place_that_nobody_knows(self):
         self.refused(
@@ -306,6 +359,20 @@ class Refusals(Server):
         self.assertIn("takes about 7 minutes", ran.stdout)
         self.assertFalse(self.changed.exists())
 
+    def test_a_build_that_fails(self):
+        """It gets to where the source is fetched, also in a clone that is new."""
+        for program in ("make", "gcc", "cargo"):
+            self.program(program, "exit 99")
+        self.program("git", 'echo "git $*" >&2; exit 128')
+        # Where a kernel's headers are is not for a stand-in to say.
+        text = (self.repo / "try").read_text()
+        (self.repo / "try").write_text(text.replace("/lib/modules/$(uname -r)/build", str(self.root)))
+        ran = self.run_try("--build")
+        self.assertIn("git clone ", ran.stderr)
+        self.assertTrue(ran.stderr.endswith("the build failed, and nothing was changed on this server\n"), ran.stderr)
+        self.assertEqual(ran.returncode, 2)
+        self.assertFalse(self.changed.exists())
+
     def test_a_try_that_still_runs(self):
         with self.held(30):
             self.refused("another ./try still runs here: wait until it has ended, or end it")
@@ -320,7 +387,12 @@ class Refusals(Server):
 class Runs(Server):
     def test_a_server_that_is_fit_is_told_what_will_be_changed(self):
         """Then the first change follows, which fails here, and it says so."""
-        for words, wrong, installs in (((), {}, False), (("--install",), EMPTY, True), (("--install",), {}, False)):
+        begun = {"HAS": "0.1.17", "NODES": "", "SOMETHING": "yes"}
+        for words, wrong, installs in (
+            ((), {}, False), (("--install",), EMPTY, True), (("--install",), {}, False), (("--install",), begun, True)
+        ):
+            if wrong is begun:
+                self.installation("cluster.toml")
             with self.subTest(words=words, installs=installs):
                 ran = self.run_try(*words, **wrong)
                 self.assertEqual(ran.returncode, 1, ran.stderr)
@@ -346,10 +418,60 @@ class Runs(Server):
         with self.held(2):
             self.assertEqual(self.run_try("undo", **EMPTY).returncode, 0)
 
-    def test_what_is_left_when_virtax_is_not_reached_is_not_called_undone(self):
-        ran = self.run_try("undo")
-        self.assertEqual(ran.returncode, 1)
-        self.assertNotIn("Nothing of ./try is left", ran.stdout)
+    def test_undo_says_that_an_installation_did_not_come_to_its_end(self):
+        self.installation("cluster.toml")
+        for has in ("", "0.1.17"):
+            ran = self.run_try("undo", HAS=has, NODES="", SOMETHING="yes")
+            self.assertEqual((ran.returncode, ran.stderr), (0, ""))
+            self.assertIn("did not come to its end: ./try --install goes on with it.", ran.stdout)
+            self.assertIn("  - virtax 0.1.17, as far as it came: ", ran.stdout)
+        self.assertFalse(self.changed.exists())
+
+    def test_virtax_s_own_vmm_is_given_back_whatever_else_stays(self):
+        """When vx does not answer, and when `later rm` fails: then the machine
+        is let be too, by which what later made of it is found again."""
+        made = {"id": "mch_1", "name": "node-10.8.0", "labels": {"later.made": "machine:node-10.8.0"}}
+        (self.repo / "later").write_text("#!/bin/sh\necho \"its net is in use: $*\"\nexit 3\n")
+        for listed, says in (("", "all that ./try made"), (json.dumps({"machines": [made]}), "what later made from mch_1")):
+            with self.subTest(says):
+                ran = self.run_try("undo", MADE=listed)
+                self.assertEqual(ran.returncode, 1)
+                self.assertIn(f"this stays in virtax: {says}", ran.stderr)
+                self.assertIn("in place: 5555555555555555, as virtax's installer put it there", ran.stdout)
+                self.assertNotIn("Nothing of ./try is left", ran.stdout)
+        self.assertIn("its net is in use: rm mch_1", ran.stderr)
+        self.assertFalse(self.changed.exists())
+
+
+class Shared(Server):
+    """What ./try has from prove/lib.sh."""
+
+    def by_lib(self, does, **more):
+        env = FIT | {"PATH": f"{self.bin}:/usr/bin:/bin", "HOME": str(self.home), "CHANGED": str(self.changed)} | more
+        words = ["bash", "-c", f'. "$0/prove/lib.sh"; {does}', self.repo]
+        return subprocess.Popen(words, env=env, stdout=subprocess.PIPE, text=True, start_new_session=True)
+
+    def test_what_a_user_made_of_a_thing_of_ours_is_not_ours(self):
+        found = [
+            {"id": "mch_1", "name": "node", "labels": {"later.made": "machine:node"}},
+            # From a point of it, and from a point of that one.
+            {"id": "mch_2", "name": "web", "labels": {"later.made": "machine:node"}},
+            {"id": "mch_3", "name": "", "labels": {"later.made": "point:node"}},
+            # Made by a group without lib.sh.
+            {"id": "mch_4", "name": "look", "labels": {}},
+        ]
+        with self.by_lib("label=later.proof=try; made machine", MADE=json.dumps({"machines": found})) as ran:
+            self.assertEqual(ran.communicate(timeout=60)[0], "mch_1 mch_4\n")
+
+    def test_what_has_a_limit_heeds_a_ctrl_c_too(self):
+        """A terminal sends it to the group of processes that is in front."""
+        with self.by_lib("trap 'exit 130' INT; echo; timeout 60 sleep 60") as ran:
+            ran.stdout.readline()
+            time.sleep(1)
+            began = time.monotonic()
+            os.killpg(ran.pid, signal.SIGINT)
+            self.assertEqual(ran.wait(timeout=90), 130)
+            self.assertLess(time.monotonic() - began, 30)
 
 
 class Key(Server):
