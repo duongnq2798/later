@@ -2086,6 +2086,18 @@ class Find(Case):
                 self.cluster.unlink(missing_ok=True)
                 self.play(commands=[{"words": words, "times": 1, **away}], **fault)
                 self.assertOnlyThePointLeft(self.fails(self.find("--json"), self.AGE))
+        # So it is too when nothing comes of the find, which ends at its first try here.
+        ill = fate(check=[{"from": 61, "code": 1}])
+        for words, before in (("network list *", 1), ("machine stop *", 0), ("disk remove *", 0)):
+            with self.subTest(words, ends=3):
+                self.cluster.unlink()
+                rules = [{"words": words, "times": before}] * bool(before) + [{"words": words, "times": 1, **away}]
+                self.play(commands=rules, **ill)
+                ran = self.find("--json")
+                self.assertEqual(ran.code, 3, ran)
+                self.assertIn("unavailable", [entry.get("failed") for entry in self.there()["log"]])
+                self.assertNotIn("what is left", ran.err)
+                self.assertNothingLeft()
         self.cluster.unlink()
         self.play(commands=[{"words": "machine remove *", **away}])
         ran = self.find("--json")

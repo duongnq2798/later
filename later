@@ -513,6 +513,20 @@ def remove(vx, things):
     return stay
 
 
+def tidy(vx, run, needed=lambda thing: False):
+    """Removes all that a run made, but for what is still `needed`, and says of
+    the rest why it stays."""
+    # One refusal shall not end it.
+    for _ in range(2):
+        try:
+            stay = remove(vx, [thing for thing in leftovers(vx, f"later.run={run}") if not needed(thing)])
+        except Unproven as why:
+            stay = [f"it is not known what is left: {why}"]
+        if not stay:
+            break
+    return stay
+
+
 def made_from(vx, machine):
     """All that later made from a machine. What it made from a fork comes before
     the fork, without which nobody would know its id any more."""
@@ -1389,23 +1403,12 @@ class Finder:
             raise
 
     def tidy(self):
-        """Removes all that this run made, but for the points that are needed
-        still and for the copy that can go on, and says of the rest why it stays."""
+        """Leaves of all that this run made the points that are needed still and
+        the copy that can go on, and says of the rest why it stays."""
         # Not by its name, which a point as far ahead on another way has too.
         needed = [kept.point["id"] for kept in (self.good, self.sure, self.back) if kept]
         live = f"{self.live.name}-" if self.live else "-"
-        # A find removes things after each try: one refusal shall not end it.
-        for _ in range(2):
-            try:
-                things = leftovers(self.vx, f"later.run={self.run}")
-            except Unproven as why:
-                stay = [f"it is not known what is left: {why}"]
-                continue
-            things = [thing for thing in things if not (thing.id in needed or f"{thing.name}-".startswith(live))]
-            stay = remove(self.vx, things)
-            if not stay:
-                break
-        return stay
+        return tidy(self.vx, self.run, lambda thing: thing.id in needed or f"{thing.name}-".startswith(live))
 
 
 def date_word(date):
@@ -1464,10 +1467,10 @@ def left_behind(vx, asked, run, remove_it):
     """Removes all that a run made, or lets it be, and says what is left. It is
     found by its label: a vx that was killed may not have said what it made."""
     try:
-        things = leftovers(vx, f"later.run={run}")
         if remove_it:
-            stay = remove(vx, things)
+            stay = tidy(vx, run)
         else:
+            things = leftovers(vx, f"later.run={run}")
             stay = [f"the {thing.kind} {thing.name} ({thing.id}) is left" for thing in things]
     except (Unproven, CalledOff) as why:
         stay = [f"it is not known what is left: {why}"]
