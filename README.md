@@ -29,6 +29,20 @@ The check begins to fail between +24d20h29m10.1s and +24d20h29m10.9s, in 3 of 3 
 That took a minute and a half. It leaves a point from 16 s before that, and prints the commands that make a machine
 from it. Node 10.9.0 has the fault mended, and passes after the same steps.
 
+It need not be a bug. A login to Vault 2.2 ends after 32 days when nobody renews it. Here is a machine that logged in
+once, and is asked whether it still is:
+
+```
+$ ./later find vault --until 40d --every 5d --ask 'vault token lookup'
+  ...
+The check begins to fail between +31d23h59m59.1s and +32d0.1s, in 3 of 3 tries:
+  passed at +31d23h59m59.1s: uptime 2764801.57 s, date inside 2027-01-24T19:23:18Z
+  failed at +32d0.1s: uptime 2764802.51 s, date inside 2027-01-24T19:23:19Z: * invalid token
+  ...
+```
+
+That took thirteen and a half minutes, as this Vault wakes up often and Node seldom.
+
 ## Try it
 
 On a server that has virtax 0.1.17, 0.1.18 or 0.1.19, or on an empty Ubuntu 26.04 server, x86-64 with KVM, that keeps
