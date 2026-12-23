@@ -120,6 +120,19 @@
     },
     "at least": {"failed_of_3": 3, "lead_s": 8}
   },
+  "real": {
+    "ends with": {
+      "haproxy": 1, "haproxy-one-visitor": 0, "haproxy-no-limit": 0, "haproxy-rebuilt": 1, "haproxy-mended": 0,
+      "freeunit": 1, "freeunit-rebuilt": 1, "freeunit-mended": 0
+    },
+    "says that late timers have no part in it": {"haproxy": false, "freeunit": false},
+    "says that it shows only when nobody asks": {"haproxy": true, "freeunit": false},
+    "at most": {
+      "the stretch": {"outside_s": 0, "wide_s": 6},
+      "the originals": {"silent": 0, "lives_apart_s": 1}
+    },
+    "at least": {"failed_of_3": 3, "lead_s": 8}
+  },
   "stock": {
     "cannot be taken on in strides": {"mysql": "wakes it all the time"},
     "counts what it keeps": [

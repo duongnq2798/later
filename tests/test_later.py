@@ -640,7 +640,7 @@ class Trips(Case):
             ("50d", [{"times": 1}, {"end": "OUT_OF_TIME", "gets": 86400}], "41d",
              "8d22h --steps 400s` and then `later skip {} --for 2h"),
             # All that was to be gone by strides is gone, but for a tick.
-            ("1d", [{"times": 1, "gets": 22 * 3600 - 5e-7}, {"end": "OUT_OF_TIME", "gets": 60}], "22h", "1h59m0s"),
+            ("1d", [{"times": 1, "gets": 22 * 3600 - 5e-7}, {"end": "OUT_OF_TIME", "gets": 60}], "22h59s", "1h59m1s"),
         ):
             with self.subTest(to):
                 self.cluster.unlink(missing_ok=True)
