@@ -325,8 +325,8 @@ def broken(saw, told):
         raise ProvesNothing(f"the machine was not well before: {before}")
     if not told or "failed" in told:
         raise ProvesNothing(f"the order to skip was not answered: {told}")
-    # One that virtax was asked for in time, and refused or gave up. One that
-    # nobody waited for any longer may be kept yet.
+    # Only virtax's own no counts: a point that nobody waited for any longer may
+    # be kept yet.
     if not at_once["kept"] and not re.search('never becomes ready|"phase":"stopped"', at_once["why"]):
         raise ProvesNothing(f"it is not known whether a point was kept right then: {at_once['why']}")
     wrong = []
