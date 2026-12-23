@@ -1,13 +1,107 @@
 name: try
-# ./try as a user runs it, on a machine that has nothing of virtax yet.
+# Only for a while: the tests on Linux, and prove/odd stopped half way.
 on: workflow_dispatch
 permissions:
   contents: read
+  actions: read
+defaults:
+  run:
+    shell: bash
 jobs:
-  try:
+  quick:
     runs-on: ubuntu-26.04
-    timeout-minutes: 45
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: ./try --install
-        env: {GH_TOKEN: "${{ github.token }}"}
+      - run: python3 -m unittest discover -s tests
+      - run: python3 -W error -m unittest tests.test_judge tests.test_judge_odd tests.test_judge_serving
+
+  stopped:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/download-artifact@v4
+        with: {name: virtax-vmm, path: /home/runner/out, run-id: 51243172809, github-token: "${{ github.token }}"}
+      - run: |
+          cat > ~/stopped <<'S'
+          . "$PWD/prove/lib.sh"
+          chmod +x ~/out/*
+          export VMM=$HOME/out/virtax-vmm
+          install_virtax 0.1.17 > ~/install.log 2>&1 || { tail -30 ~/install.log; exit 1; }
+          bash prove/swap in "$VMM"
+          # As it was, to see that this look finds what is left.
+          git show db477dc:prove/odd > prove/odd-before
+          ids() {
+              local kind
+              for kind in machine point disk network; do
+                  vx "$kind" list --json | python3 -c '
+          import json, sys
+          for one in json.load(sys.stdin)[sys.argv[1] + "s"]: print(sys.argv[1], one["id"], one.get("name"), one["labels"].get("later.name"))' "$kind"
+              done | sort
+          }
+          there() {
+              ids
+              ls "$allow_faults" 2> /dev/null || true
+              echo "vmm $(sum_of "$installed" | cut -c1-16)"
+              pgrep -af 'prove/odd|order.py|/later (fork|skip|rm)|vx (machine|disk|point|network)' || true
+          }
+          clear_up() {
+              local kind id name
+              while read -r kind id name; do
+                  if [ "$kind" = machine ]; then stop "$id"; vx machine remove "$id" --disks all || true; fi
+              done < <(ids | grep -vxF "$1")
+              while read -r kind id name; do
+                  if [ "$kind" != machine ]; then vx "$kind" remove "$id" || true; fi
+              done < <(ids | grep -vxF "$1" | sort -r)
+          }
+          # stopped SCRIPT SECTION SECONDS SIGNAL WHOM: so long after it began with the section.
+          wrong= found=
+          stopped() {
+              local before after log=$HOME/log pid latest code=0 whom
+              printf '\n== %s stopped by %s to the %s, %s s after "== %s"\n' "$1" "$4" "$5" "$3" "$2"
+              before=$(there)
+              set -m
+              bash "prove/$1" ~/reports > "$log" 2>&1 &
+              pid=$!
+              set +m
+              latest=$((SECONDS + 420))
+              until grep -qx "== $2" "$log"; do
+                  [ $SECONDS -lt $latest ] && kill -0 $pid || { echo "it never came to that"; tail -20 "$log"; exit 1; }
+                  sleep 0.05
+              done
+              sleep "$3"
+              echo "there then: $(ids | grep -vxF "$before" | wc -l) things more, of them later's:"
+              ids | grep ' later-' || true
+              pgrep -af '/later (fork|skip|rm)' || true
+              whom=$pid
+              [ "$5" = script ] || whom=-$pid
+              latest=$SECONDS
+              kill "-$4" -- "$whom" || { echo "it had ended"; wrong+=" $2"; }
+              wait $pid || code=$?
+              echo "it ended with $code after $((SECONDS - latest)) s"
+              # What went on without it has had the time to make something.
+              sleep 6
+              for _ in $(seq 15); do
+                  after=$(there)
+                  [ "$after" != "$before" ] || break
+                  sleep 1
+              done
+              if [ "$after" = "$before" ]; then echo "NOTHING IS LEFT"; return; fi
+              echo "LEFT:"
+              diff <(echo "$before") <(echo "$after") || true
+              if [ "$1" = odd ]; then wrong+=" $2:left"; else found=yes; fi
+              clear_up "$(echo "$before" | grep -v '^vmm')" > /dev/null 2>&1
+          }
+          stopped odd-before ends 3 TERM script
+          stopped odd ends 3 TERM script
+          stopped odd-before ends 4 TERM script
+          stopped odd ends 4 INT group
+          stopped odd called-off 5 TERM script
+          stopped odd held 2 TERM script
+          [ -n "$found" ] || wrong+=" the-look-finds-nothing"
+          echo "wrong:${wrong:- nothing}"
+          [ -z "$wrong" ]
+          S
+          bash ~/stopped
