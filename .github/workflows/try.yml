@@ -93,7 +93,7 @@ jobs:
             ./try undo | tee said
             grep "did not come to its end: ./try --install goes on with it" said
           done
-      - run: ./try --install
+      - run: ./try --install | tee said-by-try
       - &kept
         name: Both machines ran on, and still do, in the process and by the program they were started with
         run: |
@@ -108,6 +108,24 @@ jobs:
                   sys.exit("it did not run on as it was")'
           df -h / /var/lib/virtax/storage
           sudo du -h /var/lib/virtax/pool.img
+      - name: What ./try says at its end can be done, and later finds when the timers stop
+        run: |
+          . prove/lib.sh
+          grep -F "./later find node-10.8.0 --until 26d --ask '$check'" said-by-try
+          code=0 before=$(taken)
+          while sleep 5; do taken; done > pool &
+          SECONDS=0
+          ./later find node-10.8.0 --until 26d --ask "$check" --json > found || code=$?
+          kill $!
+          echo "it took $SECONDS s, and of the pool, in GiB: $before before, $(sort -g pool | tail -1) at most, $(taken) after"
+          python3 -m json.tool found
+          [ $code = 1 ]
+          python3 -c '
+          import json
+          told = json.load(open("found"))
+          # Their last one goes off within a second of 2^31 ms after Node began, and the check bears 5 s without.
+          assert told["passed_at"]["uptime_s"] < 2147483.648 + 10 and told["failed_at"]["uptime_s"] > 2147483.648 + 4'
+          ./later rm node-10.8.0
       # A machine, a fork of it, and what was made from a machine of ./try's and
       # so has its labels. All of them run on the patched virtax-vmm.
       - name: Somebody uses the server meanwhile

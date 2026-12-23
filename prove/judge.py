@@ -316,6 +316,10 @@ def find(run, _cpus, _maker, bars):
         wrong.append(f"it does not say that late timers are to blame: {told['why']}")
     if name not in FOUND:
         return measured, wrong
+    # It goes all the way exactly as well, where that is not too far.
+    says, must = told["late_timers_ruled_out"], bars["says that late timers have no part in it"][name]
+    if says is not must:
+        wrong.append(f"of whether late timers have a part in it, late_timers_ruled_out says {says}, and {must} is right")
     passed, failed = told["passed_at"], told["failed_at"]
     first, last = saw["truth"]
     if name == "by-date":

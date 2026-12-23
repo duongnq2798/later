@@ -19,12 +19,13 @@ def end(uptime, date="2027-01-02T03:04:05Z"):
     return {"ahead": "", "uptime_s": uptime, "date_inside": date}
 
 
-def found(first, last, passed, failed, code=1):
+def found(first, last, passed, failed, code=1, ruled_out=True):
     """What later said of a fault that came between the first and the last."""
     told = {
         "verdict": "failed", "why": "it ended with code 1", "failed_of_3": 3,
         "passed_at": passed, "failed_at": failed,
         "point": {"id": "pnt_1", "name": "later-ab-at-1h"} | end(passed["uptime_s"] - 14),
+        "late_timers_ruled_out": ruled_out,
     }
     return {"code": code, "took_s": 200, "truth": [first, last], "told": told}
 
@@ -38,13 +39,14 @@ DATE = 1798859046  # 2027-01-02T03:04:06Z
 USERS = {"mch_1": "by-uptime", "dsk_1": "by-uptime", "net_1": "originals"}
 POINTS = {f"pnt_{number}": f"later-{number}" for number in range(4)}
 SAW = {
-    "node-10.8.0": found(2147487.6, 2147490.6, end(2147487.2), end(2147488.9)),
+    "node-10.8.0": found(2147487.6, 2147490.6, end(2147487.2), end(2147488.9), ruled_out=False),
     "node-10.9.0": nothing(0, "checked every 1d, all passed"),
     "by-uptime": found(5000, 5000, end(4999.4), end(5000.6)),
     "by-date": found(DATE, DATE, end(700.1, "2027-01-02T03:04:05Z"), end(701.2, "2027-01-02T03:04:06Z")),
     "by-its-end": found(7000.25, 7000.75, end(6999.9), end(7001.3)),
     "heals": nothing(0, "checked every 6h, all passed", [26000, 27800]),
-    "nervous": nothing(3, "only when timers fire late: it failed at +6h, and passes there by an exact way"),
+    "nervous": nothing(3, "only when timers fire late, or only for a moment: it failed at +6h, and passes there by an"
+                          " exact way"),
     "typed": {"at_first": 0, "failed_after_s": 13},
     "left": {
         "before": USERS, "found": USERS | POINTS | {"dsk_7": ""}, "frozen": ["dsk_7"], "after": USERS,
@@ -83,6 +85,13 @@ class Find(unittest.TestCase):
                     saw["truth"] = [one + by for one in saw["truth"]]
                 with self.subTest(name, by=by):
                     self.wrong(name, move, "outside_s")
+
+    def test_what_it_says_of_late_timers(self):
+        for name in judge.FOUND:
+            def turned(saw):
+                saw["told"]["late_timers_ruled_out"] = not saw["told"]["late_timers_ruled_out"]
+            with self.subTest(name):
+                self.wrong(name, turned, "whether late timers have a part in it")
 
     def test_a_date_that_had_come_by_the_last_look_that_was_well(self):
         def early(saw):

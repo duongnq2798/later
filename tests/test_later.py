@@ -581,6 +581,30 @@ class Trips(Case):
     def test_no_progress(self):
         self.ends("NO_PROGRESS", 3, "unproven", "NO_PROGRESS: something in this machine wakes it all the time")
 
+    def test_how_to_go_on_where_steps_do_not(self):
+        """And what was really gone, and how, when it did not get to its end."""
+        for to, trips, how, rest in (
+            ("1d", [{"end": "NO_PROGRESS", "gets": 7201.5}],
+             "2h1s in steps of 400 s (timers on the way fire late)", "21h59m59s"),
+            ("1d", [{"end": "NO_PROGRESS", "gets": 0}], None, "1d"),
+            ("1d", [{"times": 1}, {"end": "NO_TIMER", "gets": 60}],
+             "22h in steps of 400 s (timers on the way fire late), the last 1m exactly", None),
+            # Exactly it goes already.
+            ("1h", [{"end": "NO_PROGRESS", "gets": 60}], "exactly", None),
+        ):
+            with self.subTest(trips):
+                self.cluster.unlink(missing_ok=True)
+                self.play(**fate(trips=trips))
+                ran = self.verdict(3, "unproven", trips[-1]["end"], to=to)
+                self.assertEqual(ran.row["how"], how)
+                name = ran.row["name"]
+                hint = f"`later skip {name} --for {rest}` takes it on exactly, from timer to timer, which is slower.\n"
+                if rest:
+                    self.assertIn(hint, ran.err)
+                else:
+                    self.assertNotIn("later skip", ran.err)
+        self.assertIn(name, [machine["name"] for machine in self.there()["machines"].values()])
+
     def test_no_timer(self):
         self.ends("NO_TIMER", 3, "unproven", "NO_TIMER: every processor sleeps")
 
@@ -1048,7 +1072,7 @@ class Removes(Case):
         self.cluster.write_text(json.dumps(cluster), encoding="utf-8")
         ran = self.later("rm", "web")
         self.assertEqual(ran.code, 3, ran)
-        self.assertIn(f"the disk {disk['name']} ({disk['id']}) stays: a machine has the disk as a block\n", ran.out)
+        self.assertIn(f"the disk {disk['name']} ({disk['id']}) stays: a machine has the disk as a block\n", ran.err)
         self.assertEqual(sum(one["name"].startswith("later-") for one in self.there()["disks"].values()), 1)
 
     def test_a_machine_that_is_gone_itself(self):
@@ -1659,6 +1683,22 @@ class Find(Case):
         self.assertEqual((ran.code, ran.answer["verdict"]), (0, "passed"), ran)
         self.assertRegex(ran.err, r"the machine later-\S+ \(mch_\w+\) stays: no control node answers\n")
         self.assertIn("\n`later rm web` removes what is left.\n", ran.err)
+
+    def test_a_pool_that_gets_full(self):
+        """virtax keeps 8 of its 16 GiB, and a point with its copy may take 1.5."""
+        self.play(pool={"used": 6.6})
+        ran = self.find("--json")
+        self.assertEqual((ran.code, ran.answer), (2, None), ran)
+        self.assertIn("virtax's pool has 1.4 GiB for what machines write, and a point of web", ran.err)
+        self.assertEqual(self.commands("machine", "capture"), [])
+        # Each point stays in it, as if virtax gave nothing back so soon.
+        self.play(pool={"used": 5.6, "point": 0.4})
+        ran = self.find("--json", until="9h")
+        self.assertEqual((ran.code, ran.answer["verdict"]), (3, "unproven"), ran)
+        self.assertIn("virtax's pool has 1.2 GiB for what machines write, and a point of web", ran.answer["why"])
+        self.assertIn("+1h: ", ran.err)
+        self.assertEqual(len(self.commands("machine", "capture")), 3)
+        self.assertNothingLeft()
 
     def test_what_proves_nothing(self):
         for name, keys, why in (

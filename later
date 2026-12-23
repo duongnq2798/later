@@ -61,6 +61,10 @@ class Unproven(Exception):
     """It cannot be told from what was seen: exit 3."""
 
 
+class NoSteps(Unproven):
+    """What wakes the machine comes too often for steps."""
+
+
 class Late(Unproven):
     """vx did not answer in time."""
 
@@ -628,7 +632,7 @@ class Outcome:
     took: float | None = None
     date: int | None = None
     uptime: float | None = None
-    # How it went, when that was not exactly from timer to timer.
+    # How what is gone was gone, when that was not exactly from timer to timer.
     how: str = ""
     notes: list = dataclasses.field(default_factory=list)
     # The first look at it and the last, when that was asked for, and how far it had got then.
@@ -685,8 +689,16 @@ def judged(outcome, way, *more):
 def whole_way(outcome, vx, point, marked, ask, within, own_risk):
     """Makes a fork, sees that it is well on day 0, and takes it ahead."""
     begin(outcome, vx, point, outcome.to, marked, ask, within)
-    legs = by_strides(span(outcome.to), EXACTLY)
-    go_ahead(outcome, vx, lambda _: legs, ask, within, own_risk)
+    far = span(outcome.to)
+    legs = by_strides(far, EXACTLY)
+    try:
+        go_ahead(outcome, vx, lambda _: legs, ask, within, own_risk)
+    except NoSteps:
+        rest = spoken((far - outcome.gone + S - 1) // S * S)
+        outcome.notes.append(
+            f"`later skip {outcome.name} --for {rest}` takes it on exactly, from timer to timer, which is slower."
+        )
+        raise
 
 
 def by_strides(distance, exactly):
@@ -756,14 +768,13 @@ def go_ahead(outcome, vx, way, ask, within, own_risk):
         raise Unproven(f"the service started again {outcome.made} already: {why}")
     outcome.others = max(outcome.others, before.others)
     outcome.took, legs, distance = None, way(before), 0
-    if legs and legs[0][1]:
-        outcome.how = f"{spoken(legs[0][0])} in steps of {legs[0][1] / S:g} s (timers on the way fire late)"
-        if len(legs) > 1:
-            outcome.how += f", the last {spoken(legs[1][0])} exactly"
-    set_out = time.monotonic()
-    for leg in legs:
-        outcome.gone = travel(outcome, vx, SkipRequest(*leg, own_risk=own_risk))
-        distance += leg[0] / S
+    set_out, start = time.monotonic(), outcome.gone
+    try:
+        for leg in legs:
+            outcome.gone = travel(outcome, vx, SkipRequest(*leg, own_risk=own_risk))
+            distance += leg[0] / S
+    finally:
+        outcome.how = how_gone(legs, outcome.gone - start)
     took = time.monotonic() - set_out
 
     def is_well():
@@ -794,6 +805,19 @@ def go_ahead(outcome, vx, way, ask, within, own_risk):
         raise Failed(words or f"it {ending(said, within)}", now)
 
 
+def how_gone(legs, gone):
+    """How so much of these legs was gone, unless all of it was gone exactly."""
+    if not gone or not legs[0][1]:
+        return ""
+    parts = []
+    for leg in legs:
+        # The vmm may say a tick less than it was.
+        parts.append(leg[0] if gone > leg[0] - 1000 else max(gone, 0) // S * S)
+        gone -= leg[0]
+    words = f"{spoken(parts[0])} in steps of {legs[0][1] / S:g} s (timers on the way fire late)"
+    return words + (f", the last {spoken(parts[1])} exactly" if any(parts[1:]) else "")
+
+
 def ending(said, within):
     """How a check that did not pass ended."""
     return f"did not end within {within} s" if said.how == "late" else f"ended with code {said.code}"
@@ -819,7 +843,8 @@ def travel(outcome, vx, request):
             raise Unproven("its vmm says that the machine went off, and virtax that it runs")
         raise ended
     if told.end != "THERE":
-        raise Unproven(f"the trip ended with {told.end or 'no word of how'}: {told.why or 'the vmm does not say why'}")
+        kind = NoSteps if told.end == "NO_PROGRESS" and request.stride_ns else Unproven
+        raise kind(f"the trip ended with {told.end or 'no word of how'}: {told.why or 'the vmm does not say why'}")
     # The vmm counts in ticks of the TSC, and what it says may be a tick short.
     if told.gone_ns < request.span_ns - 1000:
         raise Unproven(f"the machine went on by {spoken(told.gone_ns)} and not by {spoken(request.span_ns)}")
@@ -899,7 +924,7 @@ class Show:
         if self.json and whole:
             document = {
                 "to": outcome.to, "fork": outcome.fork, "name": outcome.name, "verdict": verdict.lower(),
-                "why": outcome.why, "said": outcome.said, "how": outcome.how or "exactly",
+                "why": outcome.why, "said": outcome.said, "how": outcome.how or ("exactly" if outcome.gone else None),
                 "reached_in_s": outcome.took and round(outcome.took, 3), "uptime_s": outcome.uptime,
                 "date_inside": outcome.date and date_word(outcome.date),
                 "asked_on_day_0": outcome.tries, "connections_lost": outcome.others, "clients_lost": outcome.clients,
@@ -1006,6 +1031,7 @@ class Finder:
     def find(self, services):
         asked, show = self.asked, self.show
         asked.every = min(asked.every, asked.until)
+        has_room(self.vx, self.machine)
         self.good = self.sure = Kept(capture(self.vx, self.machine, self.marked), None, 0)
         show.captured(self.machine, services)
         if asked.every > STRIDE:
@@ -1205,6 +1231,7 @@ class Finder:
     def point(self, outcome):
         """A point of a copy as it is now."""
         copy, look, when = {"id": outcome.fork, "name": outcome.name}, outcome.last, outcome.looked
+        has_room(self.vx, self.machine)
         try:
             return Kept(capture(self.vx, copy, self.marked, f"at-{self.ahead(look.moment.at, S)}"), look, when)
         except Unproven:
@@ -1380,7 +1407,7 @@ def rm(vx, asked):
     things = made_from(vx, asked.machine if gone else only(machines, asked.machine)["id"])
     stay = remove(vx, things)
     for why in stay:
-        print(why)
+        print(why, file=sys.stderr)
     print(f"removed {counted(len(things) - len(stay), 'thing')} that later made from {asked.machine}")
     return 3 if stay else 0
 
