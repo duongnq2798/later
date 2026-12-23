@@ -17,21 +17,21 @@ off in the last 5 s:
 ```
 $ ./later find node-10.8.0 --until 26d --ask 'said=$(wget -qO- 127.0.0.1:8080); echo "$said"; [ "$said" = ok ]'
   ...
-+1d: reached in 2 s; date inside 2026-12-24 19:22:39; passed
++1d: reached in 2 s; date inside 2026-12-24 22:11:43; passed
   ...
-+24d: reached in 2 s; date inside 2027-01-16 19:22:39; passed
-+25d: reached in 2 s; date inside 2027-01-17 19:22:39; FAILED: its timer went off last at 2147339 s, 12799 s ago
++24d: reached in 2 s; date inside 2027-01-16 22:11:43; passed
++25d: reached in 2 s; date inside 2027-01-17 22:11:43; FAILED: its timer went off last at 2147344 s, 12799 s ago
   ...
-The check begins to fail between +24d20h29m10.1s and +24d20h29m10.9s, in 3 of 3 tries:
-  passed at +24d20h29m10.1s: uptime 2147488.30 s, date inside 2027-01-17T15:51:49Z
-  failed at +24d20h29m10.9s: uptime 2147489.00 s, date inside 2027-01-17T15:51:50Z: its timer went off last at 2147483 s, 6 s ago
+The check begins to fail between +24d20h29m4.8s and +24d20h29m5.6s, in 3 of 3 tries:
+  passed at +24d20h29m4.8s: uptime 2147488.06 s, date inside 2027-01-17T18:40:47Z
+  failed at +24d20h29m5.6s: uptime 2147488.77 s, date inside 2027-01-17T18:40:48Z: its timer went off last at 2147483 s, 5 s ago
   ...
-FAILED: its timer went off last at 2147483 s, 6 s ago; timers fired up to 400 s late before the last good point: ...
+FAILED: its timer went off last at 2147483 s, 5 s ago; timers fired up to 400 s late before the last good point: ...
 ```
 
 2^31 ms are 2147483.6 s, and the check needs 5 s more to notice: 2147488.6 s, which lies between the two. It took a
 minute and a half. The days went in steps, by which timers go off up to 400 s late: they only tell where to look. The
-last two hours went exactly, from timer to timer. A point from 16 s before is left, with the commands that make a
+last two hours went exactly, from timer to timer. A point from 10 s before is left, with the commands that make a
 machine from it. Node 10.9.0 has the fault mended, and passes after the same steps.
 
 It need not be a bug. Vault keeps the passwords of other services. One that logs in gets a token, and by Vault's
@@ -42,13 +42,13 @@ still so:
 ```
 $ ./later find vault --until 40d --every 5d --ask 'vault token lookup'
   ...
-The check begins to fail between +31d23h59m59.1s and +32d0.1s, in 3 of 3 tries:
-  passed at +31d23h59m59.1s: uptime 2764801.57 s, date inside 2027-01-24T19:23:18Z
-  failed at +32d0.1s: uptime 2764802.51 s, date inside 2027-01-24T19:23:19Z: * invalid token
+The check begins to fail between +31d23h59m59.2s and +32d0.3s, in 3 of 3 tries:
+  passed at +31d23h59m59.2s: uptime 2764801.73 s, date inside 2027-01-24T22:13:33Z
+  failed at +32d0.3s: uptime 2764802.70 s, date inside 2027-01-24T22:13:34Z: * invalid token
   ...
 ```
 
-That took thirteen and a half minutes, as Vault wakes up far more often than this Node.
+That took thirteen minutes, as Vault wakes up far more often than this Node.
 [prove/examples](prove/examples) makes both machines and asks this of them, and [here is all that it
 printed](results/examples.txt).
 
