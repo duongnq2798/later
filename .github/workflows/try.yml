@@ -1,90 +1,13 @@
 name: try
-# Only for a while: what prove/days and prove/disks leave when they are stopped half way.
+# ./try as a user runs it, on a machine that has nothing of virtax yet.
 on: workflow_dispatch
 permissions:
   contents: read
-  actions: read
-defaults:
-  run:
-    shell: bash
 jobs:
-  stopped:
+  try:
     runs-on: ubuntu-26.04
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: {name: virtax-vmm, path: /home/runner/out, run-id: 51243172809, github-token: "${{ github.token }}"}
-      - run: |
-          cat > ~/stopped <<'S'
-          . "$PWD/prove/lib.sh"
-          set -m
-          gcc -O2 -static -pthread -o ~/out/now prove/guest/now.c
-          chmod +x ~/out/*
-          install_virtax 0.1.17 > ~/install.log 2>&1 || { tail -30 ~/install.log; exit 1; }
-          cd "$GITHUB_WORKSPACE"
-          bash prove/swap in ~/out/virtax-vmm
-          there() {
-              for kind in machine disk point network; do
-                  vx "$kind" list --json | python3 -c 'import json, sys; [print(sys.argv[1], one["id"], one.get("name")) for one in json.load(sys.stdin)[sys.argv[1]]]' "${kind}s"
-              done | sort
-              find /tmp -maxdepth 1 -name 'tmp.*' | sort
-              ls "$allow_faults" 2> /dev/null || true
-              echo "vmm $(sum_of "$installed")"
-          }
-          # stopped GROUP LINE SECONDS SIGNAL WHOM: that long after it said LINE.
-          wrong=
-          stopped() {
-              local before during after log=$HOME/$1.log pid latest
-              say "$1, stopped by $4 $3 s after: $2"
-              before=$(there)
-              bash "prove/$1" ~/reports ~/out > "$log" 2>&1 &
-              pid=$!
-              latest=$((SECONDS + 300))
-              until grep -qF "$2" "$log"; do
-                  [ $SECONDS -lt $latest ] && kill -0 $pid || { echo "it never came to that"; tail -20 "$log"; exit 1; }
-                  sleep 0.2
-              done
-              sleep "$3"
-              during="$(vx machine list --json | python3 -c 'import json, sys; print([one["name"] for one in json.load(sys.stdin)["machines"]])') vmm $(sum_of "$installed") $(ls "$allow_faults" 2> /dev/null || true)"
-              latest=$SECONDS
-              if [ "$5" = group ]; then kill "-$4" -- "-$pid" || wrong+=" $1-had-ended"; else kill "-$4" "$pid" || wrong+=" $1-had-ended"; fi
-              echo "there when it was stopped: $during"
-              wait $pid && echo "ended with 0" || echo "ended with $? after $((SECONDS - latest)) s"
-              for _ in $(seq 30); do
-                  after=$(there)
-                  [ "$after" != "$before" ] || break
-                  sleep 1
-              done
-              echo "-- the end of what it said:"; tail -6 "$log"
-              if [ "$after" = "$before" ]; then
-                  echo "NOTHING IS LEFT of $1"
-              else
-                  echo "LEFT by $1:"; diff <(echo "$before") <(echo "$after") || true
-                  wrong+=" $1"
-              fi
-              pgrep -af "prove/|order.py|vx " || true
-          }
-          stopped days "in place: 2b7f" 1 TERM script
-          stopped disks "what its disk owes is not minded" 15 INT group
-          stopped disks "spoilt, one thing after another" 0.5 TERM script
-          [ -z "$wrong" ]
-          S
-          bash ~/stopped
-  intel:
-    runs-on: ubuntu-26.04
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix: {round: [1, 2, 3, 4, 5, 6, 7, 8]}
-    steps:
-      - uses: actions/checkout@v4
-      - run: lscpu | grep -E "Vendor|Model name"; lscpu | grep "Vendor.*GenuineIntel" && echo INTEL=yes >> "$GITHUB_ENV" || true
-      - if: env.INTEL
-        uses: actions/download-artifact@v4
-        with: {name: virtax-vmm, path: /home/runner/out, run-id: 51243172809, github-token: "${{ github.token }}"}
-      - if: env.INTEL
-        run: |
-          chmod +x ~/out/*
-          gcc -O2 -static -pthread -o ~/out/now prove/guest/now.c
-          bash prove/on-ci days+disks ${{ matrix.round }} ~/out/virtax-vmm
+      - run: ./try --install
+        env: {GH_TOKEN: "${{ github.token }}"}
