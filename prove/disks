@@ -44,6 +44,10 @@ enough() {
     done
 }
 
+# last_told MACHINE WHEN: shows the last row told by then, so that a slow one can
+# be laid to a trip, to the capture or to the start of the copy.
+last_told() { echo "last told before $2: $(inside "$1" tail -1 /work/told)"; }
+
 # count PATTERN BUT TEXT: how many lines have the one and not the other. Shows them.
 count() {
     local lines
@@ -111,9 +115,12 @@ say "it writes all through two trips of 15 minutes, and is captured between them
 copy=$(copy_of "$point" right "$apart")
 writes "$copy" 5
 sleep 8
+last_told "$copy" "the first trip"
 first=$(skip "$copy" 0 --span 900 --within 150)
 timeout 15 vx machine fs read "$copy" /work/told > "$work/right"
+last_told "$copy" "the capture"
 right=$(capture "$copy")
+last_told "$copy" "the second trip"
 second=$(skip "$copy" 0 --span 900 --within 150)
 enough "$copy"
 note right "$(look "$copy")" "[$first, $second]"
@@ -123,6 +130,7 @@ say "the same, but what its disk owes is not minded"
 copy=$(copy_of "$point" fault "$apart")
 writes "$copy" 5
 sleep 8
+last_told "$copy" "the trip"
 told=$(skip "$copy" 6 --span 1800 --within 300)
 enough "$copy"
 note fault-disk "$(look "$copy")" "[$told]"
@@ -133,6 +141,7 @@ copy=$(copy_of "$point" captured "$apart")
 writes "$copy" 0
 sleep 10
 timeout 15 vx machine fs read "$copy" /work/told > "$work/captured"
+last_told "$copy" "the capture"
 captured=$(capture "$copy")
 sleep 5
 enough "$copy"

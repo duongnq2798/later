@@ -5,6 +5,8 @@
 # - Every row in /work/told, which it had said is committed, must be there.
 # - Its tables and indexes must be whole, and each row in the indexes, by
 #   pg_amcheck: that ends with 0 when they are and with 2 when they are not.
+#   Its extension is made here: given --install-missing before
+#   --heapallindexed, it was seen to miss a row that an index lacks.
 # - How long the transactions in /work/told took is added up, and the slowest
 #   are shown.
 # Prints one line of JSON, which judge.py reads.

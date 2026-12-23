@@ -1,5 +1,7 @@
 """prove/judge.py must pass the group disks when it is right, and fail it by
-every bar and by every sign it has."""
+every bar and by every sign it has.
+
+The samples are what the machines of one run said, on an EPYC 7763."""
 
 import copy
 import unittest
@@ -22,19 +24,23 @@ def trip(hops, disk, owed=0):
     return copy.deepcopy(TOLD | {"hops": hops, "stayed": TOLD["stayed"] | {"disk": disk}, "figures": figures})
 
 
+SPOILT = {"checkpoints": 1, "over_50ms": 4, "took": (3090, 8548, 173135)}
 DISKS = [
-    run("right", postgres(6900, checkpoints=61), [trip(29000, 1300), trip(29495, 1316)]),
-    run("captured", postgres(5200, over_50ms=4), None),
-    run("cold-right", postgres(3440, rows=3460, writer=None, recoveries=1), None),
-    run("cold-captured", postgres(3300, rows=3340, writer=None, recoveries=1), None),
+    run("right", postgres(7140, checkpoints=57, over_50ms=2, took=(3945, 10547, 53281)),
+        [trip(29359, 1266), trip(27238, 1049)]),
+    run("captured", postgres(5380, **SPOILT), None),
+    run("cold-right", postgres(3600, over_50ms=2, took=(4014, 10773, 53281), writer=None, recoveries=1), None),
+    run("cold-captured", postgres(3580, rows=3584, over_50ms=2, took=(2983, 8008, 54827), writer=None,
+                                  recoveries=1), None),
     run("files-right", {"e2fsck_ended": 0, "passes": 5}, None),
     run("files-captured", {"e2fsck_ended": 0, "passes": 5}, None),
-    run("fault-disk", postgres(6880, over_50ms=15, checkpoints=61), [trip(58000, 2500, owed=2100)]),
-    run("fault-lost-row", postgres(5200, lost=1, rows=5199), None),
-    run("fault-postgres-error", postgres(5200, lost=1, rows=5199, errors=1), None),
-    run("fault-kernel-error", postgres(5200, lost=1, rows=5199, errors=1, kernel=1), None),
-    run("fault-kernel-log", postgres(5200, lost=1, rows=5199, errors=1, kernel=None), None),
-    run("fault-index", postgres(5200, lost=1, rows=5200, errors=1, kernel=None, amcheck=2), None),
+    run("fault-disk", postgres(7140, checkpoints=60, over_50ms=17, took=(3237, 14177, 567356)),
+        [trip(58287, 0, owed=1174)]),
+    run("fault-lost-row", postgres(5380, lost=1, rows=5379, **SPOILT), None),
+    run("fault-postgres-error", postgres(5380, lost=1, rows=5379, errors=1, **SPOILT), None),
+    run("fault-kernel-error", postgres(5380, lost=1, rows=5379, errors=1, kernel=1, **SPOILT), None),
+    run("fault-kernel-log", postgres(5380, lost=1, rows=5379, errors=1, kernel=None, **SPOILT), None),
+    run("fault-index", postgres(5380, lost=1, rows=5380, errors=3, kernel=None, amcheck=2, **SPOILT), None),
     run("fault-files", {"e2fsck_ended": 4, "passes": 5}, None),
 ]
 WHOLE = ("right", "captured", "cold-right", "cold-captured")
