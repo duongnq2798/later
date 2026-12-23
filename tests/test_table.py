@@ -285,7 +285,7 @@ class Table(unittest.TestCase):
             with mock.patch.object(table.judge, "bars_kept", lambda group: found["bars"]):
                 said = table.written([found], {PRESENT: "0.1.17"}, bars).replace("&nbsp;", " ")
         self.assertIn(f"| **unheard**, 1 processor<br>{NO_WORDS}. | **1 of 1**<br>", said)
-        self.assertIn("| find | `fault-deaf`: tools/table has no words for this fault yet. |", said)
+        self.assertIn("| unheard | `fault-deaf`: tools/table has no words for this fault yet. |", said)
         self.assertIn("| `heard_s`: **7.12 s** (min 5 s) | **1 of 1** |", said)
 
     def test_with_two_releases_of_virtax_each_has_its_count(self):
