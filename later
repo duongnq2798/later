@@ -1184,8 +1184,6 @@ class Finder:
             # The leg ends farther ahead than is gone exactly from day 0: does it fail before?
             tried = self.attempt(most, STRIDE, keep=True)
             good, bad = (tried, bad) if tried.passed else (good, tried)
-        if self.sure is not self.good and good.began.at > most:
-            self.sure = None
         if strode:
             # Where that way is too far, each try that passes leaves a point. What goes on
             # from the last good one need not do so from where the leg began then.
@@ -1220,7 +1218,7 @@ class Finder:
     def fails(self, good, bad):
         """Whether a copy passes right before the stretch once more, and fails at its end."""
         # Not at its beginning: a copy comes there a moment later than it is told.
-        for at in (good.began.at - 3 * S, bad.over.at):
+        for at in (max(good.began.at - 3 * S, self.good.look.moment.at), bad.over.at):
             tried = self.attempt(at)
             if tried.passed:
                 continue
@@ -1347,9 +1345,10 @@ class Finder:
         if self.next:
             if self.sure is self.good and not outcome.strode:
                 self.sure = self.next
-            elif self.next.look.moment.at - self.began > ALL_THE_WAY:
-                self.sure = None
             self.good, self.next, outcome.strode = self.next, None, False
+        # What is farther ahead than this is not gone from day 0.
+        if outcome.passed and self.sure is not self.good and outcome.began.at - self.began > ALL_THE_WAY:
+            self.sure = None
         return outcome
 
     def way(self, outcome, at, exactly, keep):

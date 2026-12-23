@@ -1675,6 +1675,13 @@ class Find(Case):
                 self.assertEqual((ran.code, ran.answer["why"]), (0, f"checked every {legs}, all passed"), ran)
                 self.assertIs(ran.answer["late_timers_ruled_out"], True)
                 self.assertNotIn("timers", ran.err)
+        # And where they were too short for a point, it is said all the same.
+        self.cluster.unlink()
+        self.play(**fate(check=[{"ask": ASK, "takes": 600}]))
+        ran = self.find("--json", until="1h", every="20m", within="15m")
+        self.assertEqual((ran.code, len(self.commands("machine", "capture"))), (0, 2), ran)
+        self.assertIs(ran.answer["late_timers_ruled_out"], False)
+        self.assertIn("; timers on the way fired up to 400 s late", ran.answer["why"])
 
     def test_legs_too_short_for_the_check(self):
         """A copy still answers when the next leg ends. So legs are as long as it needs, and rows say where it was."""
@@ -1795,6 +1802,16 @@ class Find(Case):
             {"ask": ASK, "takes": 600},
         ]))
         answer = self.fails(self.find("--json", every="30m", within="15m"), 1700, wide=603)
+        self.assertIs(answer["late_timers_ruled_out"], True)
+
+    def test_a_check_that_takes_longer_than_before(self):
+        """The last leg is gone by a new copy then, and exactly. What passed before it went by strides all the same."""
+        late = {"strode": 1960, "ask": ASK, "takes": 600}
+        self.play(**fate(check=[
+            {**late, "from": 2300, "times": 1, "takes": 1500}, late, {"from": 2000, "code": 1, "takes": 600},
+            {"ask": ASK, "takes": 600},
+        ]))
+        answer = self.fails(self.find("--json", until="1h", every="2m", within="30m"), 2000, wide=603)
         self.assertIs(answer["late_timers_ruled_out"], True)
 
     def test_a_check_so_long_that_it_is_far_from_its_point(self):
@@ -2222,12 +2239,20 @@ class Find(Case):
         self.play(**fate(service=[{"at": 160, "does": "exits"}], capture_takes=120))
         self.assertRegex(self.find("--json").answer["why"], r"^it fails already by \+1m3\d")
 
+    def test_a_fault_in_the_first_seconds(self):
+        """The last copies cannot begin before their point, and no time is told before day 0."""
+        self.play(**fate(check=[{"from": 64, "code": 1}], start_takes=0.3, capture_takes=0.3))
+        ran = self.find("--json")
+        self.fails(ran, 64)
+        self.assertNotIn("+-", ran.err)
+
     def test_a_machine_with_connections_to_others(self):
         web = {"connections": ["10.64.0.2:41000 10.64.0.9:5432"]}
         self.play(machines={"web": web, "later-*": web | {"check": [{"from": self.AGE, "code": 1}]}})
         ran = self.find("--json")
         self.assertEqual((ran.code, ran.answer["verdict"]), (3, "unproven"), ran)
         self.assertIn("had lost its connections to other machines", ran.answer["why"])
+        self.assertEqual(ran.answer["connections_lost"], 1)
         self.assertNothingLeft()
 
     def test_what_is_refused(self):
