@@ -122,6 +122,21 @@ measured. In none was a timer lost or early, did a clock go back or was a commit
 went at least 447 times as fast as real time. While up to four copies were skipped, the machine itself answered every
 request, the slowest 1% at most 3.5 ms later.
 
+## Fifty days on
+
+Nineteen services, as their images are, were taken 25 and then 50 days ahead on each of the three releases, and asked
+there whether they work. All do, and in none did the kernel complain on the way:
+
+| | until day 50 |
+|---|---|
+| nginx 1, Apache httpd 2, HAProxy, Caddy 2, Traefik 3, registry 3, Node 24, Redis 8, Valkey 9, Postgres 18, MariaDB 12, NATS 2, memcached 1 | 1 to 4 minutes |
+| RabbitMQ 4 | 4 to 6 minutes |
+| MongoDB 8, Gitea 28, Prometheus 3, Vault 2.2 | 6 to 14 minutes |
+| Consul 2.1 | 18 to 39 minutes |
+| MySQL 9 | `later fork` says that it cannot get there: it wakes up all the time |
+
+Caddy has made its 12-hour certificate anew by then. [prove/stock](prove/stock) says how each is started and asked.
+
 ## What it does not do
 
 - **It has not run on a server of its own yet**, only on GitHub's runners, which are virtual machines themselves.
@@ -133,8 +148,9 @@ request, the slowest 1% at most 3.5 ms later.
   until `later rm` removes it. About 0.2 GiB is kept by virtax for each machine that was captured.
 - A machine that is busy is not skipped. One that reads 4 MiB from its disk every 20 ms gets ahead 11 to 24 times as
   fast as real time, and one that computes gets ahead no faster than it would.
-- What wakes up more often than every 10 ms keeps a machine from going in steps: `later find` and `later fork` end with
-  3. `later skip` takes the fork on exactly, but a week, a quarter of an hour for an idle service, then takes hours.
+- What wakes up more often than every 10 ms, as MySQL 9 does, keeps a machine from going in steps: `later find` and
+  `later fork` end with 3. `later skip` takes the fork on exactly, but a week, a quarter of an hour for an idle
+  service, then takes hours.
 - While time is skipped, what is waited for from outside the machine can run out of its time: a name that is looked up,
   or one of virtax's host services.
 - A fork that is restarted is back at today's date. Its CMOS clock and `/dev/ptp0` show the host's time all along, so
