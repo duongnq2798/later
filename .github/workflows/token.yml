@@ -1,0 +1,25 @@
+name: token
+on:
+  push:
+    branches: [wip-token]
+permissions:
+  contents: read
+jobs:
+  token:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        every: [1d, 5d]
+    env:
+      GH_TOKEN: ${{ github.token }}
+      LAB: /home/runner/later-virtax
+      EVERY: ${{ matrix.every }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./try --install > /tmp/try.txt 2>&1 || { tail -40 /tmp/try.txt; exit 1; }
+      - run: prove/token

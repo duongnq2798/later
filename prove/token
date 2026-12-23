@@ -1,0 +1,20 @@
+#!/bin/bash
+# A trial: when a token of Vault runs out that nobody renews, told by `later find`.
+#   prove/token OUT
+. "$(dirname "$0")/lib.sh"
+trap tidy EXIT
+later=$prove/../later
+net=$(network originals)
+disk=$(vx disk from-image docker.io/hashicorp/vault:2.2 $(named disk image-vault) --json | field id)
+timeout 400 vx disk wait "$disk" > /dev/null
+made=$(machine vault "$disk" --cpus 1 --memory 512M --net "eth0=$net" --env VAULT_DEV_ROOT_TOKEN_ID=root --env VAULT_ADDR=http://127.0.0.1:8200)
+soon 60 "vault" inside "$made" vault status
+inside "$made" sh -c 'export VAULT_ADDR=http://127.0.0.1:8200; VAULT_TOKEN=root vault token create -policy=default -field=token > /token && chmod 600 /token; VAULT_TOKEN=$(cat /token) vault token lookup | grep -E "^(creation|expire|issue|ttl)"'
+for every in ${EVERY:-1d}; do
+    say "later find, --every $every"
+    code=0 from=$SECONDS
+    timeout 1700 "$later" find vault --until 40d --every "$every" \
+        --ask 'VAULT_ADDR=http://127.0.0.1:8200 VAULT_TOKEN=$(cat /token) vault token lookup' || code=$?
+    echo "it ended with $code after $((SECONDS - from)) s"
+    timeout 100 "$later" rm vault
+done
