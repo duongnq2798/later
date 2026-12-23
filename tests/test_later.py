@@ -1849,15 +1849,45 @@ class Find(Case):
         self.assertNotIn("timers", ran.err)
         self.assertEqual({one["asked"]["stride_ns"] for one in self.there()["log"] if "asked" in one}, {0})
 
-    def test_a_leg_of_many_days(self):
-        """Gone exactly it may take longer than the half an hour that a trip has unless it is given more."""
-        fault = 60 + 19.7 * DAY
-        self.play(**fate(check=[{"from": fault, "code": 1}]))
-        self.fails(self.find("--json", until="20d", every="20d"), fault)
+    def longest_exact_way(self):
         orders = [entry["asked"] for entry in self.there()["log"] if "asked" in entry]
-        longest = max((order for order in orders if not order["stride_ns"]), key=lambda order: order["span_ns"])
-        self.assertGreater(longest["span_ns"], 19 * DAY * S)
-        self.assertGreater(longest["within_ms"] * 200, longest["span_ns"] // 1_000_000)
+        return max(order["span_ns"] for order in orders if not order["stride_ns"])
+
+    def test_no_way_is_longer_than_it_may_be(self):
+        """Gone exactly, a day of a service that wakes often takes twenty minutes. However long the legs are, up to
+        three days are gone so from day 0, and farther ahead only what is near to where strides had it fail."""
+        hours = 3600 * S
+        for name, legs, days, ruled_out, most in (
+            ("one long leg, and a fault near its end", ("20d", "20d"), 19.7, False, 3 * hours),
+            ("one long leg, and a fault near its beginning", ("20d", "20d"), 1.7, True, 3 * 24 * hours),
+            ("a long leg after a short way", ("4d", "2d"), 3.9, False, 3 * hours),
+            ("one of many legs", ("12d", "1d"), 10.9, False, 3 * hours),
+        ):
+            with self.subTest(name):
+                self.cluster.unlink(missing_ok=True)
+                fault = 60 + days * DAY
+                self.play(**fate(check=[{"from": fault, "code": 1}]))
+                answer = self.fails(self.find("--json", until=legs[0], every=legs[1]), fault)
+                self.assertIs(answer["late_timers_ruled_out"], ruled_out)
+                self.assertLess(self.longest_exact_way(), most)
+                self.assertOnlyThePointLeft(answer)
+
+    def test_no_way_is_longer_where_only_strides_fail(self):
+        for name, legs, days, last in (
+            ("in one long leg", ("20d", "20d"), 1.7, "3d"),
+            # From the last good point on it is three days as well.
+            ("far ahead in one long leg", ("20d", "20d"), 9.7, None),
+        ):
+            with self.subTest(name):
+                self.cluster.unlink(missing_ok=True)
+                self.play(**fate(check=[{"strode": days * DAY, "from": days * DAY, "code": 1}]))
+                ran = self.find("--json", until=legs[0], every=legs[1])
+                self.assertEqual((ran.code, ran.answer["verdict"]), (3, "unproven"), ran)
+                self.assertRegex(ran.answer["why"], "; farther ahead nothing was looked at$")
+                there = later.span(re.search(r"it passes up to \+(\S+) ", ran.answer["why"])[1])
+                self.assertAlmostEqual(there / S / DAY, 3 if last else days + 3, delta=0.1)
+                self.assertLess(self.longest_exact_way(), 3.1 * DAY * S)
+                self.assertNothingLeft()
 
     def test_words_that_are_refused(self):
         for words, why in (
@@ -1877,13 +1907,14 @@ class Find(Case):
 
     def test_as_many_legs_as_may_be(self):
         """With a fault right at the end, and a machine that has layers already: virtax takes 64 in all."""
-        fault = 60 + 40 * 3600 - 20
         # So it is too when strides mislead in the first leg, and all others are gone exactly.
-        for late in ([], [{"strode": 1000, "from": 3600, "code": 1}]):
-            with self.subTest(late):
+        late = [{"strode": 1000, "from": 3600, "code": 1}]
+        for legs, late in ((("40h", "1h"), []), (("40h", "1h"), late), (("40d", "1d"), [])):
+            with self.subTest(legs=legs, late=late):
                 self.cluster.unlink(missing_ok=True)
+                fault = 60 + later.span(legs[0]) / S - 20
                 self.play(originals=[{"layers": 9}], **fate(check=[{"from": fault, "code": 1}, *late]))
-                self.fails(self.find("--json", until="40h"), fault)
+                self.fails(self.find("--json", until=legs[0], every=legs[1]), fault)
 
     def test_no_room_for_another_point(self):
         self.play(originals=[{"layers": 62}])
