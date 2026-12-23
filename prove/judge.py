@@ -89,7 +89,7 @@ SHOWN = {
     "  a hop goes 20 ms too far: {late_share:.0%} of the timers were late",
     "fault-kvm-clock": "  KVM's clock is left behind: the kernel's log clock lost {log_apart_share:.0%} of the time",
     "fault-timers": "  timers are not set again: {late_share:.0%} of them were late or lost",
-    "fault-disk": "  the disk is not waited for: {disk_over_10ms} of its answers took over 10 ms",
+    "fault-disk": "  the disk is not waited for: in {disk_skipped_share:.0%} of its answers time was skipped",
 }
 # A copy that is skipped wants a core, and its trip another. On a host of fewer
 # than these the run is not made, and the row says so.
@@ -118,7 +118,16 @@ def trip(told, *ends):
 
 
 def of_reads(saw):
-    return {"disk_over_10ms": saw["over_10ms"], "disk_p99_ns": saw["p99"], "disk_most_ns": saw["p100"]}
+    if saw["disk_reads"] < 100:
+        raise ProvesNothing(f"the disk was read only {saw['disk_reads']} times")
+    return {
+        # By the host's clock, so that a disk that is slow for a moment is none of it.
+        "disk_skipped_share": saw["skipped_in"] / saw["disk_reads"],
+        "disk_skipped_most_ns": saw["skipped_most"],
+        "disk_reads": saw["disk_reads"],
+        "disk_p99_ns": saw["p99"],
+        "disk_most_ns": saw["p100"],
+    }
 
 
 def of_ticks(saw, cpus):
@@ -164,7 +173,6 @@ def clocks(run, cpus, maker, bars):
     # A fault may well keep a trip from its end.
     figures = trip(told, "THERE", "OUT_OF_TIME", "NO_PROGRESS") if fault else trip(told, "THERE")
     if name.endswith("-disk"):
-        # A host that stalls makes reads slow too, whatever its vmm does.
         program, measured = "reads", of_reads(saw) | {"hops_disk_owed": figures["hops_disk_owed"]}
     else:
         program, measured = "ticks", of_ticks(saw, cpus)
@@ -348,6 +356,10 @@ def of_postgres(name, saw):
         "over_50ms_before": saw["over_50ms_before"],
         "took_median_ms": saw["took_us"]["p50"] / 1e3,
         "took_most_ms": saw["most_us"] / 1e3,
+        # By the host's clock, so that a disk that is slow for a moment is none of it.
+        "skipped_waiting_ms": saw["skipped_us"] / 1e3,
+        "rounds": saw["rounds"],
+        "rounds_skipped_in": saw["skipped_in"],
     }
 
 
@@ -364,6 +376,8 @@ def disks(run, _cpus, _maker, bars):
     else:
         measured, most = of_postgres(name, saw), bars["at most"]["postgres"]
     if name in ("right", "fault-disk"):
+        if not saw["rounds"]:
+            raise ProvesNothing("none of its rounds was timed by the host's clock")
         trips = [trip(one, "THERE") for one in told or [None]]
         measured["hops_disk_owed"] = sum(figures["hops_disk_owed"] for figures in trips)
 

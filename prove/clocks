@@ -94,14 +94,13 @@ for cpus in "$@"; do
 
     run unskipped       tsc       0 "ticks 1000 25 7"
     run right           tsc       0 "ticks 1000 3600 7"        3610 120
-    run right-disk      tsc       0 "reads $disk 30000 20000"   850 110
+    run right-disk      tsc       0 "reads $disk 840 20000"     850 110
     # With KVM's clock as the machine's own every read of a clock goes by it.
     run right-kvm-clock kvm-clock 0 "ticks 1000 1200 8"        1210  90
     run fault-overshoot tsc       1 "ticks 1000 300 7"          310  40
     run fault-kvm-clock tsc       2 "ticks 1000 300 7"          310  40
     run fault-timers    tsc       4 "ticks 200 15 7"             25  30
-    # Only one hop in a hundred past a read makes it look long.
-    run fault-disk      tsc       6 "reads $disk 6000 20000"    170  60
+    run fault-disk      tsc       6 "reads $disk 160 20000"     170  60
     if [ "$cpus" -gt 1 ]; then
         # 9 is no fault: it sets the last processor's TSC a little apart before
         # the first hop, as some hosts have them. KVM's clock is then no more

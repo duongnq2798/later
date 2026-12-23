@@ -1,10 +1,12 @@
 #!/bin/bash
 # Group disks: Postgres keeps every row that it said is committed, and its disk
 # is whole, when its idle time is skipped and when it is captured meanwhile.
-#   prove/disks OUT
+#   prove/disks OUT PROGRAMS
+# PROGRAMS is where both is, built from prove/guest.
 # The checks are tried first on what is right, and then on what was spoilt for
 # them: each has to find it.
-out=${1:?prove/disks OUT}
+out=${1:?prove/disks OUT PROGRAMS}
+programs=${2:?prove/disks OUT PROGRAMS}
 . "$(dirname "$0")/lib.sh"
 
 report=$out/disks.jsonl
@@ -27,6 +29,7 @@ postgres() {
     for program in writes checks; do
         vx machine fs write "$id" "/work/$program" --input "$prove/guest/$program" > /dev/null
     done
+    vx machine fs write "$id" /work/both --input "$programs/both" --mode 755 > /dev/null
     echo "$id"
 }
 # answers MACHINE: waits until its Postgres does.

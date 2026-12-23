@@ -59,8 +59,8 @@ def ticks(p50=96272, p100=525711, back=None, **seen):
     return copy.deepcopy(TICKS | seen | {"late_ns": TICKS["late_ns"] | {"p50": p50, "p100": p100}, "back": clocks})
 
 
-def reads(count, over_10ms, over_50ms, p50, p99, p100):
-    return {"disk_reads": count, "over_10ms": over_10ms, "over_50ms": over_50ms, "p50": p50, "p99": p99, "p100": p100}
+def reads(count, skipped_in, skipped_most, p50, p99, p100):
+    return {"disk_reads": count, "skipped_in": skipped_in, "skipped_most": skipped_most, "p50": p50, "p99": p99, "p100": p100}
 
 
 def told(khz=2596146, untied=0, disk=0, owed=0, **word):
@@ -77,7 +77,7 @@ CLOCKS = [
     run("unskipped", ticks(late_1ms_or_more=4, p50=71532, p100=8864142, beats=95, reads_crossing=554,
         monotonic_ns=24994649779, tsc=64889768748, log_apart_ns=62221), None),
     run("right", TICKS, TOLD),
-    run("right-disk", reads(30000, 0, 0, 273886, 431826, 2318572),
+    run("right-disk", reads(30000, 0, 0, 243116, 321544, 2610077),
         told(disk=10700, hops=69344, gone_ns=850000204516, real_ns=23219685349)),
     run("right-kvm-clock", ticks(p50=96765, p100=223598, beats=4676, reads_crossing=3740,
         monotonic_ns=1199836573955, tsc=3114950936720, log_apart_ns=33045),
@@ -100,7 +100,7 @@ CLOCKS = [
         beat_late_most_ns=24931322546, reads_crossing=5, monotonic_ns=25670667186, tsc=62775880102,
         log_apart_ns=25814), told(khz=2445432, hops=374, gone_ns=25000277992, real_ns=70193485)),
     # Its disk was passed over at so many looks. The vmm now counts the hops.
-    run("fault-disk", reads(6000, 15, 12, 373829, 1146186, 1177430394),
+    run("fault-disk", reads(6000, 4078, 485121000, 492113, 1083217, 485803345),
         told(khz=2445432, owed=3042, hops=13859, gone_ns=170000298233, real_ns=6237370330)),
     run("fault-last-tsc", ticks(timers=200, fired=200, late_1ms_or_more=98, p50=211661, p100=1195214835, beats=28,
         beats_late_1ms_or_more=14, any_late_10ms_or_more=108, beat_late_most_ns=851249649, reads_crossing=34,
@@ -182,8 +182,8 @@ class Clocks(unittest.TestCase):
         for bar, saw in over.items():
             with self.subTest(bar):
                 self.fails(altered("right", saw), f"right: {bar} is ")
-        self.assertEqual(list(most["reads"]), ["disk_over_10ms"])
-        self.fails(altered("right-disk", {"over_10ms": 2}), "right-disk: disk_over_10ms is 2")
+        self.assertEqual(list(most["reads"]), ["disk_skipped_share"])
+        self.fails(altered("right-disk", {"skipped_in": 1}), "right-disk: disk_skipped_share is 3.333e-05, at most 0")
 
     def test_what_is_just_within_the_bars_passes(self):
         saw = {"late_1ms_or_more": 10, "beats_late_1ms_or_more": 140, "any_late_10ms_or_more": 2}
@@ -211,7 +211,7 @@ class Clocks(unittest.TestCase):
         signs = BARS["clocks"]["caught when at least"]
         self.assertEqual(sorted(signs), sorted(name for name in judge.ON_TWO if name.startswith("fault-")))
         for name in signs:
-            saw = reads(6000, 1, 0, 273886, 431826, 12318572) if name == "fault-disk" else TICKS
+            saw = reads(6000, 0, 0, 273886, 431826, 12318572) if name == "fault-disk" else TICKS
             with self.subTest(name):
                 wrong = wrong_with(altered(name, saw, {"figures": TOLD["figures"]}))
                 self.assertEqual(len(wrong), len(signs[name]))
@@ -232,9 +232,18 @@ class Clocks(unittest.TestCase):
 
     def test_a_host_that_stalls_for_a_moment_is_no_catch(self):
         self.fails(altered("fault-last-timers", {"late_1ms_or_more": 49}), "NOT CAUGHT: late_share is 0.245")
-        stalled = altered("fault-disk", {"over_10ms": 2}, told(owed=0))
+        # A disk that is slow for a moment is as slow by the host's clock.
+        slow = {"p50": 32 * 10**6, "p99": 90 * 10**6, "p100": 2 * 10**9}
+        self.assertEqual(wrong_with(altered("right-disk", slow)), [])
+        self.fails(altered("fault-disk", slow | {"skipped_in": 1499}), "NOT CAUGHT: disk_skipped_share is 0.2498")
+        stalled = altered("fault-disk", {}, told(owed=0))
         self.fails(stalled, "fault-disk: NOT CAUGHT: hops_disk_owed is 0, caught at 1")
-        self.assertEqual(wrong_with(altered("fault-disk", {"over_10ms": 2}, told(owed=1))), [])
+        self.assertEqual(wrong_with(altered("fault-disk", {"skipped_in": 1500}, told(owed=1))), [])
+
+    def test_a_disk_that_was_hardly_read_proves_nothing(self):
+        for name in ("right-disk", "fault-disk"):
+            runs = altered(name, {"disk_reads": 99, "skipped_in": 0})
+            self.fails(runs, f"{name} proves nothing: the disk was read only 99 times")
 
     def test_a_run_without_a_trip_proves_nothing(self):
         for name in ("right", "fault-overshoot"):

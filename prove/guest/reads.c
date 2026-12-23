@@ -1,28 +1,17 @@
 /*
  * Runs inside a machine and reads its disk while its idle time is skipped:
- *     reads DISK COUNT MICROSECONDS
+ *     reads DISK SECONDS MICROSECONDS
  *
- * Reads a mebibyte past every cache, sleeps for MICROSECONDS, and so on COUNT
- * times. By the machine's own clock a read must take as long as it takes when
- * no time is skipped: a hop made while the disk is being waited for shows as a
- * long read. Prints one line of JSON, which judge.py reads.
+ * Reads four mebibytes past every cache, sleeps for MICROSECONDS, and so on for
+ * SECONDS by the machine's own clock. No time may be skipped while the disk is
+ * being waited for: a read must take as long by the machine's clock as by the
+ * host's. Counts those that took over 100 us longer by the machine's.
+ * Prints one line of JSON, which judge.py reads.
  */
 #define _GNU_SOURCE
-#include <fcntl.h>
-#include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <time.h>
-#include <unistd.h>
+#include "host.h"
 
-#define BLOCK (1 << 20)
-
-static int64_t now(void)
-{
-	struct timespec t;
-	clock_gettime(CLOCK_MONOTONIC, &t);
-	return t.tv_sec * 1000000000ll + t.tv_nsec;
-}
+#define BLOCK (4 << 20)
 
 static int by_size(const void *a, const void *b)
 {
@@ -32,9 +21,10 @@ static int by_size(const void *a, const void *b)
 
 int main(int argc, char **argv)
 {
-	int count = argc == 4 ? atoi(argv[2]) : 0;
-	if (count < 1) {
-		fprintf(stderr, "reads DISK COUNT MICROSECONDS\n");
+	int64_t span = argc == 4 ? atoll(argv[2]) * 1000000000 : 0;
+	int pause = argc == 4 ? atoi(argv[3]) : 0;
+	if (span < 1 || pause < 1) {
+		fprintf(stderr, "reads DISK SECONDS MICROSECONDS\n");
 		return 2;
 	}
 	int disk = open(argv[1], O_RDONLY | O_DIRECT);
@@ -43,31 +33,37 @@ int main(int argc, char **argv)
 		return 2;
 	}
 	int64_t blocks = lseek(disk, 0, SEEK_END) / BLOCK;
-	int64_t *took = calloc(count, sizeof *took);
+	/* There cannot be more of them than pauses. */
+	int64_t most = span / 1000 / pause + 1, count = 0, skipped_in = 0, skipped_most = 0;
+	int64_t *took = calloc(most, sizeof *took);
 	void *block;
 	if (blocks < 2 || !took || posix_memalign(&block, 4096, BLOCK)) {
 		fprintf(stderr, "%s is too small, or memory is short\n", argv[1]);
 		return 2;
 	}
-	int over_10ms = 0, over_50ms = 0;
+	clockid_t of_host = host_clock();
 	uint64_t at = 88172645463325252ull;
-	for (int i = 0; i < count; i++) {
+	int64_t end = read_ns(CLOCK_MONOTONIC) + span;
+	do {
 		at ^= at << 13;
 		at ^= at >> 7;
 		at ^= at << 17;
-		int64_t from = now();
+		/* The host's is read around the machine's: what else is done only takes from the difference. */
+		int64_t host = read_ns(of_host), from = read_ns(CLOCK_MONOTONIC);
 		if (pread(disk, block, BLOCK, (off_t)(at % (uint64_t)blocks) * BLOCK) != BLOCK) {
 			perror("read");
 			return 2;
 		}
-		took[i] = now() - from;
-		over_10ms += took[i] > 10000000;
-		over_50ms += took[i] > 50000000;
-		usleep(atoi(argv[3]));
-	}
+		took[count] = read_ns(CLOCK_MONOTONIC) - from;
+		int64_t skipped = took[count++] - (read_ns(of_host) - host);
+		skipped_in += skipped > 100000;
+		if (skipped > skipped_most)
+			skipped_most = skipped;
+		usleep(pause);
+	} while (count < most && read_ns(CLOCK_MONOTONIC) < end);
 	qsort(took, count, sizeof *took, by_size);
-	printf("{\"disk_reads\":%d,\"over_10ms\":%d,\"over_50ms\":%d,\"p50\":%lld,\"p99\":%lld,\"p100\":%lld}\n", count,
-	       over_10ms, over_50ms, (long long)took[count / 2], (long long)took[(int64_t)(count - 1) * 99 / 100],
-	       (long long)took[count - 1]);
+	printf("{\"disk_reads\":%lld,\"skipped_in\":%lld,\"skipped_most\":%lld,\"p50\":%lld,\"p99\":%lld,\"p100\":%lld}\n",
+	       (long long)count, (long long)skipped_in, (long long)skipped_most, (long long)took[count / 2],
+	       (long long)took[(count - 1) * 99 / 100], (long long)took[count - 1]);
 	return 0;
 }

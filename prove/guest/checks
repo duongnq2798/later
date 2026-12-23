@@ -11,6 +11,8 @@
 #   are shown. Those told before the first trip, which are in /work/before, are
 #   counted apart, and are not in "most_us": the first ones in a copy take
 #   long, skipped or not.
+# - What was skipped within the rounds of /work/rounds is added up. The two
+#   clocks differ by some microseconds in any case: under 100 is none.
 # Prints one line of JSON, which judge.py reads.
 cd /work || exit 1
 rows=$(cut -d' ' -f1-3 told | psql -qAt -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres \
@@ -32,6 +34,10 @@ took=$(cut -d' ' -f4 told | sort -n | awk '
     { took[NR] = $1 }
     END { printf "\"took_us\": {\"p50\": %d, \"p99\": %d, \"p100\": %d}",
               took[int(NR / 2) + 1], took[int(NR * 99 / 100) + 1], took[NR] }')
+skipped=$(cat rounds 2> /dev/null | awk '
+    { skipped = ($4 - $2) - ($5 - $3) }
+    NF == 5 && skipped > 100000 { in_rounds++; sum += skipped }
+    END { printf "\"rounds\": %d, \"skipped_in\": %d, \"skipped_us\": %.0f", NR, in_rounds, sum / 1000 }')
 # How the writer ended, where there was one that is to have ended.
 writer=$(cat ended 2> /dev/null || echo null)
-echo "{$rows, \"amcheck_ended\": $amcheck, $over, $took, \"writer_ended\": $writer}"
+echo "{$rows, \"amcheck_ended\": $amcheck, $over, $took, $skipped, \"writer_ended\": $writer}"

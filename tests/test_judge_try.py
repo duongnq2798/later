@@ -143,7 +143,7 @@ SHORT = {
     "fault-overshoot": {"late_share": 0.978},
     "fault-kvm-clock": {"log_apart_share": 0.9948},
     "fault-timers": {"late_share": 0.965},
-    "fault-disk": {"disk_over_10ms": 20},
+    "fault-disk": {"disk_skipped_share": 0.68},
 }
 
 
@@ -159,7 +159,7 @@ class Summary(unittest.TestCase):
         said, well = judge.summary(self.rows)
         self.assertTrue(well)
         said = "\n".join(said)
-        for one in ("after 2147483 s, which is 2^31 ms", "Asked 380 times", "502 times as fast", "98% of the timers", "20 of its answers"):
+        for one in ("after 2147483 s, which is 2^31 ms", "Asked 380 times", "502 times as fast", "98% of the timers", "68% of its answers"):
             self.assertIn(one, said)
 
     def test_a_group_that_failed_says_only_why(self):

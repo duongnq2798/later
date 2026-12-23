@@ -25,7 +25,7 @@ jobs:
       - name: The file was built from these very patches, and passed its tests
         run: |
           built=$(gh run view "$FROM" --json headSha --jq .headSha)
-          git diff --exit-code "$built" HEAD -- patches tools/build prove/guest/{ticks,reads}.c
+          git diff --exit-code "$built" HEAD -- patches tools/build prove/guest/{host.h,ticks.c,reads.c}
           gh run view "$FROM" --json jobs --jq '.jobs[] | select(.name == "build") | .conclusion' | grep -x success
       - run: gh run download "$FROM" --name virtax-vmm --dir ~/out
       - run: |

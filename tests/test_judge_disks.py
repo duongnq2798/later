@@ -13,11 +13,12 @@ SCRIPT = (judge.HERE / "disks").read_text(encoding="utf-8")
 
 
 def postgres(told, lost=0, rows=None, amcheck=0, over_50ms=0, before=0, took=(1500, 9000, 21000), most=21000,
-             writer=0, errors=0, checkpoints=1, recoveries=0, kernel=0):
+             skipped=(358, 0, 0), writer=0, errors=0, checkpoints=1, recoveries=0, kernel=0):
     """What `checks` and the logs said of a Postgres."""
     return {
         "told": told, "lost": lost, "rows": rows or told, "amcheck_ended": amcheck, "over_50ms": over_50ms,
         "over_50ms_before": before, "took_us": dict(zip(("p50", "p99", "p100"), took)), "most_us": most,
+        **dict(zip(("rounds", "skipped_in", "skipped_us"), skipped)),
         "writer_ended": writer, "postgres_errors": errors, "checkpoints": checkpoints, "recoveries": recoveries,
         "kernel_errors": kernel,
     }
@@ -34,8 +35,9 @@ PLAYED = {"e2fsck_ended": 0, "passes": 5, "journal_played": 1}
 DISKS = [
     run("right", postgres(7140, checkpoints=57, before=2, took=(3966, 11104, 55855)),
         [trip(29154, 1371), trip(27056, 1049)]),
-    # On a fast host it has few transactions under way when the time jumps.
-    run("fault-disk", postgres(7200, checkpoints=60, over_50ms=2, took=(1009, 3882, 567412), most=567412),
+    # Most of its hops within a round are of half a millisecond, and few are far.
+    run("fault-disk", postgres(7200, checkpoints=60, over_50ms=2, took=(1009, 3882, 567412), most=567412,
+                               skipped=(360, 41, 588000)),
         [trip(57978, 0, owed=493)]),
     run("captured", postgres(4940, **SPOILT), None),
     run("fault-lost-row", postgres(4940, lost=1, rows=4939, **SPOILT), None),
@@ -107,13 +109,20 @@ class Disks(unittest.TestCase):
                 self.fails(altered(name, {"e2fsck_ended": 4}), f"{name}: e2fsck_ended is 4, at most 0")
                 self.fails(altered(name, {"journal_played": 0}), f"{name}: journal_unplayed is 1, at most 0")
 
-    def test_slow_transactions_fail_where_time_was_skipped(self):
-        self.assertEqual(list(BARS["disks"]["at most"]["skipped"]), ["over_50ms", "took_most_ms"])
-        self.assertEqual(wrong_with(altered("right", {"over_50ms": 2, "most_us": 100000})), [])
-        self.fails(altered("right", {"over_50ms": 3}), "right: over_50ms is 3, at most 2")
-        self.fails(altered("right", {"most_us": 101000}), "right: took_most_ms is 101, at most 100")
-        # The first ones in a copy take long, skipped or not.
-        self.assertEqual(wrong_with(altered("right", {"over_50ms_before": 9})), [])
+    def test_time_that_is_skipped_while_it_waits_for_its_disk_fails(self):
+        self.assertEqual(list(BARS["disks"]["at most"]["skipped"]), ["skipped_waiting_ms"])
+        # Once in a while a round waits for a timer of Postgres's own, as here on a Xeon 8573C.
+        self.assertEqual(wrong_with(altered("right", {"skipped_in": 1, "skipped_us": 673})), [])
+        self.fails(altered("right", {"skipped_in": 40, "skipped_us": 20100}), "right: skipped_waiting_ms is 20.1, at most 20")
+
+    def test_a_disk_that_is_slow_for_a_moment_is_let_be(self):
+        self.assertEqual(wrong_with(altered("right", {"over_50ms": 22, "most_us": 411670})), [])
+        slow = altered("fault-disk", {"over_50ms": 22, "most_us": 411670, "skipped_in": 0, "skipped_us": 0})
+        self.fails(slow, "fault-disk: NOT CAUGHT: skipped_waiting_ms is 0, caught at 20")
+
+    def test_rounds_that_were_not_timed_prove_nothing(self):
+        for name in ("right", "fault-disk"):
+            self.fails(altered(name, {"rounds": 0}), f"{name} proves nothing: none of its rounds was timed")
 
     def test_a_postgres_that_did_little_in_all_that_time_fails(self):
         self.fails(altered("right", {"told": 5999}), "right: told_rows is 5999, under 6000")
@@ -122,7 +131,7 @@ class Disks(unittest.TestCase):
     def test_a_fault_that_leaves_no_sign_is_not_caught(self):
         signs = BARS["disks"]["caught when at least"]
         self.assertEqual(sorted(signs), sorted(name for name in judge.DISKS if name.startswith("fault-")))
-        clean = {"most_us": 99000, "lost": 0, "amcheck_ended": 0, "postgres_errors": 0, "kernel_errors": 0}
+        clean = {"skipped_us": 19000, "lost": 0, "amcheck_ended": 0, "postgres_errors": 0, "kernel_errors": 0}
         for name in signs:
             saw = PLAYED if name in judge.FILES else clean | {"recoveries": int(name in judge.COLD)}
             with self.subTest(name):

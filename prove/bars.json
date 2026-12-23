@@ -13,7 +13,7 @@
         "date_set_ns": 1000000
       },
       "reads": {
-        "disk_over_10ms": 1
+        "disk_skipped_share": 0
       }
     },
     "only measured": {
@@ -24,7 +24,7 @@
       "fault-overshoot": {"late_share": 0.9, "late_median_ns": 10000000},
       "fault-kvm-clock": {"log_apart_share": 0.5},
       "fault-timers": {"late_share": 0.5},
-      "fault-disk": {"disk_over_10ms": 2, "hops_disk_owed": 1},
+      "fault-disk": {"disk_skipped_share": 0.25, "hops_disk_owed": 1},
       "fault-last-tsc": {"tsc_back_crossing": 1},
       "fault-last-timers": {"late_share": 0.25}
     }
@@ -80,13 +80,13 @@
         "kernel_errors": 0,
         "kernel_log_unread": 0
       },
-      "skipped": {"over_50ms": 2, "took_most_ms": 100},
+      "skipped": {"skipped_waiting_ms": 20},
       "files": {"e2fsck_ended": 0, "journal_unplayed": 0}
     },
     "at least": {"told_rows": 6000, "checkpoints": 50},
     "disk seen owing at least": 20,
     "caught when at least": {
-      "fault-disk": {"took_most_ms": 100, "hops_disk_owed": 1},
+      "fault-disk": {"skipped_waiting_ms": 20, "hops_disk_owed": 1},
       "fault-lost-row": {"lost_rows": 1},
       "fault-postgres-error": {"postgres_errors": 1},
       "fault-crash": {"crashes": 1},
