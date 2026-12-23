@@ -6,23 +6,23 @@ asks each of them there whether all is well. The machine itself serves on. When 
 second in which it begins to.
 
 Node 10.8.0 has such a fault: its timers stop for good after 2^31 ms, which is 24.8 days. Here is a service on it that
-was started a minute before:
+was started ten seconds before:
 
 ```
 $ ./later find node-10.8.0 --until 26d --ask 'said=$(wget -qO- 127.0.0.1:8080); echo "$said"; [ "$said" = ok ]'
-+1d: reached in 2 s; date inside 2026-12-24 11:44:40; passed
-+2d: reached in 2 s; date inside 2026-12-25 11:44:40; passed
++1d: reached in 2 s; date inside 2026-12-24 13:07:57; passed
++2d: reached in 2 s; date inside 2026-12-25 13:07:57; passed
   ...
-+24d: reached in 2 s; date inside 2027-01-16 11:44:40; passed
-+25d: reached in 2 s; date inside 2027-01-17 11:44:40; FAILED: its timer went off last at 2147212 s, 12799 s ago
++24d: reached in 2 s; date inside 2027-01-16 13:07:57; passed
++25d: reached in 2 s; date inside 2027-01-17 13:07:57; FAILED: its timer went off last at 2147212 s, 12799 s ago
   ...
-The check begins to fail between +24d20h31m17.7s and +24d20h31m18.5s, in 3 of 3 tries:
-  passed at +24d20h31m17.7s: uptime 2147488.68 s, date inside 2027-01-17T08:15:58Z
-  failed at +24d20h31m18.5s: uptime 2147489.40 s, date inside 2027-01-17T08:15:58Z: its timer went off last at 2147484 s, 5 s ago
+The check begins to fail between +24d20h31m17.6s and +24d20h31m18.4s, in 3 of 3 tries:
+  passed at +24d20h31m17.6s: uptime 2147488.93 s, date inside 2027-01-17T09:39:15Z
+  failed at +24d20h31m18.4s: uptime 2147489.68 s, date inside 2027-01-17T09:39:16Z: its timer went off last at 2147484 s, 5 s ago
 ```
 
-That took it less than four minutes. It leaves a point from some 15 s before the fault, and prints the commands that
-make a machine from it, to be there when it happens.
+That took it less than five minutes. It leaves a point from 16 s before that, and prints the commands that make a machine
+from it, to be there when it happens.
 
 Node 10.9.0 has the fault mended. `later fork` asks at the times that you name, here the same service on both:
 
@@ -72,6 +72,12 @@ later rm MACHINE                                     removes all that later made
 The check is a command for `sh` in the fork, and passes when it ends with 0. It is asked in each fork before any time is
 skipped too: one that fails there fails for being a fork, and not for its age.
 
+`later find` has a copy go on by a day at a time (`--every`), and asks it each time. When the check fails, it halves the
+day, always from the last point that was good, until about a second is left. Then it has that go twice more, and says
+that it failed only when it did so three times out of three. Where the first bad second is no more than three days
+ahead, one more copy goes there exactly all the way: so it is seen whether only timers that fired late are to blame.
+Farther ahead it says that this may be. A fault that has passed again by the time the check is asked is not seen.
+
 The exit code is the verdict:
 
 | | |
@@ -79,7 +85,7 @@ The exit code is the verdict:
 | 0 | every fork got to its time, and the check passed there |
 | 1 | the check failed in a fork, or its service ended or began again on the way |
 | 2 | refused, and nothing is left behind |
-| 3 | it cannot be told for every time that was asked for. This is never shown as a 0 |
+| 3 | it cannot be told, or not for every time that was asked for. This is never shown as a 0 |
 
 ## How time is skipped
 
