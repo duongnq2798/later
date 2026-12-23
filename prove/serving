@@ -65,7 +65,7 @@ set_back() { inside "$original" sh -c 'date -s "@$(($(date +%s) - 1))"'; }
 leave() {
     set +e
     trap - ERR
-    kill $(jobs -p) 2> /dev/null
+    end_begun
     put_back
     tidy
 }
@@ -75,7 +75,6 @@ report=$out/serving.jsonl
 : > "$report"
 
 say "the machine, on virtax's own vmm"
-holders() { for pid in $(vmms); do if holds_a_machine "$pid"; then echo "$pid"; fi; done; }
 disk=$(image node:10.9.0-alpine)
 net=$(network originals)
 apart=$(network copies)

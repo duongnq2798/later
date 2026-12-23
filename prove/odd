@@ -105,7 +105,7 @@ at_rest() {
 state() {
     local id kept=true why="$out/refusal.txt" answers=true
     : > "$why"
-    { id=$(vx machine capture "$1" --name state --label "$label" --json 2> "$why") &&
+    { id=$(vx machine capture "$1" $(named point state) --json 2> "$why") &&
         timeout 90 vx point wait "$(field id <<< "$id")" > /dev/null 2> "$why"; } || kept=false
     inside "$1" true > /dev/null 2>&1 || answers=false
     object kept:="$kept" why="$(< "$why")" answers:="$answers" phase="$(vx machine get "$1" --json | field phase)"
@@ -120,9 +120,8 @@ guest= mine= theirs=
 leave() {
     set +e
     trap - ERR
+    end_begun
     {
-        kill $(jobs -p)
-        wait
         put_back
         # Before the network that it is on, which `later` made.
         [ -z "$guest" ] || put_away "$guest"
@@ -161,7 +160,7 @@ machine two-cards "$busybox" "${one[@]}" --net "eth0=$net" --net "other=$side" -
 pair=$(machine two-cpus "$busybox" --cpus 2 --memory 256M --net "eth0=$net" -- sh -c "$notes")
 machine no-sh "$busybox" "${one[@]}" --net "eth0=$net" -- sh -c 'rm /bin/sh; exec sleep 1000000'
 
-data=$(vx disk create 1GiB --name data --label "$label" --json | field id)
+data=$(vx disk create 1GiB $(named disk data) --json | field id)
 timeout 60 vx disk wait "$data" > /dev/null
 disk=$(machine disk "$busybox" "${one[@]}" --net "eth0=$net" --block "data=$data:/data" -- sh -c "$notes")
 word=word-$RANDOM
@@ -324,7 +323,7 @@ say "theirs"
 with_fork=$(things)
 mine=$(vx machine capture "$fork" --name mine --json | field id)
 timeout 90 vx point wait "$mine" > /dev/null
-copy=$(vx disk copy "$(vx point get "$mine" --json | field disks.0.disk)" --name theirs --label "$label" --json | field id)
+copy=$(vx disk copy "$(vx point get "$mine" --json | field disks.0.disk)" $(named disk theirs) --json | field id)
 timeout 60 vx disk wait "$copy" > /dev/null
 theirs=$(timeout 90 vx machine create "$copy" --point "$mine" --name theirs --net "eth0=$net" --wait --json | field id)
 with_theirs=$(things)

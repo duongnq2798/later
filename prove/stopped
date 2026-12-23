@@ -1,0 +1,37 @@
+#!/bin/bash
+# Stops ./try half way, as a Ctrl-C does, or the end of its terminal:
+#   prove/stopped SIGNAL WHEN [WORD...]
+# Runs ./try with the WORDs. Once the command WHEN succeeds, run where ./try is,
+# it and all that it has started get the SIGNAL, and it must end within seconds.
+# What it said is printed, and kept in out/stopped.
+signal=${1:?prove/stopped SIGNAL WHEN [WORD...]}
+when=${2:?prove/stopped SIGNAL WHEN [WORD...]}
+shift 2
+. "$(dirname "$0")/lib.sh"
+cd "$prove/.."
+said=out/stopped
+# What WHEN looks at must be of this run.
+rm -rf out/try
+mkdir -p out
+
+# It then has a process group of its own, and heeds an INT also from behind.
+set -m
+./try "$@" > "$said" 2>&1 &
+its=$!
+latest=$((SECONDS + 480))
+until bash -c "$when" > /dev/null 2>&1; do
+    [ $SECONDS -lt $latest ] && kill -0 $its 2> /dev/null || {
+        cat "$said"
+        echo "FAIL: ./try ended, or 8 minutes went by, before this was so: $when" >&2
+        exit 1
+    }
+    sleep 0.1
+done
+sent=$SECONDS code=0
+kill "-$signal" -- -$its
+wait $its || code=$?
+took=$((SECONDS - sent))
+cat "$said"
+echo "stopped by $signal when this was so: $when"
+echo "it ended with $code, $took s after"
+[ $code != 0 ] && [ $took -le 10 ] || { echo "FAIL: it did not heed the signal" >&2; exit 1; }

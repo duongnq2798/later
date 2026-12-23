@@ -97,5 +97,16 @@
       "fault-journal": {"journal_unplayed": 1},
       "fault-files": {"e2fsck_ended": 4}
     }
+  },
+  "try": {
+    "later ends with": {"node-10.8.0": 1, "node-10.9.0": 0},
+    "verdicts": {
+      "node-10.8.0": {"1h": "passed", "24d21h12m": "failed"},
+      "node-10.9.0": {"1h": "passed", "24d21h12m": "passed"}
+    },
+    "uptime at least": {"1h": 3600, "24d21h12m": 2149920},
+    "timer stops after": 2147483.648,
+    "at most": {"timer_stopped_off_by_s": 5, "unanswered": 0},
+    "at least": {"answers": 100}
   }
 }

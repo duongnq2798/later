@@ -1,0 +1,463 @@
+#!/bin/bash
+# Shows on this server what `later` does, checks it, and takes it back again:
+#   ./try            on a server that has virtax 0.1.17
+#   ./try --install  on an empty Ubuntu server: installs virtax 0.1.17 first
+#   ./try --build    builds the patched virtax-vmm here, and fetches none
+#   ./try undo       leaves the server as it was
+# With LATER_VMM=FOLDER it takes the patched virtax-vmm from there.
+# Exit codes: 0, all was as it should be, or all is undone. 1, something was
+# not, and it says what. 2, refused, and nothing was changed; by undo, that it
+# does not know the virtax-vmm in place, and let it be. 3, all is undone, and
+# machines that are not of ./try still run on the patched virtax-vmm.
+here=$(cd "$(dirname "$0")" && pwd)
+export LAB=${LAB:-$HOME/later-virtax}
+. "$here/prove/lib.sh"
+. "$here/vmm.lock"
+
+out=$here/out/try
+log=$out/log
+# Where virtax has its disks, unless its worker is told another place.
+storage=/var/lib/virtax/storage
+# The disks and points of a run take 1 GiB, and virtax with the packages that it
+# needs somewhat more: the rest is to spare.
+room=$((4 << 30))
+virtax_room=$((3 << 30))
+
+# A service with one timer, and what a client hears of it. Node 10.8.0 has a
+# fault that 10.9.0 has not: its timers stop for good after 2^31 ms.
+versions=(10.8.0 10.9.0)
+service='let last = 0;
+setInterval(() => last = process.uptime(), 1000);
+require("http").createServer((asked, answer) => {
+  const silent = process.uptime() - last;
+  answer.end(silent < 5 ? "ok\n" : `its timer went off last at ${last.toFixed(0)} s, ${silent.toFixed(0)} s ago\n`);
+}).listen(8080)'
+check='said=$(wget -qO- 127.0.0.1:8080); echo "$said"; [ "$said" = ok ]'
+
+# An installation that was begun here, and was stopped or failed half way.
+unfinished() { [ -e "$lab/cluster.toml" ] && [ ! -e "$lab/env" ]; }
+
+gib() { awk -v bytes="$1" 'BEGIN { printf "%.0f GiB", bytes / 2 ^ 30 }'; }
+
+## What must hold before anything is changed. What does not is said in one
+## sentence, and that is the end.
+
+this_server() {
+    local program kernel clock
+    for program in sudo curl python3; do
+        command -v "$program" > /dev/null || refuse "there is no $program here, and ./try needs it: apt install $program"
+    done
+    [ "$(uname -m)" = x86_64 ] || refuse "this server is $(uname -m), and only the time of x86-64 machines can be skipped"
+    if [ -n "$install" ]; then
+        # A password that was given here is not known where the installer signs in.
+        sudo -k -n true 2> /dev/null ||
+            refuse "sudo asks for a password here, and virtax's installer, which signs in over ssh, cannot give one: give $(id -un) NOPASSWD in /etc/sudoers.d first"
+    fi
+    sudo -n true 2> /dev/null || refuse "sudo asks for a password here: run sudo -v, and then ./try again"
+    sudo test -c /dev/kvm || refuse "there is no /dev/kvm here, and virtax runs its machines by it"
+    kernel=$(uname -r)
+    [ "$(printf '%s\n' 6.17 "${kernel%%-*}" | sort -V | head -1)" = 6.17 ] ||
+        refuse "this server runs the kernel $kernel, and virtax needs 6.17 or a later one"
+    clock=$(cat /sys/devices/system/clocksource/clocksource0/current_clocksource)
+    [[ $clock = tsc || $clock = hyperv_clocksource_tsc_page ]] ||
+        refuse "this server keeps its time by $clock and not by the TSC, and then no machine's time can be skipped"
+    [ "$(cat /proc/sys/net/ipv4/conf/all/rp_filter)" != 1 ] ||
+        refuse "net.ipv4.conf.all.rp_filter is 1, and then this server does not reach virtax's machines: sudo sysctl -w net.ipv4.conf.all.rp_filter=2 sets it until the next restart"
+}
+
+# Sets $has to the release of virtax that is here, or to nothing.
+its_virtax() {
+    local rules way
+    has=$(sudo head -n 1 "$record" 2> /dev/null || true)
+    # virtax's installer writes that down before all of it is there.
+    if [ "$has" = "$virtax" ]; then
+        unfinished || return 0
+        has=
+    fi
+    if [ -z "$has" ]; then
+        [ -n "$install" ] || ! unfinished ||
+            refuse "an installation of virtax was begun here and did not come to its end: ./try --install goes on with it"
+        [ -n "$install" ] ||
+            refuse "there is no virtax worker on this server: on an empty Ubuntu server, ./try --install puts virtax $virtax there first"
+        [ -e "$lab/cluster.toml" ] || ! sudo test -e /var/lib/virtax ||
+            refuse "there is something of virtax on this server, in /var/lib/virtax, and ./try --install is for an empty one"
+        command -v sshd > /dev/null ||
+            refuse "there is no ssh server here, and virtax's installer signs in over ssh: apt install openssh-server"
+        return 0
+    fi
+    way="Set version = \"$virtax\" under [release] in your cluster.toml, stop or hibernate your machines, run virtax-install up cluster.toml, then ./try again. Or use an empty server: ./try --install"
+    # A cluster does not go back to a release that lacks the rules it has come
+    # to, and those of 0.1.17 end at 9.
+    rules=$({ timeout 30 vx cluster version --json | field rules; } 2> /dev/null) || rules=0
+    [ "$rules" -le 9 ] || way="Use an empty server: ./try --install"
+    refuse "this server runs virtax $has; the patched virtax-vmm here is built from $virtax. $way"
+}
+
+its_cluster() {
+    local nodes workers free unsteady
+    command -v vx > /dev/null ||
+        refuse "there is no vx on the PATH here, and ./try does everything by it: put it there, and set VIRTAX_API and VIRTAX_API_KEY"
+    nodes=$(timeout 30 vx node list --json 2> /dev/null) ||
+        refuse "vx does not reach virtax from here, and ./try does everything by it: set VIRTAX_API and VIRTAX_API_KEY so that vx node list answers"
+    read -r workers free <<< "$(python3 -c '
+import json, sys
+workers = [node for node in json.loads(sys.argv[1])["members"] if node["kind"] == "worker"]
+print(len(workers), sum(node.get("poolFree", 0) for node in workers))' "$nodes")"
+    [ "$workers" = 1 ] || refuse "this cluster has $workers workers, and ./try is for a server that is its only one"
+    ! sudo grep -qs put_away /etc/virtax/worker.toml ||
+        refuse "this worker puts its machines' memory away (put_away), and the time of such machines cannot be skipped"
+    unsteady=$(timeout 30 vx machine list --json | python3 -c '
+import json, sys
+print(*("{} is {} and is to be {}".format(one["name"] or one["id"], one["phase"], one["wanted"])
+        for one in json.load(sys.stdin)["machines"] if one["phase"] != one["wanted"]), sep=", ")')
+    [ -z "$unsteady" ] || refuse "a machine is changing its state, and could be given a process that ./try ends: $unsteady"
+    [ "$free" -ge $room ] || refuse "the worker's pool has $(gib "$free") free, and ./try needs $(gib $room)"
+    bash "$prove/swap" check || exit 2
+}
+
+its_disk() {
+    local size keeps needs=$room
+    if [ -n "$has" ]; then
+        storage=$(sudo cat /etc/virtax/storage.toml 2> /dev/null |
+            python3 -c 'import sys, tomllib; print(tomllib.load(sys.stdin.buffer)["local"])' 2> /dev/null) &&
+            sudo test -d "$storage" || refuse "/etc/virtax/storage.toml does not say where virtax has its disks here"
+        # virtax writes to no disk when its file system has less free than this.
+        size=$(sudo df -B1 --output=size "$storage" | tail -1 | tr -d ' ')
+        keeps=$((size / 50 > 20 << 30 ? size / 50 : 20 << 30))
+        [ "$(free_at "$storage")" -ge $((keeps + room)) ] ||
+            refuse "$storage has $(gib "$(free_at "$storage")") free, and ./try needs $(gib $room) above the $(gib $keeps) that virtax keeps free"
+    else
+        needs=$((room + virtax_room))
+    fi
+    [ "$(free_at /var/lib)" -ge $needs ] ||
+        refuse "/var/lib has $(gib "$(free_at /var/lib)") free, and ./try needs $(gib $needs)"
+}
+
+# Sets $programs to the folder with the patched virtax-vmm, ticks and reads.
+its_vmm() {
+    local packed said
+    programs=${LATER_VMM:-$here/.target/vmm-${vmm_sha256:0:8}}
+    mkdir -p "$here/.target"
+    if [ -n "$build" ]; then
+        programs=$here/.target/built
+        build_vmm
+    elif [ -z "${LATER_VMM:-}" ] && [ ! -e "$programs" ]; then
+        packed=$programs.tar.gz
+        said=$(fetch "$packed" 2>&1) || refuse "$archive could not be fetched: ${said%%$'\n'*}"
+        [ "$(sum_of "$packed")" = "$archive_sha256" ] || refuse "what came from $archive is not the file that vmm.lock names"
+        rm -rf "$programs.new"
+        mkdir "$programs.new"
+        tar -xzf "$packed" -C "$programs.new" --strip-components=1
+        mv "$programs.new" "$programs"
+    fi
+    [ -n "$build" ] || [ "$(sum_of "$programs/virtax-vmm")" = "$vmm_sha256" ] ||
+        refuse "$programs/virtax-vmm is not the one that vmm.lock names"
+    [ -e "$programs/ticks" ] && [ -e "$programs/reads" ] ||
+        refuse "$programs lacks ticks or reads, which look at a machine's clocks"
+    said=$("$programs/virtax-vmm" --help 2>&1) || refuse "the patched virtax-vmm does not run on this server: ${said%%$'\n'*}"
+}
+
+# fetch FILE: by gh for one who has a token for it, else by curl, and by gh
+# again where the repository is not open to all.
+fetch() {
+    local tag=${archive%/*} gh=false
+    ! command -v gh > /dev/null ||
+        gh="timeout 300 gh release download ${tag##*/} --repo ${archive%/releases/*} --pattern ${archive##*/} --clobber --output"
+    { [ -n "${GH_TOKEN:-}" ] && $gh "$1"; } ||
+        curl -fsSL --retry 3 --max-time 300 -o "$1" "$archive" ||
+        $gh "$1"
+}
+
+build_vmm() {
+    local program
+    echo "The patched virtax-vmm is built here first. That needs git, make, gcc, the headers of the running kernel and"
+    echo "rustup, fetches virtax's source, Rust and Zig into .target/, and takes about 7 minutes with two processors."
+    for program in git make gcc cargo; do
+        command -v "$program" > /dev/null || refuse "there is no $program here, and ./try --build needs it"
+    done
+    [ -e "/lib/modules/$(uname -r)/build" ] || refuse "the headers of the kernel $(uname -r) are not here, and ./try --build needs them"
+    "$here/tools/build" "$here/.target/virtax" "$programs" || refuse "the build failed, and nothing was changed on this server"
+    for program in ticks reads; do
+        gcc -O2 -static -pthread -o "$programs/$program" "$here/prove/guest/$program.c"
+    done
+}
+
+## Taking it back
+
+# take_back: removes what ./try made in virtax, and gives virtax's own
+# virtax-vmm back, also when something cannot be removed. Ends as prove/swap
+# does, and with 1 when a thing stays.
+take_back() {
+    local label=$label labels=(later.proof=clocks) machines id kind left said stay='' code=0
+    sudo rm -f "$allow_faults" || return 1
+    # Where there is no worker there is nothing of ours in it.
+    ! unfinished && sudo test -e "$record" || return 0
+    if machines=$(made machine); then
+        for id in $machines; do
+            said=$("$here/later" rm "$id") || { echo "$said" >&2; stay+=" what later made from $id"; }
+        done
+        # Only by the machine is that found again: then it stays too. Those of
+        # prove/clocks are there when it was killed.
+        [ -n "$stay" ] || labels+=("$label")
+        for label in "${labels[@]}"; do
+            (tidy) || true
+            for kind in machine point disk network; do
+                left=$(made "$kind") || stay+=" each $kind with the label $label"
+                # Once more, for what virtax says to it.
+                for id in $left; do vx "$kind" remove "$id" >&2 || stay+=" $id"; done
+            done
+        done
+    else
+        echo "vx does not reach virtax" >&2
+        stay=" all that ./try made"
+    fi
+    bash "$prove/swap" out || code=$?
+    [ $code != 3 ] || still_on_it
+    [ $code != 0 ] || sudo rm -rf /var/lib/later || return 1
+    [ -z "$stay" ] || { echo "this stays in virtax:$stay" >&2; return 1; }
+    return $code
+}
+
+# still_on_it: names the machines that run on the patched virtax-vmm. Each is
+# asked, as a process does not say whose it is: virtax's own knows no skipping.
+still_on_it() {
+    local id by name names='' forks=''
+    while read -r id by name; do
+        [[ $(skip "$id" 0 --span 0 < /dev/null) = *'"end"'* ]] || continue
+        names+=${names:+, }$name
+        [ "$by" != later ] || forks+=${forks:+, }$name
+    done < <(timeout 30 vx machine list --json | python3 -c '
+import json, sys
+for one in json.load(sys.stdin)["machines"]:
+    if one["phase"] == "running":
+        by = "later" if one["labels"].get("later.name") == "machine " + one["name"] else "you"
+        print(one["id"], by, one["name"] or one["id"])')
+    [ -z "$names" ] || echo "They are the machines $names" >&2
+    [ -z "$forks" ] || echo "later rm takes away the forks that it made: $forks" >&2
+}
+
+undo() {
+    local code=0 far=''
+    take_back || code=$?
+    forget_key
+    [ $code = 0 ] || exit $code
+    if unfinished; then
+        far=", as far as it came"
+        echo "The installation of virtax that was begun here did not come to its end: ./try --install goes on with it."
+        echo "What there is of it stays, as virtax's installer takes nothing away:"
+    else
+        echo "Nothing of ./try is left in virtax, and its virtax-vmm is its own."
+        [ -e "$lab/cluster.toml" ] || return 0
+        echo "What ./try --install put here stays, as virtax's installer takes nothing away:"
+    fi
+    cat << T
+  - virtax $virtax$far: its programs, its services, its kernel module and /var/lib/virtax
+  - the packages that the module is built with
+  - $lab: vx, the installer, cluster.toml and the cluster's key
+  - the ssh server, which runs now if it did not before
+T
+    [ ! -e /var/lib/virtax-room.img ] || echo "  - /var/lib/virtax-room.img, the file system of $storage"
+}
+
+## The run
+
+# step WORDS: what a person reads, and since when. All else goes to the log.
+step() { printf '%2d:%02d  %s\n' $(((SECONDS - began) / 60)) $(((SECONDS - began) % 60)) "$*" | tee -a "$log" >&3; }
+
+announce() {
+    echo
+    echo "./try can run here: kernel $(uname -r), virtax ${has:-$virtax yet to be installed}, $(gib "$(free_at /var/lib)") free. It will now"
+    [ -n "$has" ] || cat << T
+  - install virtax $virtax by virtax's own installer: programs, services, packages of Ubuntu's, and a kernel module that
+    is built here. That takes some minutes more
+  - start the ssh server and add a key to ~/.ssh/authorized_keys, as the installer signs in over ssh, to this server too
+  - keep the installer, vx and the cluster's key in $lab
+T
+    [ -n "$has" ] || [ "$(free_at /var/lib)" -ge $enough ] || cat << T
+  - give virtax's disks a file system in a file, /var/lib/virtax-room.img, as virtax needs more than is free here. It is
+    there until the next restart
+T
+    [ -z "$has" ] || echo "  - remove what an earlier ./try made, if there was one"
+    cat << T
+  - start two machines on virtax's own virtax-vmm, from Docker Hub's images of Node ${versions[0]} and ${versions[1]}
+  - put a patched one in the place of $installed, while those two and all of yours run on.
+    Start no machine in that moment: it could be given a process that is about to be ended.
+    From then on until ./try undo each machine that starts or wakes here runs on the patched one, yours too, and stays
+    on it until it is stopped and started again
+  - fork both, an hour and 24 days 21 hours ahead, and ask the forks whether all is well there
+  - skip time with faults planted in the skipping, to see that they are found
+That takes about 3 minutes. ./try undo takes it back.
+
+T
+}
+
+# ask ADDRESS...: as clients would, each second and for as long as ./try runs.
+ask() {
+    local at
+    while kill -0 $$ 2> /dev/null; do
+        for at in "$@"; do
+            if [ "$(curl -sS -m 5 "http://$at:8080/")" = ok ]; then echo ok; else echo "no answer from $at"; fi
+        done
+        sleep 1
+    done > "$out/answers"
+}
+answers() { grep -c "^$1" "$out/answers" || true; }
+
+# about PID...: the process of the machine of each version, and its program.
+about() {
+    local version started said=()
+    for version in "${versions[@]}"; do
+        # Its name stands in brackets. With its start, a number is no other's.
+        started=$({ sudo cat "/proc/$1/stat" 2> /dev/null || true; } | sed 's/.*) //' | cut -d' ' -f20)
+        said+=("\"node-$version\": {\"process\": \"$1\", \"started\": \"$started\", \"program\": \"$(sum_of "/proc/$1/exe")\"}")
+        shift
+    done
+    (IFS=,; echo "{${said[*]}}")
+}
+
+# fork_ahead VERSION MACHINE: forks it, says of each fork how it is, and keeps
+# that for the judge.
+fork_ahead() {
+    local name=node-$1 code=0
+    step "./later fork $name --to 1h,24d21h12m --ask '$check'"
+    "$here/later" fork "$2" --to 1h,24d21h12m --ask "$check" --json | tee "$out/$name" | python3 -c '
+import json, sys
+for one in map(json.loads, sys.stdin):
+    there = "there in {reached_in_s:.0f} s, where it is {date_inside}: " if one["reached_in_s"] else ""
+    why = ": {why}" if one["why"] else ""
+    print(("       +{to}: " + there + "{verdict}" + why).format(**one), flush=True)' >&3 || code=$?
+    # It then says itself what was in the way.
+    [ $code -le 1 ] || tail -1 "$log" >&3
+    keep "$out/report" "$name" "{\"exit\": $code, \"forks\": [$(paste -sd, "$out/$name")]}" ''
+}
+
+body() {
+    local version one image net others new before own code=0 pids=() at=()
+    # By their ids: a machine of the user's can have the same name.
+    ids=()
+    if [ -z "$has" ]; then
+        step "virtax's own installer puts virtax $virtax here"
+        install_virtax "$virtax" 2>&1 | tee -a "$log" >&3
+        # Once more, as the other side of a pipe is a shell of its own.
+        . "$lab/env"
+    fi
+
+    step "what is left of an earlier ./try is taken back"
+    take_back || code=$?
+    # With 3, machines of yours are on a patched one, and are let be.
+    [[ $code = 0 || $code = 3 ]] || exit $code
+
+    step "two machines start on virtax's own virtax-vmm, with the same service on Node ${versions[0]} and ${versions[1]}"
+    own=$(stock_sum)
+    net=$(network try)
+    for version in "${versions[@]}"; do
+        image=$(image "node:$version-alpine")
+        others=$(holders)
+        new=$(machine "node-$version" "$image" --cpus 1 --memory 256M --net "eth0=$net" -- node -e "$service")
+        ids+=("$new")
+        # The one process that holds a machine only now.
+        pids+=($(comm -13 <(sort <<< "$others") <(holders | sort)))
+        at+=("$(vx machine get "$new" --json | python3 -c '
+import json, sys
+print(*(one["address"] for one in json.load(sys.stdin)["shape"]["devices"] if one["kind"] == "net"))')")
+        timeout 30 bash -c 'until curl -sS -m 5 "http://$0:8080/"; do sleep 0.5; done' "${at[-1]}"
+    done
+    [ ${#pids[@]} = 2 ] || { echo "a machine that is not of ./try was started meanwhile" >&2; exit 1; }
+    before=$(about "${pids[@]}")
+    ask "${at[@]}" 9<&- &
+    asker=$!
+
+    step "the patched virtax-vmm goes into place, while they run"
+    bash "$prove/swap" in "$programs/virtax-vmm"
+
+    for one in "${!versions[@]}"; do fork_ahead "${versions[one]}" "${ids[one]}"; done
+
+    step "the clocks of a machine that goes an hour ahead are looked at from the inside, and so are four planted faults"
+    # Its row says what is wrong, or is missing.
+    bash "$prove/clocks" "$out" "$programs" short || true
+
+    kill "$asker"
+    wait "$asker" || true
+    asker=
+    keep "$out/report" originals "$(printf '{"own": "%s", "before": %s, "after": %s, "answers": %d, "unanswered": %d}' \
+        "$own" "$before" "$(about "${pids[@]}")" "$(answers ok)" "$(answers no)")" ''
+    judge try 1 "$out/report" "$out" || true
+}
+
+# When it ends before its time, by a failure or a signal. It goes on whatever
+# fails: the signal may have ended the client too.
+ending() {
+    set +e
+    trap - ERR
+    sudo -n rm -f "$allow_faults"
+    [ -z "$asker" ] || kill "$asker" 2> /dev/null
+    {
+        echo
+        if [ -n "$stopped" ]; then
+            echo "./try was stopped, and did not come to its end."
+        else
+            echo "./try did not come to its end. The last lines of $log:"
+            tail -15 "$log" | sed 's/^/    /'
+        fi
+        echo "What it made is left to be looked at, and ./try undo takes it back."
+    } >&3
+    exit 1
+}
+
+install='' build='' asker='' stopped='' has=''
+case $* in
+'' | undo) ;;
+--install) install=yes ;;
+--build) build=yes ;;
+'--install --build' | '--build --install') install=yes build=yes ;;
+*) sed -n '3,7s/^# *//p' "$here/try" >&2; exit 2 ;;
+esac
+
+# Held by all that it starts but the client, which ends with it: when it is let
+# go, nothing runs any more that changes virtax.
+exec 9< "$here/try"
+# One that was stopped may still be clearing up, and undo is what comes next.
+within=0
+[ "$*" != undo ] || within=30
+flock -w $within 9 || refuse "another ./try still runs here: wait until it has ended, or end it"
+
+if [ "$*" = undo ]; then
+    undo
+    exit
+fi
+
+this_server
+its_virtax
+[ -z "$has" ] || its_cluster
+its_disk
+its_vmm
+announce
+
+rm -rf "$out"
+mkdir -p "$out"
+began=$SECONDS
+exec 3>&1
+trap ending EXIT
+# A program that ends well all the same would have it go on.
+trap 'stopped=yes; exit 130' INT
+body >> "$log" 2>&1
+trap - EXIT INT
+
+code=0
+echo
+python3 "$prove/judge.py" summary "$out/judged.jsonl" || code=1
+echo
+took="$(((SECONDS - began) / 60)) min $(((SECONDS - began) % 60)) s"
+if [ $code = 0 ]; then
+    echo "PASS, in $took."
+    for id in "${ids[@]}"; do
+        "$here/later" rm "$id" >> "$log" 2>&1 || echo "Something of the forks could not be removed, and $log says what."
+    done
+    echo "The two machines still run, the patched virtax-vmm is still in place, and later is here to be used:"
+    [ ! -e "$lab/env" ] || echo "    . $lab/env"
+    echo "    ./later fork node-10.9.0 --to 3d --ask date"
+else
+    echo "FAILED, in $took. The forks are left to be looked at, and the log is $log"
+fi
+echo "./try undo takes all of it back."
+exit $code

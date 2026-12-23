@@ -9,6 +9,9 @@ trap 'echo "failed at ${BASH_SOURCE[0]##*/}:$LINENO: $BASH_COMMAND" >&2' ERR
 
 prove=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 installed=/usr/local/bin/virtax-vmm
+# What virtax's installer wrote down of each program it put on this host: first
+# the release, then a line for each file.
+record=/var/lib/virtax/installed-server-version-worker
 allow_faults=/run/virtax/skip-faults
 # By this a script finds what it made, and takes away nothing else.
 label=later.proof=$(basename "$0")
@@ -17,6 +20,9 @@ lab=${LAB:-$HOME/lab}
 [ ! -f "$lab/env" ] || . "$lab/env"
 
 say() { printf '\n== %s\n' "$*"; }
+refuse() { printf '%s\n' "$@" >&2; exit 2; }
+# In the terminal's own group, else a Ctrl-C does not reach what it runs.
+timeout() { command timeout --foreground "$@"; }
 
 # field NAME[.NAME...]: what has this name in the JSON on standard input.
 field() {
@@ -63,9 +69,20 @@ vmms() { pgrep -x virtax-vmm || true; }
 # sum_of FILE: nothing when it cannot be read, as the program of a process that ended.
 sum_of() { { sudo sha256sum "$1" 2> /dev/null || true; } | cut -c1-64; }
 
+# stock_sum: of virtax's own virtax-vmm, as its installer wrote it down.
+stock_sum() { sudo awk -v file="$installed" '$2 == file { print $1 }' "$record" 2> /dev/null || true; }
+
 # holds_a_machine PID: a spare one, kept ready for the next machine, does not.
 # grep reads to the end: were it to leave at the first match, ls would fail.
 holds_a_machine() { { sudo ls -l "/proc/$1/fd" 2> /dev/null || true; } | grep kvm-vm > /dev/null; }
+
+# holders: the processes that hold a machine, each on a line.
+holders() {
+    local pid
+    for pid in $(vmms); do
+        if holds_a_machine "$pid"; then echo "$pid"; fi
+    done
+}
 
 # Between these the next machines run on virtax's own vmm, as those of a user who
 # puts $VMM in its place later on. put_back is also for a script that is stopped.
@@ -80,12 +97,15 @@ put_back() {
 
 ## Machines
 
-network() { vx network create --name "$1" --label "$label" --json | field id; }
+# named KIND NAME: the words that give a thing its name and say whose it is.
+named() { echo "--name $2 --label $label --label later.made=$1:$2"; }
+
+network() { vx network create $(named network "$1") --json | field id; }
 
 # image NAME:TAG: a disk made from it.
 image() {
     local id
-    id=$(vx disk from-image "docker.io/library/$1" --name "${1%%:*}" --label "$label" --json | field id)
+    id=$(vx disk from-image "docker.io/library/$1" $(named disk "${1%%:*}") --json | field id)
     timeout 300 vx disk wait "$id" > /dev/null
     echo "$id"
 }
@@ -94,15 +114,15 @@ image() {
 machine() {
     local name=$1 from=$2 disk
     shift 2
-    disk=$(vx disk copy "$from" --name "$name" --label "$label" --json | field id)
+    disk=$(vx disk copy "$from" $(named disk "$name") --json | field id)
     timeout 60 vx disk wait "$disk" > /dev/null
-    timeout 90 vx machine create "$disk" --name "$name" --label "$label" --wait --json "$@" | field id
+    timeout 90 vx machine create "$disk" $(named machine "$name") --wait --json "$@" | field id
 }
 
 # capture MACHINE: a point of it as it now is.
 capture() {
     local id
-    id=$(vx machine capture "$1" --name now --label "$label" --json | field id)
+    id=$(vx machine capture "$1" $(named point now) --json | field id)
     timeout 90 vx point wait "$id" > /dev/null
     echo "$id"
 }
@@ -132,12 +152,9 @@ stop() { timeout 40 vx machine stop "$1" --force --wait > /dev/null || true; }
 tidy() {
     set +e
     trap - ERR
-    local me=$BASHPID latest=$((SECONDS + 120)) pass kind id found
+    local pass kind id found
+    end_begun
     {
-        # A script that is stopped comes here at once, and what it was waiting
-        # for would go on and make more.
-        end_children "$me"
-        while pgrep -P "$me" && [ $SECONDS -lt $latest ]; do sleep 0.2; done
         sudo rm -f "$allow_faults"
         # Twice at least: what virtax was asked for just before may be there
         # only a moment later.
@@ -159,6 +176,16 @@ tidy() {
         done
     } > /dev/null 2>&1
 }
+
+# end_begun: ends all that this script has begun. When it is stopped, it comes to
+# its end at once, and what it was waiting for would go on and make more.
+end_begun() {
+    local me=$BASHPID latest=$((SECONDS + 120))
+    {
+        end_children "$me"
+        while pgrep -P "$me" && [ $SECONDS -lt $latest ]; do sleep 0.2; done
+    } > /dev/null 2>&1
+}
 # end_children PID: and all that these have started. Each is held first, so
 # that it starts no more while its own are looked for.
 end_children() {
@@ -169,9 +196,15 @@ end_children() {
         kill -CONT "$child"
     done
 }
+
+# made KIND: the ids of what this script made. Labels pass from a thing to what
+# is made from it: one that says to have been made as something else is a user's.
 made() {
-    vx "$1" list --label "$label" --json |
-        python3 -c 'import json, sys; print(*(one["id"] for one in json.load(sys.stdin)[sys.argv[1]]))' "$1s"
+    vx "$1" list --label "$label" --json | python3 -c '
+import json, sys
+kind = sys.argv[1]
+its = lambda one: f"{kind}:" + one["name"]
+print(*(one["id"] for one in json.load(sys.stdin)[kind + "s"] if one["labels"].get("later.made", its(one)) == its(one)))' "$1"
 }
 
 ## Trips
@@ -222,56 +255,61 @@ judge() { python3 "$prove/judge.py" judge "$1" "$2" "$3" >> "$4/judged.jsonl"; }
 
 ## virtax
 
+# By this comment the lines are known that let_in adds.
+key_mark=later-try
+
+# let_in ADDRESS: makes a key by which this user can sign in here over ssh.
+let_in() {
+    local kept=~/.ssh/authorized_keys
+    mkdir -p -m 700 ~/.ssh
+    forget_key
+    ssh-keygen -q -t ed25519 -N '' -C "$key_mark" -f "$lab/key"
+    # A last line that is not ended would become one with ours.
+    [ ! -s "$kept" ] || [ -z "$(tail -c 1 "$kept")" ] || echo >> "$kept"
+    (umask 077 && cat "$lab/key.pub" >> "$kept")
+    ssh-keyscan "$1" 2> /dev/null | sed "/^#/d; s/\$/ $key_mark/" >> ~/.ssh/known_hosts
+}
+
+# forget_key: takes away the key and all that let_in wrote of it.
+forget_key() {
+    local file
+    for file in ~/.ssh/authorized_keys ~/.ssh/known_hosts; do
+        [ ! -e "$file" ] || sed -i --follow-symlinks "/ $key_mark\$/d" "$file"
+    done
+    rm -f "$lab/key" "$lab/key.pub"
+}
+
+# With so much free, virtax's disks need no file system of their own.
+enough=$((40 << 30))
+# free_at PLACE: the bytes that are free there.
+free_at() { sudo df -B1 --output=avail "$1" | tail -1 | tr -d ' '; }
+
 # install_virtax VERSION: the release on this host, as a single server by its
-# guide, and vx. For a runner of GitHub's that is thrown away: it makes a key
-# to sign in to itself with.
+# guide, and vx. Goes on where one that was stopped left off. $lab/cluster.toml
+# is there from its first change to this host on, and $lab/env from its end on.
 install_virtax() {
     local base=https://storage.googleapis.com/virtax-releases/releases/$1 file route card address key vx
     mkdir -p "$lab"
     cd "$lab"
+    rm -f env
     for file in virtax-install-linux-x86_64 vx-linux-x86_64.tar.gz SHA256SUMS; do
-        curl -fsSL --retry 3 -O "$base/$file"
+        curl -fsSL --retry 3 --max-time 300 -O "$base/$file"
     done
     grep -E ' (virtax-install-linux-x86_64|vx-linux-x86_64\.tar\.gz)$' SHA256SUMS | sha256sum -c
     chmod +x virtax-install-linux-x86_64
     tar -xzf vx-linux-x86_64.tar.gz
     vx=$(find "$lab" -name vx -type f -print -quit)
 
-    # virtax's storage server keeps 20 GiB of its file system free and holds
-    # every disk's writes back below that, which is more than a runner has: a
-    # machine then waits for its first write for ever. It gets a file system
-    # of its own, of 64 GiB by its own account, whose file takes up only what
-    # is written to it.
-    local storage=/var/lib/virtax/storage room=/var/lib/virtax-room.img
-    if ! mountpoint -q "$storage"; then
-        sudo mkdir -p "$storage"
-        sudo truncate -s 64G "$room"
-        sudo mkfs.ext4 -q -F -m 0 -E lazy_itable_init=1,lazy_journal_init=1 "$room"
-        sudo mount -o loop "$room" "$storage"
-        sudo rmdir "$storage/lost+found"
-    fi
-
-    # The installer signs in over ssh, to this host too.
     route=$(ip route get 1.1.1.1)
     card=$(sed -n 's/.* dev \([^ ]*\).*/\1/p' <<< "$route")
     address=$(sed -n 's/.* src \([^ ]*\).*/\1/p' <<< "$route")
-    mkdir -p ~/.ssh
-    chmod 700 ~/.ssh
-    [ -f ~/.ssh/id_ed25519 ] || ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/id_ed25519
-    cat ~/.ssh/id_ed25519.pub >> ~/.ssh/authorized_keys
-    chmod 600 ~/.ssh/authorized_keys
-    sudo ssh-keygen -A > /dev/null
-    sudo systemctl start ssh
-    ssh-keyscan -H "$address" >> ~/.ssh/known_hosts 2> /dev/null
-    ssh -o BatchMode=yes "$USER@$address" sudo -n true
-
     cat > cluster.toml <<T
 [release]
 url = "https://storage.googleapis.com/virtax-releases"
 version = "$1"
 
 [cluster]
-ssh = "$USER@$address"
+ssh = "$(id -un)@$address"
 at = "$address"
 name_servers = ["1.1.1.1", "8.8.8.8"]
 
@@ -303,15 +341,43 @@ size = "16GiB"
 name = "ingress-0"
 addresses = ["$address"]
 T
-    ./virtax-install-linux-x86_64 up cluster.toml 2>&1 | { grep -v downloading || true; } | tail -25
+
+    # The installer signs in over ssh, to this host too, and runs sudo there.
+    # Whether it can is seen before anything of virtax is made.
+    sudo ssh-keygen -A > /dev/null
+    sudo systemctl start ssh
+    let_in "$address"
+    timeout 30 ssh -n -i key -o IdentitiesOnly=yes -o BatchMode=yes "$(id -un)@$address" sudo -n true
+
+    # virtax's storage server keeps 20 GiB of its file system free and holds
+    # every disk's writes back below that: a machine then waits for its first
+    # write for ever. Where there is less, as on a runner of GitHub's, it gets
+    # a file system of its own, of 64 GiB by its own account, whose file takes
+    # up only what is written to it. A restart of the host unmounts it.
+    local storage=/var/lib/virtax/storage room=/var/lib/virtax-room.img
+    sudo mkdir -p "$storage"
+    if ! mountpoint -q "$storage" && [ "$(free_at "$storage")" -lt $enough ]; then
+        if [ ! -e "$room" ]; then
+            sudo truncate -s 64G "$room.new"
+            sudo mkfs.ext4 -q -F -m 0 -E lazy_itable_init=1,lazy_journal_init=1 "$room.new"
+            sudo mv "$room.new" "$room"
+        fi
+        sudo mount -o loop "$room" "$storage"
+        if [ -d "$storage/lost+found" ]; then sudo rmdir "$storage/lost+found"; fi
+    fi
+
+    # An agent holds the key for as long as the installer runs.
+    timeout 900 ssh-agent bash -euc 'ssh-add -q key; exec ./virtax-install-linux-x86_64 up cluster.toml' 2>&1 |
+        { grep --line-buffered -v downloading || true; }
     key=$(cat .virtax-state/api-key)
     # GitHub then hides it in the log.
-    echo "::add-mask::$key"
+    [ -z "${GITHUB_ACTIONS:-}" ] || echo "::add-mask::$key"
     (
         umask 077
-        printf 'export VIRTAX_API=%s VIRTAX_API_KEY=%s PATH=%s:$PATH\n' "$address" "$key" "$(dirname "$vx")" > env
+        printf 'export VIRTAX_API=%s VIRTAX_API_KEY=%s PATH=%s:$PATH\n' "$address" "$key" "$(dirname "$vx")" > env.new
     )
-    . ./env
-    cd - > /dev/null
+    . ./env.new
     vx node list
+    mv env.new env
+    cd - > /dev/null
 }

@@ -1,0 +1,49 @@
+#!/bin/bash
+# Checks that ./try undo has left nothing of ours on this server, and that the
+# next machine runs on virtax's own vmm:
+#   prove/undone [SIGN...]
+# Given SIGNs, it is run where not all is undone yet, and must say each of
+# them: a check that finds nothing there would prove nothing afterwards.
+. "$(dirname "$0")/lib.sh"
+. "$prove/../vmm.lock"
+
+wrong=()
+found() { echo "found: $*"; wrong+=("$*"); }
+
+stock=$(stock_sum)
+[ -n "$stock" ] && [ "$stock" != "$vmm_sha256" ] || { echo "virtax's own virtax-vmm is not known here" >&2; exit 1; }
+
+[ "$(sum_of "$installed")" = "$stock" ] || found "$installed is not virtax's own"
+for pid in $(vmms); do
+    sum=$(sum_of "/proc/$pid/exe")
+    # One that has ended since has none.
+    [ -z "$sum" ] || [ "$sum" = "$stock" ] || found "a process runs another virtax-vmm: $pid, ${sum:0:16}"
+done
+for file in "$allow_faults" /var/lib/later "$installed.new"; do
+    sudo test ! -e "$file" || found "$file is there"
+done
+if grep -qs " $key_mark\$" ~/.ssh/authorized_keys ~/.ssh/known_hosts; then found "the installer's key is let in"; fi
+for kind in machine point disk network; do
+    left=$(vx "$kind" list --json | python3 -c '
+import json, sys
+print(*(one["id"] for one in json.load(sys.stdin)[sys.argv[1]]
+        if any(name.startswith("later.") for name in one["labels"])))' "${kind}s")
+    [ -z "$left" ] || found "a $kind of ours is there: $left"
+done
+
+trap tidy EXIT
+before=$(holders)
+next=$(machine next "$(image busybox:1.37)" --cpus 1 --memory 256M -- sleep 1000000)
+its=$(comm -13 <(sort <<< "$before") <(holders | sort))
+[ "$(sum_of "/proc/$its/exe")" = "$stock" ] || found "the next machine does not run on virtax's own vmm"
+[[ $(skip "$next" 0 --span 0) = *"no such guest service"* ]] || found "the next machine can be told to skip"
+
+if [ $# -gt 0 ]; then
+    for sign in "$@"; do
+        [[ $'\n'$(printf '%s\n' "${wrong[@]}") = *$'\n'"$sign"* ]] || { echo "FAIL: it did not find that $sign" >&2; exit 1; }
+    done
+    echo "it finds what there is to undo"
+    exit
+fi
+[ ${#wrong[@]} = 0 ] || { echo "FAIL: not all is undone" >&2; exit 1; }
+echo "nothing of ours is left, and the next machine runs on virtax's own vmm, ${stock:0:16}, as the process $its"

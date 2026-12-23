@@ -1,14 +1,20 @@
 #!/bin/bash
 # Group clocks: the clocks and timers of a machine whose idle time is skipped
 # are right, and each fault planted in the skipping is found by the same look.
-#   prove/clocks OUT PROGRAMS [CPUS...]
+#   prove/clocks OUT PROGRAMS [short | CPUS...]
 # PROGRAMS is where ticks and reads are, built from prove/guest. With 1
 # processor and with 2, unless given. Each run is in a copy of its own: some
-# faults leave a machine's clocks a wreck.
-out=${1:?prove/clocks OUT PROGRAMS [CPUS...]}
-programs=${2:?prove/clocks OUT PROGRAMS [CPUS...]}
+# faults leave a machine's clocks a wreck. With short, as ./try has it, there
+# is 1 processor, one right run and the faults that need no second processor.
+out=${1:?prove/clocks OUT PROGRAMS [short | CPUS...]}
+programs=${2:?prove/clocks OUT PROGRAMS [short | CPUS...]}
 . "$(dirname "$0")/lib.sh"
 shift 2
+group=clocks
+if [ "${1:-}" = short ]; then
+    group=clocks-short
+    set -- 1
+fi
 [ $# -gt 0 ] || set -- 1 2
 
 # Waits until it finds a command in /work/go, runs it and keeps what it said.
@@ -41,6 +47,7 @@ said() {
 run() {
     local name=$1 clock=$2 fault=$3 command=$4 span=${5:-} within=${6:-} copy told='' saw now
     local own=/sys/devices/system/clocksource/clocksource0/current_clocksource
+    [[ $group = clocks || $name = right || $name = fault-* ]] || return 0
     say "$name on $cpus: $command"
     copy=$(copy_of "$point" "$name" "$apart")
     # The worker sets a copy's date when it starts: not in the middle of a run.
@@ -75,7 +82,7 @@ net=$(network originals)
 apart=$(network copies)
 wrong=
 for cpus in "$@"; do
-    report=$out/clocks-$cpus.jsonl
+    report=$out/$group-$cpus.jsonl
     : > "$report"
     original=$(machine "original-$cpus" "$busybox" --cpus "$cpus" --memory 512M --net "eth0=$net" -- sh -c "$waits")
     for program in ticks reads; do
@@ -106,6 +113,6 @@ for cpus in "$@"; do
         run fault-last-tsc    tsc 3 "ticks 200 8 7"   9  5
         run fault-last-timers tsc 5 "ticks 200 15 7" 25 30
     fi
-    judge clocks "$cpus" "$report" "$out" || wrong=yes
+    judge "$group" "$cpus" "$report" "$out" || wrong=yes
 done
 [ -z "$wrong" ] || exit 1

@@ -99,7 +99,7 @@ note() {
 disk_of() {
     local id
     id=$(vx point get "$1" --json | field disks.0.disk)
-    id=$(vx disk copy "$id" --name look --label "$label" --json | field id)
+    id=$(vx disk copy "$id" $(named disk look) --json | field id)
     timeout 60 vx disk wait "$id" > /dev/null
     echo "$id"
 }
