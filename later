@@ -8,6 +8,9 @@ find` says so only of what failed three times out of three. 2, refused, and
 nothing is left behind. 3, it cannot be told for every time that was asked for;
 this is never shown as a 0. When timers that fired late may have a part in it,
 `later find` adds that to a 0 and to a 1.
+
+It needs the patched virtax-vmm, which ./try puts in place. For example:
+later find web --until 26d --ask 'wget -qO- 127.0.0.1:8080'
 """
 import argparse
 import base64
@@ -1613,21 +1616,23 @@ def parse(words):
         return word
 
     about, _, codes = __doc__.partition("\n\n")
-    parser = argparse.ArgumentParser("later", description=about, epilog=codes, allow_abbrev=False)
+    as_it_is = argparse.RawDescriptionHelpFormatter
+    parser = argparse.ArgumentParser("later", description=about, epilog=codes, allow_abbrev=False, formatter_class=as_it_is)
     commands = parser.add_subparsers(required=True, metavar="COMMAND")
 
-    def command(does, about):
-        added = commands.add_parser(does.__name__, help=about, description=about, allow_abbrev=False)
+    def command(does, about, more=""):
+        added = commands.add_parser(does.__name__, help=about, description=about + more, allow_abbrev=False)
         added.set_defaults(does=does)
         added.register("action", None, Once)
         return added.add_argument
 
     one = command(fork, "fork a machine, take a fork to each time, and ask the check there")
     one("machine", metavar="MACHINE", help="its id or its name")
-    one("--to", required=True, type=times, metavar="TIME[,TIME...]", help="how far from now, such as 1h,24d21h12m")
-    four = command(find, "find when the check begins to fail, by copies of a machine that go ahead leg by leg")
+    one("--to", required=True, type=times, metavar="TIME[,TIME...]", help=f"how far from now, such as 1h,24d21h12m; at most {spoken(FARTHEST)}")
+    four = command(find, "find when the check begins to fail", ": a copy of the machine goes ahead by --every at a time"
+                   " and is asked each time, and the time in which the check fails is halved until about a second is left")
     four("machine", metavar="MACHINE", help="its id or its name")
-    four("--until", required=True, type=span, metavar="TIME", help="how far from now to look")
+    four("--until", required=True, type=span, metavar="TIME", help=f"how far from now to look, such as 26d; at most {spoken(FARTHEST)}")
     four("--every", type=span, default=UNITS["d"], metavar="TIME",
          help="how often to ask there, 1d unless given; less often when the check takes longer")
     for add in (one, four):
