@@ -1,0 +1,977 @@
+#!/usr/bin/env python3
+"""Forks a running virtax machine, takes the fork days ahead in seconds, and
+asks it there whether all is well. The machine itself serves on.
+
+Exit codes: 0, every time that was asked for was reached and the check passed
+there. 1, the check or the service failed in a fork that got there. 2, refused,
+and nothing is left behind. 3, nothing was proved: no 3 is ever shown as a 0.
+"""
+import argparse
+import base64
+import collections
+import concurrent.futures
+import contextlib
+import dataclasses
+import json
+import os
+import re
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+S = 1_000_000_000
+FARTHEST = 40 * 86400 * S
+# The longest step that the vmm takes. What a machine is to do in the last two
+# hours before the time that was asked for, it does when it is due.
+STRIDE = 400 * S
+EXACTLY = 2 * 3600 * S
+# So much of what a check says is kept.
+KEPT = 4096
+
+# How many seconds later waits for an answer of vx, the next word of a trip, a
+# point, a fork to run, what should be there at once, and a check whose own time
+# is over. $LATER_LIMITS can give others, as {"point": 900} for a big machine.
+LIMITS = {"answer": 60, "word": 60, "point": 300, "start": 90, "soon": 10, "over": 10}
+
+
+class Refusal(Exception):
+    """later does not do this: exit 2."""
+
+
+class Failed(Exception):
+    """The check or the service failed in a fork that got there: exit 1."""
+
+
+class Unproven(Exception):
+    """It cannot be told from what was seen: exit 3."""
+
+
+class Late(Unproven):
+    """vx did not answer in time."""
+
+
+class Refused(Unproven):
+    """What vx itself says of a command that failed, with its class and its reason."""
+
+    def __init__(self, failure):
+        super().__init__(": ".join(failure[key] for key in ("reason", "why") if key in failure))
+        self.failure = failure
+
+
+class CalledOff(BaseException):
+    """A signal ended the run. No handler of errors may take it for one."""
+
+
+# Spans of time.
+
+WrongWord = argparse.ArgumentTypeError
+UNITS = {"d": 86400 * S, "h": 3600 * S, "m": 60 * S, "s": S}
+
+
+def span(word):
+    """The nanoseconds in 24d21h12m, 90s or 1.5h."""
+    if not re.fullmatch(r"([0-9]+(\.[0-9]+)?[dhms])+", word):
+        raise WrongWord(f"'{word}' is not a span of time, such as 90s, 1.5h or 24d21h12m")
+    total = sum(round(float(count) * UNITS[unit]) for count, unit in re.findall(r"([0-9.]+)(.)", word))
+    if not 0 < total <= FARTHEST:
+        raise WrongWord(f"'{word}' is not more than nothing and at most {spoken(FARTHEST)}")
+    return total
+
+
+def spoken(ns):
+    """24d21h12m, of nanoseconds."""
+    words = ""
+    for unit in "dhm":
+        count, ns = divmod(ns, UNITS[unit])
+        words += f"{count}{unit}" if count else ""
+    seconds = f"{ns / S:.9f}".rstrip("0").rstrip(".")
+    return words + f"{seconds}s" if ns or not words else words
+
+
+# later.proto, as far as later speaks it.
+
+
+@dataclasses.dataclass
+class SkipRequest:
+    """Its fields in the order of their numbers. later never asks for a fault."""
+
+    span_ns: int = 0
+    stride_ns: int = 0
+    within_ms: int = 30 * 60 * 1000
+    fault: int = 0
+    own_risk: bool = False
+
+
+Skipping = collections.namedtuple("Skipping", "end why gone_ns")
+ENDS = ["", "IDLE", "GOING", "THERE", "OUT_OF_TIME", "NO_PROGRESS", "NO_TIMER", "STOPPED", "OFF", "BROKEN"]
+
+
+def varint(number):
+    out = bytearray()
+    while number > 127:
+        out.append(number & 127 | 128)
+        number >>= 7
+    return bytes([*out, number])
+
+
+def encode(request):
+    """The bytes of a SkipRequest, whose fields are all numbers. Those that are 0 are left out."""
+    fields = enumerate(dataclasses.astuple(request), 1)
+    return b"".join(varint(number << 3) + varint(value) for number, value in fields if value)
+
+
+def decode(blob):
+    """The Skipping in these bytes. A field that is left out is 0 or empty, and
+    those that later has no use for are passed over."""
+    fields, at = {}, 0
+
+    def number():
+        nonlocal at
+        value = shift = 0
+        while True:
+            byte = blob[at]
+            value |= (byte & 127) << shift
+            at, shift = at + 1, shift + 7
+            if byte < 128:
+                return value
+
+    while at < len(blob):
+        key, value = number(), number()
+        if key & 7 == 2:
+            at, value = at + value, blob[at : at + value]
+        elif key & 7:
+            raise ValueError(f"a field of wire type {key & 7}, which later.proto has none of")
+        fields[key >> 3] = value
+    end = fields.get(1, 0)
+    return Skipping(ENDS[end] if end < len(ENDS) else f"end {end}", fields.get(2, b"").decode(), fields.get(4, 0))
+
+
+# vx.
+
+# How a command in a machine ended: "exited" with its code; "late", killed for
+# taking too long; "stopped", as the machine is; or "lost", which proves
+# nothing. words is the end of what it printed, or why it is lost.
+Said = collections.namedtuple("Said", "how code words")
+
+
+class Vx:
+    """The vx program, by which later does all that it does. It may be used by
+    many threads at once, and called off by a signal."""
+
+    def __init__(self):
+        program = os.environ.get("LATER_VX", "vx")
+        self.program = [program]
+        if program.endswith(".py"):
+            self.program = [sys.executable, "-S", program]
+        elif not shutil.which(program):
+            raise Refusal(f"there is no program {program} here, and later does everything by it")
+        self.running = set()
+        self.called_off = False
+
+    def call_off(self):
+        """Ends every vx, and has no other begin. The vmm ends a trip that nobody listens to."""
+        self.called_off = True
+        for running in list(self.running):
+            running.kill()
+
+    def lines(self, *words, said=b"", within=None, anew=False):
+        """Runs vx, and yields each line it prints. It is killed after `within`
+        seconds, which with `anew` each line begins again."""
+        within = within or LIMITS["answer"]
+        if self.called_off:
+            raise CalledOff()
+        late = threading.Event()
+
+        def give_up():
+            late.set()
+            running.kill()
+
+        with tempfile.TemporaryFile() as errors:
+            pipes = {"stdin": subprocess.PIPE, "stdout": subprocess.PIPE, "stderr": errors}
+            # In a session of its own a Ctrl-C does not reach it: vx would pass
+            # it on into the machine, and the check would seem to have failed.
+            with subprocess.Popen([*self.program, *words], **pipes, start_new_session=True) as running:
+                self.running.add(running)
+                alarm = threading.Timer(within, give_up)
+                alarm.start()
+                try:
+                    # The signal may have come since it was asked for above.
+                    if self.called_off:
+                        running.kill()
+                    # A vx that is refused at once is gone before it has read.
+                    with contextlib.suppress(OSError):
+                        running.stdin.write(said)
+                        running.stdin.close()
+                    for line in running.stdout:
+                        if anew:
+                            alarm.cancel()
+                            alarm = threading.Timer(within, give_up)
+                            alarm.start()
+                        yield line
+                    code = running.wait()
+                finally:
+                    alarm.cancel()
+                    running.kill()
+                    self.running.discard(running)
+            if self.called_off:
+                raise CalledOff()
+            if code == 0:
+                return
+            command = f"vx {words[0]} {words[1]}"
+            if late.is_set():
+                raise Late(f"{command} did not answer for {within:.0f} s")
+            errors.seek(0)
+            last = errors.read().decode(errors="replace").strip().rpartition("\n")[2]
+        with contextlib.suppress(ValueError):
+            failure = json.loads(last)
+            if isinstance(failure, dict) and "reason" in failure:
+                raise Refused(failure)
+        raise Refused({"reason": f"{command} ended with {code}", **({"why": last} if last else {})})
+
+    def ask(self, *words, within=None):
+        """What vx answers to a command."""
+        answer = b"".join(self.lines(*words, "--json", within=within))
+        try:
+            return json.loads(answer)
+        except ValueError:
+            raise Unproven(f"the answer of vx {words[0]} {words[1]} cannot be read") from None
+
+    def inside(self, machine, command, within, kept=KEPT):
+        """Runs a command in a machine by its sh, and says how it ended."""
+        words = ("machine", "exec", "--json", "--timeout", f"{within}s", machine, "--", "sh", "-c", command)
+        printed, began = b"", time.monotonic()
+        try:
+            # Init in the machine keeps the time, and one that hangs does not.
+            with contextlib.closing(self.lines(*words, within=within + LIMITS["over"])) as lines:
+                for line in lines:
+                    item = json.loads(line)
+                    printed += base64.b64decode(item.get("output") or item.get("errors") or "")
+                    printed = printed[-kept:]
+                    if "exited" in item:
+                        break
+                else:
+                    return Said("lost", None, "vx does not say how it ended")
+        except ValueError:
+            return Said("lost", None, "the answer of vx machine exec cannot be read")
+        except Unproven as why:
+            stopped = isinstance(why, Refused) and why.failure.get("phase") == "stopped"
+            return Said("stopped" if stopped else "lost", None, str(why))
+        exited, printed = item["exited"], printed.decode(errors="replace")
+        if "code" in exited:
+            return Said("exited", exited["code"], printed)
+        # vx says the same of a command that something else killed, as the
+        # machine's kernel does when memory runs out.
+        if exited.get("signal") == "kill" and time.monotonic() - began >= within:
+            return Said("late", None, printed)
+        if "signal" in exited:
+            return Said("lost", None, f"it was ended by the signal {exited['signal']}")
+        return Said("lost", None, "vx does not say how it ended")
+
+    def skip(self, machine, request):
+        """Orders the machine's vmm to skip, and yields each word it says of the trip."""
+        words = ("machine", "call", machine, "later", "/later.Later/Skip", "--json")
+        with contextlib.closing(self.lines(*words, said=encode(request), within=LIMITS["word"], anew=True)) as lines:
+            for line in lines:
+                try:
+                    word = decode(base64.b64decode(json.loads(line)["bytes"]))
+                except (ValueError, LookupError):
+                    raise Unproven("a word of the vmm cannot be read") from None
+                yield word
+
+
+# What later finds and makes in the cluster.
+
+
+def title(machine):
+    return machine["name"] or machine["id"]
+
+
+def found(vx, word):
+    """The machine with this id, or else those with this name."""
+    try:
+        return [vx.ask("machine", "get", word)]
+    except Refused as no:
+        if no.failure.get("failure") != "missing":
+            raise
+    return vx.ask("machine", "list", "--name", word)["machines"]
+
+
+def only(machines, word):
+    if not machines:
+        raise Refusal(f"no machine has the id or the name {word}")
+    if len(machines) > 1:
+        ids = ", ".join(machine["id"] for machine in machines)
+        raise Refusal(f"{len(machines)} machines have the name {word}: give the id of one, {ids}")
+    return machines[0]
+
+
+def must_run(machine):
+    """Refuses a machine that does not. virtax itself would capture one that is paused or hibernated."""
+    phase, wanted = machine["phase"], machine["wanted"]
+    if phase != wanted:
+        raise Refusal(f"{title(machine)} is {phase} and is to be {wanted}: later takes a machine that runs")
+    if phase != "running":
+        raise Refusal(f"{title(machine)} is {phase}: later takes a machine that runs")
+    return machine
+
+
+def source(vx, word):
+    """The machine to fork, in a state in which it can be."""
+    machine = only(found(vx, word), word)
+    architecture = machine.get("needs", {}).get("architecture", "x86-64")
+    if architecture != "x86-64":
+        raise Refusal(f"{title(machine)} is an {architecture} machine: only the time of x86-64 machines can be skipped")
+    if machine["shape"]["kind"] != "oci":
+        raise Refusal(f"{title(machine)} boots by its own firmware: only a machine made from an image can be forked")
+    return must_run(machine)
+
+
+def marker(of, run):
+    """Says how what a run makes is described. Labels pass from a thing to all
+    that is made from it, and so each also has its own name in one: what has
+    another there is the user's. A tag of ours keeps the machine's own away."""
+
+    def marked(what):
+        name = f"later-{run}-{what}"
+        labels = [f"later.of={of}", f"later.run={run}", f"later.name={name}"]
+        return ["--name", name, *(word for label in labels for word in ("--label", label)), "--tag", "later"]
+
+    return marked
+
+
+def is_ours(thing):
+    return bool(thing["name"]) and thing["labels"].get("later.name") == thing["name"]
+
+
+def capture(vx, machine, marked):
+    """A point of the machine, once it is kept."""
+    point = vx.ask("machine", "capture", machine["id"], *marked("point"))["id"]
+    try:
+        return vx.ask("point", "wait", point, within=LIMITS["point"])
+    except Late:
+        # virtax notes on the machine, and not on the point, what this waits for.
+        why = vx.ask("machine", "get", machine["id"]).get("waiting", "virtax does not say why")
+        raise Unproven(f"{title(machine)} was not captured within {LIMITS['point']} s: {why}") from None
+
+
+def copy(vx, point, name, marked):
+    """Makes a machine that goes on from the point, and says its id. It has a
+    network of its own that leads nowhere: it must not meet the machine it is
+    a copy of, nor another copy, whose date is another."""
+    frozen = {disk["name"]: disk["disk"] for disk in point["disks"]}
+    network = vx.ask("network", "create", *marked(f"{name}-net"))["id"]
+    boot, devices = "", []
+    for device in point["shape"]["devices"]:
+        own = device["name"]
+        if device["kind"] == "net":
+            devices += ["--net", f"{own}={network}", "--egress", f"{own}=none"]
+            continue
+        disk = vx.ask("disk", "copy", frozen[own], *marked(f"{name}-{own}"))
+        if not disk["ready"]:
+            vx.ask("disk", "wait", disk["id"], within=LIMITS["start"])
+        if own == "boot":
+            boot = disk["id"]
+        else:
+            # Init takes away a disk that comes back without its place.
+            place = f":{device['mountAt']}" if "mountAt" in device else ""
+            devices += ["--block", f"{own}={disk['id']}{place}"]
+    # vx's own --wait has no end, and says the id only when it is over.
+    return vx.ask("machine", "create", boot, "--point", point["id"], *marked(name), *devices)["id"]
+
+
+def wait_for(vx, fork):
+    """Waits until a fork runs."""
+    until = time.monotonic() + LIMITS["start"]
+    while True:
+        machine = vx.ask("machine", "get", fork)
+        if machine["phase"] == "running":
+            return
+        if "calledOff" in machine:
+            raise Unproven(f"the fork was not started: {machine['calledOff']['why']}")
+        if machine["wanted"] == "stopped":
+            raise Unproven("the fork stopped as soon as it ran")
+        if time.monotonic() > until:
+            # Else it would start when nobody waits for it any more.
+            vx.ask("machine", "stop", fork, "--force")
+            why = machine.get("waiting", "virtax does not say why")
+            raise Unproven(f"the fork did not run within {LIMITS['start']} s: {why}")
+        time.sleep(0.2)
+
+
+Thing = collections.namedtuple("Thing", "kind id name")
+
+
+def leftovers(vx, label):
+    """What later made that has this label, in the order in which it can be removed."""
+    return [
+        Thing(kind, thing["id"], thing["name"])
+        for kind in ("machine", "point", "disk", "network")
+        for thing in vx.ask(kind, "list", "--label", label)[f"{kind}s"]
+        if is_ours(thing)
+    ]
+
+
+def remove(vx, things):
+    """Removes these things, and says of each that stays why it does."""
+    stay = []
+    for thing in things:
+        try:
+            if thing.kind == "machine":
+                vx.ask("machine", "stop", thing.id, "--force", "--wait")
+            vx.ask(thing.kind, "remove", thing.id)
+        except Unproven as why:
+            if not isinstance(why, Refused) or why.failure.get("failure") != "missing":
+                stay.append(f"the {thing.kind} {thing.name} ({thing.id}) stays: {why}")
+    return stay
+
+
+# What a machine shows of itself.
+
+LOOK = (
+    "cat /proc/sys/kernel/random/boot_id /proc/uptime; date +%s; cat /proc/1/stat;"
+    " cat /proc/net/tcp /proc/net/tcp6 2>/dev/null; true"
+)
+ENDED = "the service ended on the way, and virtax does not say with what code"
+
+# start is when its service began, in hundredths of a second from its boot.
+# others and clients are how many TCP connections it holds to other machines
+# that it opened itself, and that were opened to it.
+Look = collections.namedtuple("Look", "boot uptime date start others clients")
+
+
+def look(vx, machine, if_stopped):
+    """Looks at a machine from the inside. Raises `if_stopped` when it has stopped."""
+    said = vx.inside(machine, LOOK, 30, kept=sys.maxsize)
+    if said.how == "stopped":
+        raise if_stopped
+    if said.how != "exited":
+        raise Unproven(f"the machine does not answer: {said.words}")
+    if said.code == 127 and said.words.startswith("cannot run sh"):
+        raise Refusal("the machine's image has no sh, by which later looks at it and asks the check")
+    try:
+        boot, uptime, date, rest = said.words.split("\n", 3)
+        # The first process, which is the service's command. Its name stands in
+        # brackets, and may itself have brackets, spaces and new lines.
+        stat, _, sockets = rest.rpartition(")")[2].partition("\n")
+        return Look(boot, float(uptime.split()[0]), int(date), int(stat.split()[19]), *connections(sockets))
+    except (ValueError, IndexError):
+        raise Unproven(f"the machine does not show its clocks: {last_line(said.words)}") from None
+
+
+def connections(table):
+    """Counts, in /proc/net/tcp and tcp6, those that the machine opened to
+    others, and those that others opened to it."""
+    sockets = [line.split()[1:4] for line in table.splitlines() if "local_address" not in line]
+    ends = [(own.split(":"), other.split(":")[0], state) for own, other, state in sockets]
+    # A port that is listened on is told apart by the table it is in: an address is longer in tcp6.
+    listening = {(len(address), port) for (address, port), _, state in ends if state == "0A"}
+
+    def bare(address):
+        """Without what makes an IPv4 address one for IPv6."""
+        return address.removeprefix("0000000000000000FFFF0000")
+
+    here = {bare(address) for (address, _), _, _ in ends}
+    others = clients = 0
+    for (address, port), other, state in ends:
+        other = bare(other)
+        # The bytes of 127.0.0.1 are printed last to first, and so are those of ::1 in each four.
+        loopback = len(other) == 8 and other.endswith("7F") or other == "00000000000000000000000001000000"
+        if state != "01" or loopback or other in here:
+            continue
+        if (len(address), port) in listening:
+            clients += 1
+        else:
+            others += 1
+    return others, clients
+
+
+def went_on(before, now, gone):
+    """Sees that it is still the same machine, and `gone` ns later in it."""
+    if now.boot != before.boot:
+        raise Unproven("the machine started again on the way, and its date is today's")
+    # Two clocks of one machine run up to a millionth apart.
+    if now.uptime - before.uptime < gone / S * (1 - 1e-6) - 1:
+        raise Unproven(f"its uptime went on by {now.uptime - before.uptime:.0f} s and not by {gone / S:.0f} s")
+    off = (now.date - now.uptime) - (before.date - before.uptime)
+    if abs(off) > 2:
+        raise Unproven(f"the date inside did not keep: it is {abs(off):.0f} s {'ahead' if off > 0 else 'behind'}")
+
+
+def last_line(words):
+    return next((line.strip() for line in reversed(words.splitlines()) if line.strip()), "")
+
+
+# A fork's way.
+
+
+@dataclasses.dataclass
+class Outcome:
+    """What is known of one fork, and of one time that was asked for."""
+
+    to: str
+    asked: bool
+    name: str
+    fork: str = ""
+    # None when nothing was proved, and then why says what is in the way.
+    passed: bool | None = None
+    why: str = ""
+    # The end of what the check printed when it was last asked.
+    said: str = ""
+    tries: int = 0
+    others: int = 0
+    clients: int = 0
+    # How far it got, in ns. Once it is there: how long that took, in s, and its clocks.
+    gone: int = 0
+    took: float | None = None
+    date: int | None = None
+    uptime: float | None = None
+    # How it went, when that was not exactly from timer to timer.
+    how: str = ""
+    notes: list = dataclasses.field(default_factory=list)
+
+    @property
+    def verdict(self):
+        if self.passed:
+            return "passed" if self.asked else "not asked"
+        return "UNPROVEN" if self.passed is None else "FAILED"
+
+
+def judged(outcome, way, *more):
+    """Goes a fork's way, and puts down what that proves. A refusal is for the caller."""
+    try:
+        way(outcome, *more)
+        outcome.passed = True
+    except Failed as why:
+        outcome.why = str(why)
+        if not outcome.others:
+            outcome.passed = False
+        else:
+            outcome.why += "; but the fork had lost its connections to other machines, which may be why"
+    except Unproven as why:
+        outcome.why = str(why)
+    except Refusal:
+        raise
+    except Exception as wrong:
+        outcome.why = f"later itself failed: {type(wrong).__name__}: {wrong}"
+
+
+def whole_way(outcome, vx, point, marked, ask, within, own_risk):
+    """Makes a fork, sees that it is well on day 0, and takes it ahead."""
+    outcome.fork = copy(vx, point, outcome.to, marked)
+    wait_for(vx, outcome.fork)
+    # At once: the fork's service still has the connections that the fork has lost.
+    first = look(vx, outcome.fork, Unproven("the fork stopped on day 0"))
+    outcome.others, outcome.clients = first.others, first.clients
+    if first.others:
+        outcome.notes.append(
+            f"Connections to other machines that were open at the capture: {first.others}. A fork loses them, and its"
+            " service may notice that only hours later: what fails in it is not blamed on time."
+        )
+    if first.clients:
+        outcome.notes.append(f"Clients that were connected at the capture: {first.clients}. A fork does not have them.")
+    if ask:
+        day_0(outcome, vx, ask, within)
+    distance = span(outcome.to)
+    legs = [(distance - EXACTLY, STRIDE), (EXACTLY, 0)] if distance > EXACTLY else [(distance, 0)]
+    go_ahead(outcome, vx, legs, ask, within, own_risk)
+
+
+def day_0(outcome, vx, ask, within):
+    """Asks the check until it passes. What fails here fails because the machine
+    was copied; but in its first seconds a fork may still lack its network."""
+    until = time.monotonic() + LIMITS["soon"]
+    while True:
+        outcome.tries += 1
+        said = vx.inside(outcome.fork, ask, within)
+        if said.how == "exited" and said.code == 0:
+            break
+        if said.how == "stopped":
+            raise Unproven("the fork stopped on day 0")
+        if time.monotonic() > until:
+            if said.how == "lost":
+                raise Unproven(f"the check has no answer on day 0: {said.words}")
+            outcome.said = said.words
+            outcome.notes.append(
+                f"+{outcome.to}: on day 0 the check was asked {counted(outcome.tries, 'time')}. At last it"
+                f" {ending(said, within)}, and said:\n{said.words.rstrip() or '(nothing)'}\n"
+                "Three things of a fork are always others than the machine's: it has no way out of its network, and its"
+                " address and its name are its own."
+            )
+            raise Unproven("the check fails on day 0 already: that is for being a copy, and not for time")
+        time.sleep(1)
+    if outcome.tries > 1:
+        outcome.notes.append(f"+{outcome.to}: on day 0 the check passed at try {outcome.tries}.")
+
+
+def go_ahead(outcome, vx, legs, ask, within, own_risk):
+    """Takes a fork ahead, by legs of (how far, by which strides), and sees
+    what became of it there."""
+    before = look(vx, outcome.fork, Unproven("the fork stopped before it was skipped"))
+    outcome.others = max(outcome.others, before.others)
+    if legs[0][1]:
+        outcome.how = f"{spoken(legs[0][0])} in steps of {legs[0][1] / S:g} s (timers on the way fire late)"
+    if len(legs) > 1:
+        outcome.how += f", the last {spoken(legs[1][0])} exactly"
+    began = time.monotonic()
+    for far, stride in legs:
+        outcome.gone = travel(outcome, vx, SkipRequest(far, stride, own_risk=own_risk))
+    took = time.monotonic() - began
+
+    def is_well():
+        now = look(vx, outcome.fork, Failed(ENDED))
+        went_on(before, now, outcome.gone)
+        outcome.took, outcome.date, outcome.uptime = took, now.date, now.uptime
+        if now.start != before.start:
+            raise Failed("the service was started again on the way")
+
+    is_well()
+    if not ask:
+        return
+    said = vx.inside(outcome.fork, ask, within)
+    outcome.said = said.words
+    # The service may have ended or begun again meanwhile, whatever the check says.
+    is_well()
+    if said.how in ("lost", "stopped"):
+        raise Unproven(f"the check has no answer: {said.words}")
+    if said.how == "late" or said.code != 0:
+        words = "" if said.how == "late" else last_line(said.words)
+        raise Failed(words or f"it {ending(said, within)}")
+
+
+def ending(said, within):
+    """How a check that did not pass ended."""
+    return f"did not end within {within} s" if said.how == "late" else f"ended with code {said.code}"
+
+
+def travel(outcome, vx, request):
+    """Sends a fork on one trip, and says how far it is then in all. Raises
+    unless the vmm says that it is there, and that it went the whole way."""
+    before, told = outcome.gone, None
+    try:
+        with contextlib.closing(vx.skip(outcome.fork, request)) as words:
+            for told in words:
+                outcome.gone = before + told.gone_ns
+                if told.end != "GOING":
+                    break
+    except Refused as no:
+        raise (refused(no, before) if told is None else no) from None
+    if told is None or told.end == "GOING":
+        raise Unproven("the vmm's answers ended before the trip did")
+    if told.end == "OFF":
+        if not has_stopped(vx, outcome.fork):
+            raise Unproven("its vmm says that the machine went off, and virtax that it runs")
+        raise Failed(ENDED)
+    if told.end != "THERE":
+        raise Unproven(f"the trip ended with {told.end or 'no word of how'}: {told.why or 'the vmm does not say why'}")
+    # The vmm counts in ticks of the TSC, and what it says may be a tick short.
+    if told.gone_ns < request.span_ns - 1000:
+        raise Unproven(f"the machine went on by {spoken(told.gone_ns)} and not by {spoken(request.span_ns)}")
+    return outcome.gone
+
+
+def refused(no, gone):
+    """What it means that the order to skip was refused, by how far the fork had come."""
+    if no.failure.get("phase") == "stopped":
+        return Failed(ENDED) if gone else Unproven("the fork stopped before it was skipped")
+    if no.failure.get("reason") == "the machine has no such guest service":
+        return Refusal("the machine is not on the patched vmm, which alone can skip its time")
+    # The vmm's own refusals are of these two classes.
+    if gone or "phase" in no.failure or no.failure.get("failure") not in ("conflict", "invalid"):
+        return no
+    return Refusal(str(no))
+
+
+def has_stopped(vx, machine):
+    """Whether virtax has a machine that went off as stopped, for which it takes a moment."""
+    until = time.monotonic() + LIMITS["soon"]
+    while vx.ask("machine", "get", machine)["phase"] != "stopped":
+        if time.monotonic() > until:
+            return False
+        time.sleep(0.2)
+    return True
+
+
+# What the user sees.
+
+
+def counted(number, what):
+    return f"{number} {what}" + ("" if number == 1 else "s")
+
+
+class Show:
+    """Prints a table to a terminal, a line for each fork to anything else, or
+    JSON with all other words on stderr."""
+
+    def __init__(self, as_json, times):
+        self.json = as_json
+        self.table = not as_json and sys.stdout.isatty()
+        self.width = max(14, *(len(to) + 3 for to in times))
+        self.noted = set()
+
+    def print(self, text, to=None):
+        # What a check says may not move the cursor, or change the colours.
+        print("".join(c if c.isprintable() or c in "\n\t" else " " for c in text), file=to, flush=True)
+
+    def note(self, text):
+        """Says what is no verdict, and that only once."""
+        if text not in self.noted:
+            self.noted.add(text)
+            self.print(text, sys.stderr if self.json else sys.stdout)
+
+    def head(self):
+        if self.table:
+            self.print(f"{'':{self.width}}reached in   {'date inside':<23}the check")
+
+    def row(self, outcome):
+        took, date, verdict = "-", "-", outcome.verdict
+        if outcome.took is not None:
+            took = f"{outcome.took:.0f} s"
+            date = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(outcome.date))
+        if self.json:
+            document = {
+                "to": outcome.to, "fork": outcome.fork, "name": outcome.name, "verdict": verdict.lower(),
+                "why": outcome.why, "said": outcome.said, "how": outcome.how or "exactly",
+                "reached_in_s": outcome.took and round(outcome.took, 3), "uptime_s": outcome.uptime,
+                "date_inside": None if outcome.date is None else date.replace(" ", "T") + "Z",
+                "asked_on_day_0": outcome.tries, "connections_lost": outcome.others, "clients_lost": outcome.clients,
+            }
+            print(json.dumps(document), flush=True)
+        elif self.table:
+            verdict += f": {outcome.why}" if outcome.why else ""
+            self.print(f"{'+' + outcome.to:{self.width}}{took:>8}     {date:<23}{verdict}")
+            if outcome.how:
+                self.print(" " * (self.width + 13) + outcome.how)
+        else:
+            verdict += f": {outcome.why}" if outcome.why else ""
+            reached = [f"reached in {took}", f"date inside {date}"] if outcome.took is not None else []
+            self.print(f"+{outcome.to}: " + "; ".join([*reached, verdict, *([outcome.how] if outcome.how else [])]))
+        for text in outcome.notes:
+            self.note(text)
+
+
+def exit_code(outcomes, asked_for):
+    """1 when a fork failed, and 0 only when each time that was asked for has a fork that passed."""
+    if any(outcome.passed is False for outcome in outcomes):
+        return 1
+    return 0 if sum(outcome.passed is True for outcome in outcomes) == asked_for else 3
+
+
+# The commands.
+
+
+def at_once(machine, members):
+    """How many forks can be on their way at once and have the processors that
+    they need: a trip keeps one busy beside the fork's own."""
+    cpus = machine["shape"]["cpus"]
+    there = sum(member["cpus"] for member in members if member["name"] == machine.get("on"))
+    return max(1, (there - cpus) // (cpus + 1))
+
+
+def fork(vx, asked):
+    show, run = Show(asked.json, asked.to), os.urandom(4).hex()
+    services = [service["name"] for service in vx.ask("host-service", "list")["hostServices"]]
+    members = vx.ask("node", "list")["members"]
+    # Last, for its state as it is right before the capture.
+    machine = source(vx, asked.machine)
+    try:
+        return forks(vx, asked, machine, run, at_once(machine, members), services, show)
+    except BaseException as why:
+        # Every thread has ended, and what is there can be asked for.
+        vx.called_off = False
+        if isinstance(why, (Refusal, Unproven)):
+            undo(vx, asked, run, show, why)
+        else:
+            tell_left(vx, asked, run, show)
+        raise
+
+
+def undo(vx, asked, run, show, why):
+    """Removes all that a run made that came to nothing."""
+    try:
+        stay = remove(vx, leftovers(vx, f"later.run={run}"))
+    except CalledOff:
+        tell_left(vx, asked, run, show)
+        raise
+    if stay:
+        raise Unproven("\n".join([str(why), *stay, f"{removes(asked)} removes what stays."])) from None
+
+
+def forks(vx, asked, machine, run, room, services, show):
+    """Captures the machine, and has a fork go to each time that was asked for."""
+    many, marked = asked.at_once or room, marker(machine["id"], run)
+    point = capture(vx, machine, marked)
+    show.note(f"{title(machine)} is captured; it serves on.")
+    if services:
+        show.note(f"The cluster has host services, which a fork still reaches: {', '.join(services)}.")
+    if min(many, len(asked.to)) > room:
+        show.note(f"warning: there are processors for {counted(room, 'fork')} at once: timers may fire late.")
+    # Without a net card the vmm cannot tell a copy from the machine itself.
+    own_risk = not any(device["kind"] == "net" for device in machine["shape"]["devices"])
+    outcomes = [Outcome(to, bool(asked.ask), f"later-{run}-{to}") for to in asked.to]
+    more = (vx, point, marked, asked.ask, asked.ask_within, own_risk)
+    show.head()
+    shown = []
+    with concurrent.futures.ThreadPoolExecutor(many) as pool:
+        ways = [pool.submit(judged, outcome, whole_way, *more) for outcome in outcomes]
+        try:
+            for outcome, way in zip(outcomes, ways):
+                # Bit by bit, for Python on Windows sees no signal while it waits.
+                while not concurrent.futures.wait([way], timeout=1).done:
+                    pass
+                try:
+                    way.result()
+                except Refusal as why:
+                    # Of all of them, unless one has got somewhere already.
+                    if not shown:
+                        raise
+                    outcome.why = f"refused: {why}"
+                if vx.called_off:
+                    raise CalledOff()
+                show.row(outcome)
+                shown.append(outcome)
+        except BaseException:
+            vx.call_off()
+            raise
+    names = ", ".join(outcome.name for outcome in shown if outcome.fork)
+    show.note(f"{removes(asked)} removes what later made{names and ', which can still be looked at: '}{names}.")
+    return exit_code(shown, len(asked.to))
+
+
+def removes(asked):
+    return f"`later rm {shlex.quote(asked.machine)}`"
+
+
+def tell_left(vx, asked, run, show):
+    """Says what a run that was called off leaves behind. It is found by its
+    label: a vx that was killed may not have said what it made."""
+    try:
+        left = leftovers(vx, f"later.run={run}")
+    except (Unproven, CalledOff):
+        show.note(f"virtax does not say what is left: {removes(asked)} removes it.")
+        return
+    for thing in left:
+        show.note(f"the {thing.kind} {thing.name} ({thing.id}) is left")
+    if left:
+        show.note(f"{removes(asked)} removes it.")
+
+
+def skip(vx, asked):
+    machine = only(found(vx, asked.machine), asked.machine)
+    if not is_ours(machine):
+        raise Refusal(f"{title(machine)} is not a fork that later made: skipping cannot be undone, so it is refused")
+    must_run(machine)
+    to = spoken(asked.far)
+    outcome, show = Outcome(to, False, machine["name"], machine["id"]), Show(asked.json, [to])
+    judged(outcome, go_ahead, vx, [(asked.far, asked.steps)], None, 0, False)
+    show.head()
+    show.row(outcome)
+    return exit_code([outcome], 1)
+
+
+def rm(vx, asked):
+    machines = found(vx, asked.machine)
+    # What was made from a machine outlives it, and still has its id.
+    gone = not machines and asked.machine.startswith("mch_")
+    of = asked.machine if gone else only(machines, asked.machine)["id"]
+    things = leftovers(vx, f"later.of={of}")
+    stay = remove(vx, things)
+    for why in stay:
+        print(why)
+    print(f"removed {counted(len(things) - len(stay), 'thing')} that later made from {asked.machine}")
+    return 3 if stay else 0
+
+
+def parse(words):
+    def times(word):
+        read = [spoken(span(one)) for one in word.split(",")]
+        if twice := [one for one in read if read.count(one) > 1]:
+            raise WrongWord(f"{twice[0]} is given twice")
+        return read
+
+    def seconds(word):
+        read = span(word)
+        if read % S:
+            raise WrongWord(f"'{word}' is not a number of whole seconds")
+        return read // S
+
+    def strides(word):
+        read = span(word)
+        if read > STRIDE:
+            raise WrongWord(f"a step is at most {STRIDE // S} s: the machine's own clock does not bear a longer one")
+        return read
+
+    def count(word):
+        if not word.isdecimal() or not int(word):
+            raise WrongWord(f"'{word}' is not a number of forks, 1 or more")
+        return int(word)
+
+    def check(word):
+        if not word.strip():
+            raise WrongWord("there is nothing in it to ask")
+        return word
+
+    about, _, codes = __doc__.partition("\n\n")
+    parser = argparse.ArgumentParser("later", description=about, epilog=codes, allow_abbrev=False)
+    commands = parser.add_subparsers(required=True, metavar="COMMAND")
+
+    def command(does, about):
+        added = commands.add_parser(does.__name__, help=about, description=about, allow_abbrev=False)
+        added.set_defaults(does=does)
+        return added.add_argument
+
+    one = command(fork, "fork a machine, take a fork to each time, and ask the check there")
+    one("machine", metavar="MACHINE", help="its id or its name")
+    one("--to", required=True, type=times, metavar="TIME[,TIME...]", help="how far from now, such as 1h,24d21h12m")
+    one("--ask", type=check, metavar="CMD", help="the check, for sh in the fork: it passes when it ends with 0")
+    one("--ask-within", type=seconds, default=30, metavar="TIME", help="how long the check may take, 30s unless given")
+    one("--at-once", type=count, metavar="N", help="how many forks go at once, else as many as have processors")
+    two = command(skip, "take a fork that later made further ahead")
+    two("machine", metavar="FORK", help="its id or its name")
+    two("--for", required=True, type=span, dest="far", metavar="TIME", help="how far")
+    two("--steps", type=strides, default=0, metavar="TIME", help="go in steps of 400s at most, and past timers")
+    for add in (one, two):
+        add("--json", action="store_true", help="print one JSON object for each fork")
+    three = command(rm, "remove all that later made from a machine")
+    three("machine", metavar="MACHINE", help="its id or its name; its id when it is gone itself")
+    return parser.parse_args(words)
+
+
+def main(asked):
+    try:
+        LIMITS.update(json.loads(os.environ.get("LATER_LIMITS", "{}")))
+        vx = Vx()
+        for name in ("SIGINT", "SIGTERM", "SIGHUP"):
+            if hasattr(signal, name):
+                signal.signal(getattr(signal, name), lambda *_: vx.call_off())
+        return asked.does(vx, asked)
+    except Refusal as no:
+        code, why = 2, no
+    except CalledOff:
+        code, why = 3, "called off, and nothing was proved"
+    except Unproven as no:
+        code, why = 3, no
+    except Exception as wrong:
+        code, why = 3, f"itself failed: {type(wrong).__name__}: {wrong}"
+    print(f"later: {why}", file=sys.stderr, flush=True)
+    return code
+
+
+if __name__ == "__main__":
+    asked, code = parse(sys.argv[1:]), 3
+    try:
+        for stream in (sys.stdout, sys.stderr):
+            # A check may say what this terminal has no letters for.
+            stream.reconfigure(errors="backslashreplace")
+        verdict = main(asked)
+        # Fails when nobody has read it all.
+        sys.stdout.close()
+        code = verdict
+    finally:
+        # Whatever nobody caught, Python itself would end with 1, which here
+        # means that a check failed.
+        sys.exit(code)
