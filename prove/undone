@@ -10,7 +10,8 @@ wrong=()
 found() { echo "found: $*"; wrong+=("$*"); }
 
 stock=$(stock_sum)
-[ -n "$stock" ] && ! grep -qsx "vmm_sha256=$stock" "$prove"/../vmm/*.lock || { echo "virtax's own virtax-vmm is not known here" >&2; exit 1; }
+[ -n "$stock" ] && ! grep -qsx "vmm_sha256=$stock" "$prove"/../vmm/*.lock ||
+    { echo "virtax's own virtax-vmm is not known here" >&2; exit 1; }
 
 [ "$(sum_of "$installed")" = "$stock" ] || found "$installed is not virtax's own"
 for pid in $(vmms); do

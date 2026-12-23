@@ -249,15 +249,26 @@ class Refusals(Server):
         )
 
     def test_a_release_of_virtax_that_vmm_does_not_name(self):
-        """A newer one, an older one, and a preview."""
+        """A newer one, and an older one."""
         self.lock(self.packed, "0.1.9")
-        for has in ("0.1.18", "0.1.1", "0.0.0-preview.nets.20261222T1010.g0123456789ab"):
+        for has in ("0.1.18", "0.1.1"):
             with self.subTest(has):
                 self.refused(
                     f"this server runs virtax {has}, and there is a patched virtax-vmm here for virtax 0.1.9 and 0.1.17"
                     f" only: ./try --build builds one for {has} from its source, if the patches fit it",
                     HAS=has,
                 )
+
+    def test_a_virtax_that_is_not_a_release(self):
+        """There is no source under its name, so that --build is no way on."""
+        says = "virtax {} is not a release, and ./try is for releases only, such as 0.1.17"
+        for has in ("0.0.0-preview.nets.20261222T1010.g0123456789ab", "0.0.0-20261222.g0123456789ab"):
+            for words in ((), ("--build",)):
+                with self.subTest(has=has, words=words):
+                    self.refused(says.format(f"{has}, which this server runs,"), *words, HAS=has)
+        for asked in ("latest", "v0.1.17"):
+            with self.subTest(asked=asked):
+                self.refused(says.format(asked), "--install", **EMPTY, VIRTAX_VERSION=asked)
 
     def test_an_installation_of_a_release_that_vmm_does_not_name(self):
         """Asked for, or begun by an earlier ./try --install --build."""
@@ -441,8 +452,8 @@ class Runs(Server):
     def test_each_release_has_a_virtax_vmm_of_its_own(self):
         self.lock(self.packed, "0.1.18")
         self.lock("0" * 64, "0.1.17")
-        self.assertIn("virtax 0.1.18, ", self.run_try(HAS="0.1.18").stdout)
         self.assertIn("is not the file that vmm/0.1.17.lock names", self.run_try(HAS="0.1.17").stderr)
+        self.assertIn("virtax 0.1.18, ", self.run_try(HAS="0.1.18").stdout)
 
     def test_which_release_is_installed(self):
         """The newest, or the one that is asked for; and the one that was begun, whatever has come since."""
@@ -459,7 +470,9 @@ class Runs(Server):
         self.lock(self.packed, "0.1.18")
         self.installation("0.1.17")
         self.assertIn("virtax 0.1.18, ", self.run_try(HAS="0.1.18").stdout)
-        self.assertIn("Nothing of ./try is left in virtax", self.run_try("undo", HAS="0.1.18").stdout)
+        said = self.run_try("undo", HAS="0.1.18").stdout
+        self.assertIn("Nothing of ./try is left in virtax", said)
+        self.assertNotIn("What ./try --install put here", said)
 
     def test_a_build_is_for_the_release_that_is_here(self):
         self.builder("true")
@@ -552,11 +565,24 @@ class Shared(Server):
             self.assertEqual(ran.wait(timeout=90), 130)
             self.assertLess(time.monotonic() - began, 30)
 
-    def test_a_build_is_not_proved_on_another_release(self):
-        (self.root / "release").write_text("0.1.18\n")
-        with self.by_lib('cd "$HOME"; exec "$0/prove/on-ci" clocks 1 "$HOME/../virtax-vmm" 2>&1', VIRTAX_VERSION="0.1.17") as ran:
-            said = ran.communicate(timeout=60)[0]
-        self.assertEqual((said, ran.returncode), (f"{self.home}/../virtax-vmm is for virtax 0.1.18, and not for 0.1.17\n", 2))
+    def test_a_build_is_proved_on_the_release_that_it_is_for(self):
+        """On no other, and on none when it does not say which one that is."""
+        vmm, release = self.root / "virtax-vmm", self.root / "release"
+
+        def proved():
+            does = f'cd "$HOME"; exec "$0/prove/on-ci" clocks 1 "{vmm}" 2>&1'
+            with self.by_lib(does, VIRTAX_VERSION="0.1.17") as ran:
+                return ran.communicate(timeout=60)[0], ran.returncode
+
+        self.assertEqual(
+            proved(), (f"{release} is missing, which says for which release of virtax {vmm} was built\n", 2)
+        )
+        release.write_text("0.1.18\n")
+        self.assertEqual(proved(), (f"{vmm} is for virtax 0.1.18, and not for 0.1.17\n", 2))
+        self.assertFalse(self.changed.exists())
+        release.write_text("0.1.17\n")
+        self.assertIn("== virtax\n", proved()[0])
+        self.assertIn("curl, for the installer", self.changed.read_text())
 
 
 class Key(Server):
