@@ -191,7 +191,7 @@ index 8465e71f24b4511d79adb5e706a977fb80c34a1d..ff3a894a623fb828a6c5fa0238233f81
 +    }
  }
 diff --git a/worker/vmm/src/vm/mod.rs b/worker/vmm/src/vm/mod.rs
-index ef47a8043e73fdce7ab8bd2365d042a0e326c6fd..30877be1a2ad4af2d4e5971ea25ee29b587abac8 100644
+index 6d09f723b5211fbab0c5a6989de5bbb93ff75d15..d11153ad728b14e8db166d42848b978d989d6dbf 100644
 --- a/worker/vmm/src/vm/mod.rs
 +++ b/worker/vmm/src/vm/mod.rs
 @@ -89,6 +89,7 @@ pub struct Vm {
@@ -292,7 +292,7 @@ index ef47a8043e73fdce7ab8bd2365d042a0e326c6fd..30877be1a2ad4af2d4e5971ea25ee29b
              arch::tell_module(&self.vm).context("cannot tell the machine it was resumed")?;
          }
          Ok(())
-@@ -1507,6 +1527,7 @@ impl Vm {
+@@ -1504,6 +1524,7 @@ impl Vm {
              devices,
              assets: String::new(),
              owed,

@@ -16,10 +16,10 @@ Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 
 diff --git a/worker/vmm/src/vm/hold.rs b/worker/vmm/src/vm/hold.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..96485a09ebc4907c5dc7e7cfa3a97718fec2417a
+index 0000000000000000000000000000000000000000..13a1aa4f4c4eff06c754ab364842f4024f409460
 --- /dev/null
 +++ b/worker/vmm/src/vm/hold.rs
-@@ -0,0 +1,138 @@
+@@ -0,0 +1,134 @@
 +//! Holds a machine's processors out of the machine for a moment, without the
 +//! machine being paused, and has each processor's own thread ask KVM about it
 +//! or change it meanwhile.
@@ -60,10 +60,6 @@ index 0000000000000000000000000000000000000000..96485a09ebc4907c5dc7e7cfa3a97718
 +            vcpus: processors.vcpus().to_vec(),
 +            threads: processors.threads(),
 +        }
-+    }
-+
-+    pub fn vcpus(&self) -> &[Vcpu] {
-+        &self.vcpus
 +    }
 +
 +    pub fn present(&self) -> Vec<bool> {
@@ -159,7 +155,7 @@ index 0000000000000000000000000000000000000000..96485a09ebc4907c5dc7e7cfa3a97718
 +    }
 +}
 diff --git a/worker/vmm/src/vm/mod.rs b/worker/vmm/src/vm/mod.rs
-index 001940248cb5f80da702d0040d2aa4e439d11fa0..48b36430280b32197b1fe7aaed86806e42824437 100644
+index 001940248cb5f80da702d0040d2aa4e439d11fa0..2f516fac65f3bd5c31bcb738cf1481f9359e9612 100644
 --- a/worker/vmm/src/vm/mod.rs
 +++ b/worker/vmm/src/vm/mod.rs
 @@ -1,6 +1,7 @@
@@ -170,19 +166,16 @@ index 001940248cb5f80da702d0040d2aa4e439d11fa0..48b36430280b32197b1fe7aaed86806e
  pub mod hotplug;
  pub mod interrupts;
  pub mod memory;
-@@ -1429,6 +1430,10 @@ impl Vm {
+@@ -1429,6 +1430,7 @@ impl Vm {
      /// step took: the pause before it, each device, each processor, the
      /// interrupt controllers.
      pub fn save_timed(&self) -> anyhow::Result<(saved::State, Taken)> {
-+        anyhow::ensure!(
-+            !self.processors.gate().halfway(),
-+            "the machine's processors were left halfway through a change: its state is none it was ever in"
-+        );
++        self.processors.gate().whole()?;
          let mut steps: Taken = vec![(
              String::from("pause"),
              u128::from(self.paused_us.load(std::sync::atomic::Ordering::Relaxed)),
 diff --git a/worker/vmm/src/vm/vcpu.rs b/worker/vmm/src/vm/vcpu.rs
-index 9f0208cc1dc6d397ec036186ad4045ebbc3d4021..8b4ed86c9979b0ec27fa1775ed9ac82dfcf3ead1 100644
+index 9f0208cc1dc6d397ec036186ad4045ebbc3d4021..1e2d257555dfcb43af9e543472816fe1635e0380 100644
 --- a/worker/vmm/src/vm/vcpu.rs
 +++ b/worker/vmm/src/vm/vcpu.rs
 @@ -3,7 +3,7 @@ use std::os::unix::thread::JoinHandleExt;
@@ -244,7 +237,7 @@ index 9f0208cc1dc6d397ec036186ad4045ebbc3d4021..8b4ed86c9979b0ec27fa1775ed9ac82d
              }),
              changed: Condvar::new(),
          }
-@@ -67,16 +103,75 @@ impl Gate {
+@@ -67,16 +103,84 @@ impl Gate {
          self.changed.notify_all();
      }
  
@@ -305,9 +298,18 @@ index 9f0208cc1dc6d397ec036186ad4045ebbc3d4021..8b4ed86c9979b0ec27fa1775ed9ac82d
 +    }
 +
 +    /// Whether the machine was left halfway through something done to all its
-+    /// processors: it never runs again, and its state is not to be taken.
++    /// processors: it never runs again.
 +    pub fn halfway(&self) -> bool {
 +        lock(&self.state).halfway
++    }
++
++    /// An error where the machine's state is not to be taken.
++    pub fn whole(&self) -> anyhow::Result<()> {
++        anyhow::ensure!(
++            !self.halfway(),
++            "the machine's processors were left halfway through a change: its state is none it was ever in"
++        );
++        Ok(())
 +    }
 +
 +    pub fn wanted(&self) -> Wanted {
@@ -324,7 +326,7 @@ index 9f0208cc1dc6d397ec036186ad4045ebbc3d4021..8b4ed86c9979b0ec27fa1775ed9ac82d
              wanted => wanted,
          }
      }
-@@ -85,10 +180,21 @@ impl Gate {
+@@ -85,10 +189,21 @@ impl Gate {
          let mut state = lock(&self.state);
          state.parked += 1;
          self.changed.notify_all();
@@ -350,7 +352,20 @@ index 9f0208cc1dc6d397ec036186ad4045ebbc3d4021..8b4ed86c9979b0ec27fa1775ed9ac82d
              state = self
                  .changed
                  .wait(state)
-@@ -260,6 +366,17 @@ impl Processors {
+@@ -226,11 +341,7 @@ impl Processors {
+             return;
+         }
+         let (gate, shared) = (self.gate.clone(), self.share.clone());
+-        let threads: Vec<libc::pthread_t> = self
+-            .running
+-            .iter()
+-            .map(|processor| processor.thread.as_pthread_t())
+-            .collect();
++        let threads = self.threads();
+         let spawned = std::thread::Builder::new()
+             .name("virtax-throttle".into())
+             .spawn(move || {
+@@ -260,6 +371,17 @@ impl Processors {
          &self.vcpus
      }
  
@@ -368,7 +383,7 @@ index 9f0208cc1dc6d397ec036186ad4045ebbc3d4021..8b4ed86c9979b0ec27fa1775ed9ac82d
      pub fn present(&self) -> Vec<bool> {
          self.gate.present()
      }
-@@ -373,3 +490,192 @@ fn run(id: usize, cell: Vcpu, gate: &Gate, buses: &Buses, endings: &UnboundedSen
+@@ -373,3 +495,222 @@ fn run(id: usize, cell: Vcpu, gate: &Gate, buses: &Buses, endings: &UnboundedSen
          let _ = endings.send(ending);
      }
  }
@@ -505,6 +520,17 @@ index 9f0208cc1dc6d397ec036186ad4045ebbc3d4021..8b4ed86c9979b0ec27fa1775ed9ac82d
 +    }
 +
 +    #[test]
++    fn a_processor_that_does_not_come_out_is_not_taken_for_held() {
++        let turning = Turning::of(1);
++        turning.held();
++        let short = Duration::from_millis(20);
++        assert!(!turning.gate.all_held(2, short));
++        turning.gate.set(Wanted::Pause);
++        assert!(!turning.gate.all_held(1, short));
++        turning.stops();
++    }
++
++    #[test]
 +    fn an_errand_that_takes_too_long_is_not_waited_for_and_not_counted_later() {
 +        let turning = Turning::of(2);
 +        turning.held();
@@ -523,13 +549,27 @@ index 9f0208cc1dc6d397ec036186ad4045ebbc3d4021..8b4ed86c9979b0ec27fa1775ed9ac82d
 +    }
 +
 +    #[test]
++    fn an_errand_that_was_not_begun_in_time_is_never_done() {
++        let turning = Turning::of(1);
++        turning.held();
++        let (two, answers) = errands(2, |id| id);
++        assert!(!turning.gate.each(two, Duration::from_millis(50)));
++        let gate = turning.gate.clone();
++        let late = std::thread::spawn(move || gate.park(1));
++        std::thread::sleep(Duration::from_millis(50));
++        assert_eq!(*lock(&answers), [Some(0), None]);
++        turning.stops();
++        late.join().unwrap();
++    }
++
++    #[test]
 +    fn a_machine_left_halfway_runs_no_more_but_stops() {
 +        let turning = Turning::of(2);
 +        turning.held();
 +        turning.gate.set_halfway(true);
 +        turning.gate.let_go();
 +        assert!(turning.stands());
-+        assert!(turning.gate.halfway());
++        assert!(turning.gate.whole().is_err());
 +        assert!(!turning.gate.hold());
 +        turning.gate.set(Wanted::Pause);
 +        turning.gate.set(Wanted::Run);
@@ -543,6 +583,7 @@ index 9f0208cc1dc6d397ec036186ad4045ebbc3d4021..8b4ed86c9979b0ec27fa1775ed9ac82d
 +        turning.held();
 +        turning.gate.set_halfway(true);
 +        turning.gate.set_halfway(false);
++        assert!(turning.gate.whole().is_ok());
 +        assert!(turning.stands());
 +        turning.gate.let_go();
 +        assert!(turning.turns_on());
@@ -554,10 +595,14 @@ index 9f0208cc1dc6d397ec036186ad4045ebbc3d4021..8b4ed86c9979b0ec27fa1775ed9ac82d
 +        let turning = Turning::of(1);
 +        turning.held();
 +        let gate = turning.gate.clone();
-+        let (slow, _) = errands(1, |_| std::thread::sleep(Duration::from_millis(200)));
-+        let waiting = std::thread::spawn(move || gate.each(slow, LONG));
++        let (slow, _) = errands(1, |_| std::thread::sleep(Duration::from_secs(1)));
++        let waiting = std::thread::spawn(move || {
++            let began = Instant::now();
++            (gate.each(slow, LONG), began.elapsed())
++        });
 +        std::thread::sleep(Duration::from_millis(50));
 +        turning.stops();
-+        waiting.join().unwrap();
++        let (done, took) = waiting.join().unwrap();
++        assert!(!done && took < Duration::from_millis(800), "{took:?}");
 +    }
 +}

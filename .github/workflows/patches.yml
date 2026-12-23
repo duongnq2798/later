@@ -1,0 +1,20 @@
+name: patches
+# Whether each patch alone builds, is clean and passes the vmm's tests.
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  each:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            /home/runner/virtax/target
+          key: each-0.1.17-${{ hashFiles('tools/build') }}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends erofs-utils
+      - run: tools/build ~/virtax ~/out --each

@@ -17,115 +17,8 @@ clocks moved in part ends the machine.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 
-diff --git a/worker/vmm/src/vm/arch/aarch64/clocks.rs b/worker/vmm/src/vm/arch/aarch64/clocks.rs
-index b1dbd692e02885f3245e4f1c43944ed4cef62e22..d89a0089294ea8f7e2395aeb8c60f3271ac46986 100644
---- a/worker/vmm/src/vm/arch/aarch64/clocks.rs
-+++ b/worker/vmm/src/vm/arch/aarch64/clocks.rs
-@@ -38,6 +38,10 @@ impl Clocks {
-         match *self {}
-     }
- 
-+    pub fn figures(&self) -> [(&'static str, u64); 4] {
-+        match *self {}
-+    }
-+
-     pub fn see(&mut self, _: &Held<'_>) -> anyhow::Result<Option<Sight>> {
-         match *self {}
-     }
-diff --git a/worker/vmm/src/vm/arch/x86_64/clocks.rs b/worker/vmm/src/vm/arch/x86_64/clocks.rs
-index d4661c9989cd01660058d254725964b068bdd0b0..a564073312e40f707ef410d925da038939155a70 100644
---- a/worker/vmm/src/vm/arch/x86_64/clocks.rs
-+++ b/worker/vmm/src/vm/arch/x86_64/clocks.rs
-@@ -118,9 +118,11 @@ pub struct Clocks {
-     /// Each processor's offset and deadline when last seen.
-     seen: Vec<(u64, u64)>,
-     /// How far, in ns, KVM's clock was at most from where it was put, and how
--    /// often at most it was put there again.
--    pub off_most: u64,
--    pub tries_most: u64,
-+    /// often at most it was put there.
-+    off_most: u64,
-+    tries_most: u64,
-+    /// How often KVM's clock was moved without KVM tying it to the TSC.
-+    untied: u64,
- }
- 
- impl Clocks {
-@@ -173,6 +175,7 @@ impl Clocks {
-             seen: Vec::new(),
-             off_most: 0,
-             tries_most: 0,
-+            untied: 0,
-         };
-         // KVM ties its clock to the TSC as long as the host's runs by it and
-         // KVM gave all processors one offset itself; once they were given
-@@ -224,6 +227,16 @@ impl Clocks {
-         self.rate.ns(now.wrapping_sub(self.began))
-     }
- 
-+    /// What a check of the moves goes by.
-+    pub fn figures(&self) -> [(&'static str, u64); 4] {
-+        [
-+            ("tsc_khz", self.rate.0),
-+            ("clock_untied", self.untied),
-+            ("clock_off_ns_most", self.off_most),
-+            ("clock_tries_most", self.tries_most),
-+        ]
-+    }
-+
-     /// What the held machine's processors do. `None` when they do not answer
-     /// in time.
-     pub fn see(&mut self, held: &Held<'_>) -> anyhow::Result<Option<Sight>> {
-@@ -239,8 +252,9 @@ impl Clocks {
-         let now = seen.iter().map(|seen| by_first(seen, seen.tsc)).max();
-         let cpus = seen
-             .iter()
--            .map(|seen| Cpu {
--                rest: seen.rest,
-+            .zip(held.present())
-+            .map(|(seen, present)| Cpu {
-+                rest: if present { seen.rest } else { Rest::Absent },
-                 sent: seen.sent,
-                 timer: match seen.deadline {
-                     _ if seen.fixed => Timer::Fixed,
-@@ -302,6 +316,7 @@ impl Clocks {
-             }
-         })?
-         .context("the processors did not move their clocks in time")?;
-+        self.untied += u64::from(!read.tied);
-         self.put(read)?;
-         held.whole();
-         Ok(())
-diff --git a/worker/vmm/src/vm/hold.rs b/worker/vmm/src/vm/hold.rs
-index 96485a09ebc4907c5dc7e7cfa3a97718fec2417a..2a3620c9360fa16bb455d7d749394b24a2d19f91 100644
---- a/worker/vmm/src/vm/hold.rs
-+++ b/worker/vmm/src/vm/hold.rs
-@@ -52,6 +52,11 @@ impl Hold {
-         self.gate.wanted()
-     }
- 
-+    /// Whether the machine was left halfway: see [`Held::halfway`].
-+    pub fn is_halfway(&self) -> bool {
-+        self.gate.halfway()
-+    }
-+
-     /// Takes every processor out of the machine, within `budget` and unless it
-     /// is called off meanwhile.
-     pub fn stop(&self, budget: Duration, called_off: &AtomicBool) -> Stopped<'_> {
-@@ -81,6 +86,11 @@ pub struct Held<'a> {
- }
- 
- impl Held<'_> {
-+    /// Which processors the machine has.
-+    pub fn present(&self) -> Vec<bool> {
-+        self.hold.present()
-+    }
-+
-     /// Does `work` on every processor, each on its own thread. `None` when not
-     /// every thread did within `patience`.
-     pub fn each<T, F>(
 diff --git a/worker/vmm/src/vm/mod.rs b/worker/vmm/src/vm/mod.rs
-index 316c0370f24ed82a35d9bd52cc64b76274b5673c..ef47a8043e73fdce7ab8bd2365d042a0e326c6fd 100644
+index 9c5b0f0b961dc5577a7cad1a573d86d00f01df16..6d09f723b5211fbab0c5a6989de5bbb93ff75d15 100644
 --- a/worker/vmm/src/vm/mod.rs
 +++ b/worker/vmm/src/vm/mod.rs
 @@ -86,6 +86,9 @@ pub enum Unresizable {
@@ -334,17 +227,20 @@ index 0000000000000000000000000000000000000000..9b671fdc2eeb205df59dc305c0a3923d
 +}
 diff --git a/worker/vmm/src/vm/skip/kvm_tests.rs b/worker/vmm/src/vm/skip/kvm_tests.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..6f303ab6ecdef445c53fecc1baaa5d12f3045bd0
+index 0000000000000000000000000000000000000000..c28c8fa10b81af6e76ce0091108474fb66916611
 --- /dev/null
 +++ b/worker/vmm/src/vm/skip/kvm_tests.rs
-@@ -0,0 +1,134 @@
+@@ -0,0 +1,250 @@
 +//! Trips of a machine that is a processor and a little memory.
 +
 +#![cfg(target_arch = "x86_64")]
 +
 +use std::sync::mpsc::{Receiver, channel};
 +
-+use kvm_bindings::kvm_userspace_memory_region;
++use kvm_bindings::{
++    KVM_CLOCK_HOST_TSC, KVM_MAX_CPUID_ENTRIES, Msrs, kvm_msr_entry, kvm_userspace_memory_region,
++};
++use kvm_ioctls::{Kvm, VcpuFd};
 +use vm_memory::{Bytes, GuestAddress, GuestMemoryBackend, GuestMemoryMmap};
 +
 +use super::*;
@@ -362,6 +258,13 @@ index 0000000000000000000000000000000000000000..6f303ab6ecdef445c53fecc1baaa5d12
 +    stride: None,
 +    within: Duration::from_secs(60),
 +};
++const QUARTER: Trip = Trip {
++    span: Duration::from_secs(900),
++    ..HOUR
++};
++
++const TSC: u32 = 0x10;
++const TSC_DEADLINE: u32 = 0x6e0;
 +
 +/// Each part is dropped before what it needs.
 +struct Machine {
@@ -371,6 +274,10 @@ index 0000000000000000000000000000000000000000..6f303ab6ecdef445c53fecc1baaa5d12
 +}
 +
 +fn machine(code: &[u8]) -> Machine {
++    made(code, |_| ())
++}
++
++fn made(code: &[u8], ready: impl FnOnce(&VcpuFd)) -> Machine {
 +    let vm = Arc::new(machine_for_tests());
 +    let memory = GuestMemoryMmap::from_ranges(&[(GuestAddress(0), 0x4000)]).unwrap();
 +    memory.write_slice(code, GuestAddress(AT)).unwrap();
@@ -388,6 +295,7 @@ index 0000000000000000000000000000000000000000..6f303ab6ecdef445c53fecc1baaa5d12
 +    let mut regs = vcpu.get_regs().unwrap();
 +    (regs.rip, regs.rflags) = (AT, 2);
 +    vcpu.set_regs(&regs).unwrap();
++    ready(&vcpu);
 +    let gate = Arc::new(Gate::new(Wanted::Run, vec![true]));
 +    let buses = Arc::new(Buses {
 +        ports: Default::default(),
@@ -405,11 +313,88 @@ index 0000000000000000000000000000000000000000..6f303ab6ecdef445c53fecc1baaa5d12
 +    }
 +}
 +
++/// Sets the processor's timer two hours on, by its TSC as Linux does.
++fn with_a_timer(vcpu: &VcpuFd) {
++    let kvm = Kvm::new().unwrap();
++    let mut cpuid = kvm.get_supported_cpuid(KVM_MAX_CPUID_ENTRIES).unwrap();
++    for entry in cpuid.as_mut_slice() {
++        if entry.function == 1 {
++            entry.ecx |= 1 << 24;
++        }
++    }
++    vcpu.set_cpuid2(&cpuid).unwrap();
++    let mut lapic = vcpu.get_lapic().unwrap();
++    // It is on, and its timer goes off at a time of the TSC.
++    for (at, value) in [(0xf0, 0x1ff_u32), (0x320, 2 << 17 | 0x40)] {
++        for (byte, value) in lapic.regs[at..].iter_mut().zip(value.to_le_bytes()) {
++            *byte = value.cast_signed();
++        }
++    }
++    vcpu.set_lapic(&lapic).unwrap();
++    let hours = 2 * 3_600_000 * u64::from(vcpu.get_tsc_khz().unwrap());
++    let deadline = msrs(vcpu)[0] + hours;
++    let set = kvm_msr_entry {
++        index: TSC_DEADLINE,
++        data: deadline,
++        ..Default::default()
++    };
++    assert_eq!(
++        vcpu.set_msrs(&Msrs::from_entries(&[set]).unwrap()).unwrap(),
++        1
++    );
++    assert_eq!(msrs(vcpu)[1], deadline);
++}
++
++/// The processor's TSC, and the one its timer goes off at.
++fn msrs(vcpu: &VcpuFd) -> [u64; 2] {
++    let asked = [TSC, TSC_DEADLINE].map(|index| kvm_msr_entry {
++        index,
++        ..Default::default()
++    });
++    let mut msrs = Msrs::from_entries(&asked).unwrap();
++    assert_eq!(vcpu.get_msrs(&mut msrs).unwrap(), 2);
++    [msrs.as_slice()[0].data, msrs.as_slice()[1].data]
++}
++
++/// What a machine's clocks say, in ns but for the rate.
++#[derive(Debug, Clone, Copy)]
++struct Clock {
++    /// How far off the time is that its timer goes off at.
++    left: i128,
++    /// How far KVM's clock is ahead of the host's TSC.
++    ahead: i128,
++}
++
++/// Reads them with KVM's own calls, and none of what moves them.
++fn clock(machine: &Machine) -> Clock {
++    let reach = &machine.skip.reach;
++    let held = match reach
++        .hold
++        .stop(Duration::from_secs(5), &AtomicBool::new(false))
++    {
++        Stopped::All(held) => held,
++        _ => panic!("the processor does not come out"),
++    };
++    let read = |vcpu: &VcpuFd| anyhow::Ok((msrs(vcpu), vcpu.get_tsc_khz()?));
++    let ([tsc, deadline], khz) = held.each(PATIENCE, |_| read).unwrap().unwrap()[0];
++    let ns = |ticks: i128| ticks * 1_000_000 / i128::from(khz);
++    let kvm = reach.vm.get_clock().unwrap();
++    assert_ne!(kvm.flags & KVM_CLOCK_HOST_TSC, 0, "{:#x}", kvm.flags);
++    Clock {
++        left: ns(i128::from(deadline) - i128::from(tsc)),
++        ahead: i128::from(kvm.clock) - ns(i128::from(kvm.host_tsc)),
++    }
++}
++
 +fn begin(machine: &Machine) -> Receiver<Told> {
++    sent(machine, HOUR)
++}
++
++fn sent(machine: &Machine, trip: Trip) -> Receiver<Told> {
 +    let (tell, told) = channel();
 +    machine
 +        .skip
-+        .start(HOUR, Box::new(move |word| tell.send(word).is_ok()))
++        .start(trip, Box::new(move |word| tell.send(word).is_ok()))
 +        .unwrap();
 +    told
 +}
@@ -417,6 +402,7 @@ index 0000000000000000000000000000000000000000..6f303ab6ecdef445c53fecc1baaa5d12
 +fn last(told: &Receiver<Told>) -> Told {
 +    loop {
 +        let word = told.recv_timeout(Duration::from_secs(20)).unwrap();
++        assert_eq!(word.figures.len(), FIGURES.len(), "{:?}", word.figures);
 +        if word.end != End::Going {
 +            return word;
 +        }
@@ -463,6 +449,29 @@ index 0000000000000000000000000000000000000000..6f303ab6ecdef445c53fecc1baaa5d12
 +    assert!(!machine.skip.is_going());
 +}
 +
++/// Its timer stays where it was, and all it tells the time by comes an hour
++/// nearer to it.
++#[test]
++#[ignore = "needs /dev/kvm"]
++fn a_machine_that_sleeps_is_moved_on_with_all_its_clocks() {
++    let machine = made(DEAD, with_a_timer);
++    // KVM ties its clock to the TSC once the processor ran.
++    std::thread::sleep(Duration::from_millis(100));
++    let (began, before) = (Instant::now(), clock(&machine));
++    for trips in 1..=3 {
++        let word = last(&sent(&machine, QUARTER));
++        assert_eq!((word.end, word.hops), (End::There, 1), "{word:?}");
++        let (after, took) = (clock(&machine), i128::from(ns(began.elapsed())));
++        let ahead = i128::from(machine.skip.ahead());
++        let whole = trips * 900 * 1_000_000_000;
++        assert!((whole - took..=whole).contains(&ahead), "{ahead} {took}");
++        let nearer = before.left - after.left;
++        assert!((ahead..=ahead + took).contains(&nearer), "{nearer} {ahead}");
++        let moved = after.ahead - before.ahead;
++        assert!((moved - ahead).abs() < 3_000, "{moved} {ahead} {word:?}");
++    }
++}
++
 +/// And the next trip may begin as soon as the last word is out.
 +#[test]
 +#[ignore = "needs /dev/kvm"]
@@ -473,10 +482,10 @@ index 0000000000000000000000000000000000000000..6f303ab6ecdef445c53fecc1baaa5d12
 +    }
 +}
 diff --git a/worker/vmm/src/vm/skip/mod.rs b/worker/vmm/src/vm/skip/mod.rs
-index 0526427860a99ceff033dc5c6eca01a590798866..a2b1127f19eeb39578125f8a8a37644b92a5b2ec 100644
+index 0526427860a99ceff033dc5c6eca01a590798866..5a6ba8a28d3eee30cba91e659582fc4f8299f48c 100644
 --- a/worker/vmm/src/vm/skip/mod.rs
 +++ b/worker/vmm/src/vm/skip/mod.rs
-@@ -1,5 +1,574 @@
+@@ -1,5 +1,566 @@
  //! Skips a machine's idle time: whenever all its processors sleep and nothing
  //! is owed to it, its clocks are moved on together to its next timer, which
 -//! then goes off at once.
@@ -502,7 +511,7 @@ index 0526427860a99ceff033dc5c6eca01a590798866..a2b1127f19eeb39578125f8a8a37644b
 +
 +use super::arch::Clocks;
 +use super::bus::lock;
-+use super::hold::{Held, Hold, Stopped};
++use super::hold::{Held, Hold, PATIENCE, Stopped};
 +use super::vcpu::Wanted;
 +use super::{Ending, pci};
 +use asleep::{Asleep, Unpolled};
@@ -511,35 +520,36 @@ index 0526427860a99ceff033dc5c6eca01a590798866..a2b1127f19eeb39578125f8a8a37644b
 +use spread::Spread;
 +
 +/// The longest stride: the machine's kernel says it can go about 440 s
-+/// without reading its clock.
++/// without reading its clock. And the shortest, which is also how far the
++/// next timer must be for one.
 +pub const LONGEST_STRIDE: Duration = Duration::from_secs(400);
++pub const SHORTEST_STRIDE: Duration = Duration::from_millis(10);
 +/// The farthest one trip goes.
 +pub const FARTHEST: Duration = Duration::from_secs(40 * 86_400);
 +
-+/// The least a hop is worth, and how far the next timer must be for a stride.
++/// The least a hop is worth.
 +const LEAST: Duration = Duration::from_micros(50);
-+const CLEAR: Duration = Duration::from_millis(10);
 +/// Between two peeks at a machine that is awake, and between a hop and the
 +/// first of them: at first, and at most, each twice as long as the one before.
 +/// A peek takes the core from a processor that shares it.
 +const PEEK: Duration = Duration::from_micros(20);
 +const PEEK_LATE: Duration = Duration::from_micros(100);
-+/// The longest between two looks at a machine that sleeps and is not moved on.
++/// The longest between two looks at a machine that sleeps, has a timer set and
++/// is not moved on.
 +const LOOK_LATE: Duration = Duration::from_millis(1);
 +/// How long the processors are given to come out of the machine, and how long
-+/// they run on when they did not.
++/// they run on when they did not, or when no timer in the machine is set.
 +const BUDGET: Duration = Duration::from_millis(5);
 +const REST: Duration = Duration::from_millis(50);
-+/// How long the processors' threads are given for what is asked of them.
-+const PATIENCE: Duration = Duration::from_secs(1);
 +/// How often it is said how far the machine got.
 +const SAYING: Duration = Duration::from_secs(1);
 +
 +#[derive(Debug, Clone, Copy)]
 +pub struct Trip {
-+    /// How far the machine's own clocks are to go on.
++    /// How far the machine's own clocks are to go on: at most [`FARTHEST`].
 +    pub span: Duration,
-+    /// Not from timer to timer but this far at a time (see [`Way::stride`]).
++    /// Not from timer to timer but this far at a time (see [`Way::stride`]):
++    /// from [`SHORTEST_STRIDE`] to [`LONGEST_STRIDE`].
 +    pub stride: Option<Duration>,
 +    /// How long it may take.
 +    pub within: Duration,
@@ -576,7 +586,8 @@ index 0526427860a99ceff033dc5c6eca01a590798866..a2b1127f19eeb39578125f8a8a37644b
 +    pub gone_ns: u64,
 +    pub real_ns: u64,
 +    pub hops: u64,
-+    /// How often the machine was found awake or not to be moved, by why.
++    /// How often the machine was held and yet not moved on, by why. One that is
++    /// seen to be awake is not held, and not counted.
 +    pub stayed: BTreeMap<&'static str, u64>,
 +    /// What a check of the skipping itself goes by: each of [`FIGURES`].
 +    pub figures: BTreeMap<&'static str, u64>,
@@ -697,18 +708,6 @@ index 0526427860a99ceff033dc5c6eca01a590798866..a2b1127f19eeb39578125f8a8a37644b
 +    /// goes and how it ends. An error, and nothing is begun, where its time
 +    /// cannot be skipped or a trip is under way.
 +    pub fn start(&self, trip: Trip, tell: Tell) -> anyhow::Result<()> {
-+        anyhow::ensure!(
-+            trip.span <= FARTHEST,
-+            "a trip goes at most {} days",
-+            FARTHEST.as_secs() / 86_400
-+        );
-+        anyhow::ensure!(
-+            trip.stride
-+                .is_none_or(|stride| (CLEAR..=LONGEST_STRIDE).contains(&stride)),
-+            "a stride is from {} ms to {} s: the machine's own clock does not bear a longer one",
-+            CLEAR.as_millis(),
-+            LONGEST_STRIDE.as_secs()
-+        );
 +        let mut going = lock(&self.going);
 +        anyhow::ensure!(
 +            going.as_ref().is_none_or(Going::is_over),
@@ -737,7 +736,9 @@ index 0526427860a99ceff033dc5c6eca01a590798866..a2b1127f19eeb39578125f8a8a37644b
 +    /// Ends the trip that is under way, if one is, and waits for its last
 +    /// word, which is `end` and `why` unless it had one of its own already.
 +    pub fn end(&self, end: End, why: &str) {
-+        let Some(going) = lock(&self.going).take() else {
++        // Whoever else ends it waits here until it is over.
++        let mut place = lock(&self.going);
++        let Some(going) = place.take() else {
 +            return;
 +        };
 +        *lock(&going.call.why) = Some((end, why.into()));
@@ -989,8 +990,8 @@ index 0526427860a99ceff033dc5c6eca01a590798866..a2b1127f19eeb39578125f8a8a37644b
 +            GivenUp::NoProgress { why, stayed } if why == Stay::Near.word() && self.trip.stride.is_some() => (
 +                End::NoProgress,
 +                format!(
-+                    "something in this machine wakes it all the time: a timer was less than {} ms away at each of {stayed} looks. It can only be skipped from timer to timer",
-+                    CLEAR.as_millis()
++                    "something in this machine wakes it all the time: a timer was less than {} ms away at {stayed} looks. It can only be skipped from timer to timer",
++                    SHORTEST_STRIDE.as_millis()
 +                ),
 +            ),
 +            GivenUp::NoProgress { why, stayed } => (
@@ -1028,7 +1029,7 @@ index 0526427860a99ceff033dc5c6eca01a590798866..a2b1127f19eeb39578125f8a8a37644b
 +            until: learnt.until,
 +            stride: self.trip.stride.map(|stride| learnt.clocks.ticks(stride)),
 +            least: learnt.clocks.ticks(LEAST),
-+            clear: learnt.clocks.ticks(CLEAR),
++            clear: learnt.clocks.ticks(SHORTEST_STRIDE),
 +        };
 +        let to = match rules::next(&look, &way) {
 +            Next::There => return Ok(Step::There),
@@ -1054,10 +1055,10 @@ index 0526427860a99ceff033dc5c6eca01a590798866..a2b1127f19eeb39578125f8a8a37644b
 +}
 diff --git a/worker/vmm/src/vm/skip/patience.rs b/worker/vmm/src/vm/skip/patience.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..3439673563a43d97fc18847dc9e9733ea09298f2
+index 0000000000000000000000000000000000000000..9e714d16e8de52273931e923335df45989c62f08
 --- /dev/null
 +++ b/worker/vmm/src/vm/skip/patience.rs
-@@ -0,0 +1,158 @@
+@@ -0,0 +1,172 @@
 +//! When a trip that gets nowhere is given up, and what is said of it. This
 +//! file uses std alone, so that its tests run anywhere.
 +//!
@@ -1089,7 +1090,7 @@ index 0000000000000000000000000000000000000000..3439673563a43d97fc18847dc9e9733e
 +#[derive(Debug, Clone, PartialEq, Eq)]
 +pub enum GivenUp {
 +    NoTimer,
-+    /// The reason it stayed most often, and how often it stayed.
++    /// The reason it stayed most often, and how often it did for that one.
 +    NoProgress {
 +        why: String,
 +        stayed: u32,
@@ -1137,10 +1138,10 @@ index 0000000000000000000000000000000000000000..3439673563a43d97fc18847dc9e9733e
 +            *self = Self::default();
 +            return None;
 +        }
-+        let (why, _) = self.stayed.iter().max_by_key(|(_, times)| *times)?;
++        let (why, stayed) = self.stayed.iter().max_by_key(|(_, times)| *times)?;
 +        Some(GivenUp::NoProgress {
 +            why: why.clone(),
-+            stayed: self.stayed.iter().map(|(_, times)| times).sum(),
++            stayed: *stayed,
 +        })
 +    }
 +}
@@ -1162,7 +1163,7 @@ index 0000000000000000000000000000000000000000..3439673563a43d97fc18847dc9e9733e
 +            patience.note(Noted::Slept(MS, "near")),
 +            Some(GivenUp::NoProgress {
 +                why: "near".into(),
-+                stayed: 10_000
++                stayed: 6_667
 +            })
 +        );
 +    }
@@ -1176,6 +1177,20 @@ index 0000000000000000000000000000000000000000..3439673563a43d97fc18847dc9e9733e
 +        for _ in 0..60_000 {
 +            assert_eq!(patience.note(Noted::Ran(MS / 2)), None);
 +            assert_eq!(patience.note(Noted::Slept(MS / 2, "near")), None);
++        }
++    }
++
++    #[test]
++    fn one_that_sleeps_nine_tenths_of_the_time_is_given_up_and_one_that_sleeps_less_is_not() {
++        for (ran, given_up) in [(9, true), (11, false)] {
++            let mut patience = Patience::default();
++            let ended = (0..1_000).any(|_| {
++                patience.note(Noted::Ran(MS * ran)).is_some()
++                    || patience
++                        .note(Noted::Slept(MS * (100 - ran), "near"))
++                        .is_some()
++            });
++            assert_eq!(ended, given_up, "{ran}");
 +        }
 +    }
 +
@@ -1217,7 +1232,7 @@ index 0000000000000000000000000000000000000000..3439673563a43d97fc18847dc9e9733e
 +    }
 +}
 diff --git a/worker/vmm/src/vm/skip/rules.rs b/worker/vmm/src/vm/skip/rules.rs
-index 9f5bb8020640c689686b3fcf3a169a4d19a27772..4e8c758debed74d9c348c97b4355be56192a34e7 100644
+index 9f5bb8020640c689686b3fcf3a169a4d19a27772..1bbe9324600e9ab3bfa615af35e9b85e2d9f8b14 100644
 --- a/worker/vmm/src/vm/skip/rules.rs
 +++ b/worker/vmm/src/vm/skip/rules.rs
 @@ -1,5 +1,6 @@
@@ -1229,7 +1244,7 @@ index 9f5bb8020640c689686b3fcf3a169a4d19a27772..4e8c758debed74d9c348c97b4355be56
  //!
  //! All times are the machine's own: ticks of its first processor's TSC.
  
-@@ -31,3 +32,328 @@ pub struct Cpu {
+@@ -31,3 +32,333 @@ pub struct Cpu {
      pub sent: bool,
      pub timer: Timer,
  }
@@ -1262,7 +1277,7 @@ index 9f5bb8020640c689686b3fcf3a169a4d19a27772..4e8c758debed74d9c348c97b4355be56
 +}
 +
 +/// Why a machine is not moved on now.
-+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 +pub enum Stay {
 +    Awake,
 +    Interrupt,
@@ -1502,6 +1517,11 @@ index 9f5bb8020640c689686b3fcf3a169a4d19a27772..4e8c758debed74d9c348c97b4355be56
 +        assert_eq!(
 +            at(100, &[asleep(Timer::At(599))], &STRIDES),
 +            Next::Stay(Stay::Near)
++        );
++        // And no farther where the next timer is farther still.
++        assert_eq!(
++            at(100, &[asleep(Timer::At(9_000))], &STRIDES),
++            Next::Hop { to: 4_100 }
 +        );
 +    }
 +
@@ -1777,3 +1797,47 @@ index 0000000000000000000000000000000000000000..4827e86c53de666ecc5302057bc0fc10
 +        assert!(owed(&queue(0, 0, 0), 0x9000, 0xa000, SIZE, true));
 +    }
 +}
+diff --git a/worker/vmm/src/vm/virtio/transport_tests.rs b/worker/vmm/src/vm/virtio/transport_tests.rs
+index 4cea7730165db7e6d62e17368aa585e8879f8f2d..2a9861bc7ee99a438d208dd9d0131fa9614f5023 100644
+--- a/worker/vmm/src/vm/virtio/transport_tests.rs
++++ b/worker/vmm/src/vm/virtio/transport_tests.rs
+@@ -163,6 +163,39 @@ fn started(transport: &mut Transport, desc: u64) {
+     );
+ }
+ 
++/// The rings of queue 0 are where [`started`] puts them, of 16 entries.
++#[test]
++fn a_disk_owes_the_machine_an_answer_until_the_machine_took_it_and_no_other_device_does() {
++    let (requests, taken, answers) = (0x2002, 0x2004 + 2 * 16, 0x3002);
++    for (kind, owes) in [(saved::Kind::Block, true), (saved::Kind::Net, false)] {
++        let memory = memory();
++        let set = |at: u64, value: u16| {
++            memory
++                .write_obj(value.to_le(), GuestAddress(at))
++                .expect("the ring is written");
++        };
++        let label = Label {
++            kind,
++            name: String::from("one"),
++        };
++        let mut transport = transport_of(
++            label,
++            &Default::default(),
++            &Default::default(),
++            memory.clone(),
++        );
++        set(requests, 1);
++        assert!(!transport.owes(), "it is not started");
++        started(&mut transport, 0x1000);
++        transport.driver_features = RING_EVENT_IDX;
++        assert_eq!(transport.owes(), owes, "it was asked");
++        set(answers, 1);
++        assert_eq!(transport.owes(), owes, "it answered");
++        set(taken, 1);
++        assert!(!transport.owes(), "the machine took the answer");
++    }
++}
++
+ /// A queue address written once the driver is ok is ignored: the device
+ /// is paused, saved, taken up again and restored as it was set.
+ #[test]

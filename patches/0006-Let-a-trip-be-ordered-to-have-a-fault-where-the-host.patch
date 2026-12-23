@@ -14,28 +14,28 @@ They are refused unless root made /run/virtax/skip-faults on the host.
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 
 diff --git a/worker/vmm/src/orders/later.rs b/worker/vmm/src/orders/later.rs
-index 9b272500c55074ba46f05cb4055f9110a9d4f3de..ef13c9b2dc591fb33ff6188e1b365a738f5a8033 100644
+index 433b2614f7789c349030a7267ab2f20f9607f9b9..4cd95ab91a45c9e232307740779ab3caead5d713 100644
 --- a/worker/vmm/src/orders/later.rs
 +++ b/worker/vmm/src/orders/later.rs
-@@ -9,6 +9,7 @@ use tokio_stream::{Stream, StreamExt};
- use tonic::Status;
+@@ -10,6 +10,7 @@ use tonic::Status;
  
  use crate::proto;
+ use crate::vm::Ending;
 +use crate::vm::skip::faults::Fault;
- use crate::vm::skip::{End, FARTHEST, LONGEST_STRIDE, Told, Trip};
+ use crate::vm::skip::{End, FARTHEST, LONGEST_STRIDE, SHORTEST_STRIDE, Told, Trip};
  
  pub mod wire {
-@@ -25,6 +26,9 @@ const STOP: &str = "/virtax.init.Init/Stop";
+@@ -26,6 +27,9 @@ const STOP: &str = "/virtax.init.Init/Stop";
  /// How long a trip may take that does not say.
  const WITHIN: Duration = Duration::from_secs(30 * 60);
  
 +/// A host with this file, of root's own, allows a trip to have a fault.
 +const ALLOWED: &str = "/run/virtax/skip-faults";
 +
- pub const NOT_A_COPY: &str =
-     "this machine is not a copy of another: skipping cannot be undone, so it is refused";
- 
-@@ -140,10 +144,13 @@ impl Order {
+ /// virtax.init.CallRequest, by which a guest service is called.
+ #[derive(Clone, PartialEq, prost::Message)]
+ pub struct Asked {
+@@ -138,10 +142,13 @@ impl Order {
              }
          }
          let said = said.unwrap_or_default();
@@ -51,7 +51,7 @@ index 9b272500c55074ba46f05cb4055f9110a9d4f3de..ef13c9b2dc591fb33ff6188e1b365a73
          let (span, stride) = (
              Duration::from_nanos(request.span_ns),
              Duration::from_nanos(request.stride_ns),
-@@ -160,7 +167,10 @@ impl Order {
+@@ -159,7 +166,10 @@ impl Order {
                  LONGEST_STRIDE.as_secs()
              )));
          }
@@ -63,7 +63,7 @@ index 9b272500c55074ba46f05cb4055f9110a9d4f3de..ef13c9b2dc591fb33ff6188e1b365a73
              return Err(Status::failed_precondition(
                  "this host does not allow a trip to have a fault",
              ));
-@@ -172,6 +182,7 @@ impl Order {
+@@ -171,6 +181,7 @@ impl Order {
                  0 => WITHIN,
                  ms => Duration::from_millis(ms),
              },
@@ -72,10 +72,10 @@ index 9b272500c55074ba46f05cb4055f9110a9d4f3de..ef13c9b2dc591fb33ff6188e1b365a73
          Ok(Self {
              trip: (!span.is_zero()).then_some(trip),
 diff --git a/worker/vmm/src/orders/later/tests.rs b/worker/vmm/src/orders/later/tests.rs
-index 83404ee7535332dd63b40b97f3cff6a573fa485c..059561b72eae764702cbfc5ab96ba5e7d5e58988 100644
+index 70adc187b02f0c91afb24c57138f74d7902e9186..f6290a4af092aaef0ebb84556c0cd0e55e73d9f7 100644
 --- a/worker/vmm/src/orders/later/tests.rs
 +++ b/worker/vmm/src/orders/later/tests.rs
-@@ -170,7 +170,7 @@ fn order(change: impl FnOnce(&mut wire::SkipRequest)) -> Result<Order, Status> {
+@@ -190,7 +190,7 @@ fn order(change: impl FnOnce(&mut wire::SkipRequest)) -> Result<Order, Status> {
          ..Default::default()
      };
      change(&mut request);
@@ -84,8 +84,8 @@ index 83404ee7535332dd63b40b97f3cff6a573fa485c..059561b72eae764702cbfc5ab96ba5e7
  }
  
  #[test]
-@@ -182,6 +182,20 @@ fn what_no_machine_bears_is_refused() {
-     assert!(order(|asked| asked.stride_ns = 400 * S + 1).is_err());
+@@ -204,6 +204,20 @@ fn what_no_machine_bears_is_refused() {
+     assert!(order(|asked| asked.stride_ns = S / 100 - 1).is_err());
  }
  
 +#[test]
@@ -138,13 +138,13 @@ index d89a0089294ea8f7e2395aeb8c60f3271ac46986..0f260e79a9068f923e68cffebaa67580
      }
  }
 diff --git a/worker/vmm/src/vm/arch/x86_64/clocks.rs b/worker/vmm/src/vm/arch/x86_64/clocks.rs
-index a564073312e40f707ef410d925da038939155a70..17429409eb1ce4a023d07cf41cc3410e705a5f6d 100644
+index cd44e518eb500b7d53f961679f2d3c7926050b57..4d664ac99e32e7314a32c2073faf911f1bed6d93 100644
 --- a/worker/vmm/src/vm/arch/x86_64/clocks.rs
 +++ b/worker/vmm/src/vm/arch/x86_64/clocks.rs
-@@ -14,6 +14,7 @@ use kvm_bindings::{
- use kvm_ioctls::{VcpuFd, VmFd};
+@@ -15,6 +15,7 @@ use kvm_ioctls::{VcpuFd, VmFd};
  
- use crate::vm::hold::Held;
+ use super::state::TSC_DEADLINE;
+ use crate::vm::hold::{Held, PATIENCE};
 +use crate::vm::skip::faults::Fault;
  use crate::vm::skip::rules::{Cpu, Rest, Timer};
  
@@ -158,7 +158,7 @@ index a564073312e40f707ef410d925da038939155a70..17429409eb1ce4a023d07cf41cc3410e
  
  /// Ticks of a clock and the time they take, by its rate in ticks a
  /// millisecond.
-@@ -207,6 +210,21 @@ impl Clocks {
+@@ -229,6 +232,21 @@ impl Clocks {
          Ok(Some(clocks))
      }
  
@@ -180,7 +180,7 @@ index a564073312e40f707ef410d925da038939155a70..17429409eb1ce4a023d07cf41cc3410e
      pub fn ticks(&self, time: Duration) -> u64 {
          self.rate.ticks(time)
      }
-@@ -275,7 +293,14 @@ impl Clocks {
+@@ -288,7 +306,14 @@ impl Clocks {
      /// the host, which its kernel does not take for a processor that hangs.
      ///
      /// An error while the machine is [`Held::halfway`] leaves it there.
@@ -196,7 +196,7 @@ index a564073312e40f707ef410d925da038939155a70..17429409eb1ce4a023d07cf41cc3410e
          for (id, (seen, put)) in self.seen.iter().zip(&self.offsets).enumerate() {
              anyhow::ensure!(
                  seen.0 == *put,
-@@ -288,8 +313,10 @@ impl Clocks {
+@@ -303,8 +328,10 @@ impl Clocks {
              "KVM's clock no longer runs by the TSC: flags {:#x}",
              read.kvm.flags
          );
@@ -209,8 +209,8 @@ index a564073312e40f707ef410d925da038939155a70..17429409eb1ce4a023d07cf41cc3410e
          }
          let moves: Vec<(u64, u64)> = self
              .offsets
-@@ -301,6 +328,10 @@ impl Clocks {
-         held.each(PATIENCE, |id| {
+@@ -316,22 +343,29 @@ impl Clocks {
+         held.each(MOVING, |id| {
              let (offset, deadline) = moves[id];
              move |vcpu: &VcpuFd| {
 +                anyhow::ensure!(
@@ -220,19 +220,24 @@ index a564073312e40f707ef410d925da038939155a70..17429409eb1ce4a023d07cf41cc3410e
                  set_offset(vcpu, offset)?;
                  if long {
                      // SAFETY: a vcpu's own descriptor; the request takes no argument. Refused where the machine has no paravirtual clock.
-@@ -308,7 +339,7 @@ impl Clocks {
+                     unsafe { libc::ioctl(vcpu.as_raw_fd(), KVMCLOCK_CTRL as _, 0) };
                  }
-                 // By the TSC as it now is: one armed before it was moved goes
-                 // off at the host's time it was armed for.
--                if deadline == 0 {
-+                if deadline == 0 || !fault.arms(id == last) {
-                     Ok(())
-                 } else {
-                     arm(vcpu, deadline)
-@@ -317,7 +348,9 @@ impl Clocks {
+-                // By the TSC as it now is: one armed before it was moved may
+-                // go off at the host's time it was armed for.
+                 if deadline == 0 {
+-                    Ok(())
+-                } else {
+-                    arm(vcpu, deadline)
++                    return Ok(());
+                 }
++                // By the TSC as it now is: one armed before it was moved may
++                // go off at the host's time it was armed for, or not, as KVM
++                // times it. One that is left behind goes off at that time.
++                let late = if fault.arms(id == last) { 0 } else { by };
++                arm(vcpu, deadline.wrapping_add(late))
+             }
          })?
          .context("the processors did not move their clocks in time")?;
-         self.untied += u64::from(!read.tied);
 -        self.put(read)?;
 +        if fault != Fault::NoClock {
 +            self.put(read)?;
@@ -242,7 +247,7 @@ index a564073312e40f707ef410d925da038939155a70..17429409eb1ce4a023d07cf41cc3410e
      }
 diff --git a/worker/vmm/src/vm/skip/faults.rs b/worker/vmm/src/vm/skip/faults.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..61a253021906fa6b4458c92ade9b1862501cbbb0
+index 0000000000000000000000000000000000000000..f0f94a2a5d76bf890ca75e0fc330b2df97b7507c
 --- /dev/null
 +++ b/worker/vmm/src/vm/skip/faults.rs
 @@ -0,0 +1,53 @@
@@ -260,9 +265,9 @@ index 0000000000000000000000000000000000000000..61a253021906fa6b4458c92ade9b1862
 +    NoClock,
 +    /// The last processor's TSC is left behind.
 +    OneProcessor,
-+    /// No timer is armed again once its TSC was moved.
++    /// Every timer goes off as much later as its TSC was moved on.
 +    NoDeadline,
-+    /// The last processor's timer is not.
++    /// The last processor's timer does.
 +    NoDeadlineOnLast,
 +    /// What the disks owe the machine is not minded.
 +    Disk,
@@ -294,25 +299,91 @@ index 0000000000000000000000000000000000000000..61a253021906fa6b4458c92ade9b1862
 +        })
 +    }
 +
-+    /// Whether a processor's timer is armed again.
++    /// Whether a processor's timer is armed again for the time it had.
 +    pub fn arms(self, last: bool) -> bool {
 +        self != Self::NoDeadline && !(last && self == Self::NoDeadlineOnLast)
 +    }
 +}
 diff --git a/worker/vmm/src/vm/skip/kvm_tests.rs b/worker/vmm/src/vm/skip/kvm_tests.rs
-index 6f303ab6ecdef445c53fecc1baaa5d12f3045bd0..25f58acde5b01e34c991daca2fec6a4c8d9c9a2c 100644
+index c28c8fa10b81af6e76ce0091108474fb66916611..a2337ed9977b97a17a24b0c07b9c81b44fef2374 100644
 --- a/worker/vmm/src/vm/skip/kvm_tests.rs
 +++ b/worker/vmm/src/vm/skip/kvm_tests.rs
-@@ -21,6 +21,7 @@ const HOUR: Trip = Trip {
+@@ -24,6 +24,7 @@ const HOUR: Trip = Trip {
      span: Duration::from_secs(3600),
      stride: None,
      within: Duration::from_secs(60),
 +    fault: Fault::None,
  };
+ const QUARTER: Trip = Trip {
+     span: Duration::from_secs(900),
+@@ -239,6 +240,65 @@ fn a_machine_that_sleeps_is_moved_on_with_all_its_clocks() {
+     }
+ }
  
- /// Each part is dropped before what it needs.
++/// Of a machine of one processor: a check of two is one of the whole vmm.
++#[test]
++#[ignore = "needs /dev/kvm"]
++fn a_fault_breaks_what_it_is_named_for_and_nothing_else() {
++    for fault in [
++        Fault::None,
++        Fault::Overshoot,
++        Fault::NoClock,
++        Fault::NoDeadline,
++        Fault::NoDeadlineOnLast,
++        Fault::NotAhead,
++    ] {
++        let machine = made(DEAD, with_a_timer);
++        std::thread::sleep(Duration::from_millis(100));
++        let (began, before) = (Instant::now(), clock(&machine));
++        let word = last(&sent(&machine, Trip { fault, ..QUARTER }));
++        let (after, took) = (clock(&machine), i128::from(ns(began.elapsed())));
++        assert_eq!((word.end, word.hops), (End::There, 1), "{fault:?} {word:?}");
++        let mut span = 900_000_000_000;
++        if fault == Fault::Overshoot {
++            span += 20_000_000;
++        }
++        let near = |value: i128, wanted: i128, off: i128| {
++            assert!(
++                (wanted - off..=wanted + off).contains(&value),
++                "{fault:?}: {value}, not {wanted}, {took} {word:?}"
++            );
++        };
++        let nearer = before.left - after.left;
++        match fault {
++            Fault::NoDeadline | Fault::NoDeadlineOnLast => near(nearer, 0, took),
++            _ => near(nearer, span, took),
++        }
++        let moved = after.ahead - before.ahead;
++        match fault {
++            Fault::NoClock => near(moved, 0, 100_000),
++            _ => near(moved, span, took),
++        }
++        match fault {
++            Fault::NotAhead => assert_eq!(machine.skip.ahead(), 0),
++            _ => near(machine.skip.ahead().into(), span, took),
++        }
++    }
++}
++
++#[test]
++#[ignore = "needs /dev/kvm"]
++fn a_machine_whose_clocks_were_moved_in_part_runs_no_more_and_is_not_saved() {
++    let machine = made(DEAD, with_a_timer);
++    let trip = Trip {
++        fault: Fault::Refused,
++        ..QUARTER
++    };
++    let word = last(&sent(&machine, trip));
++    assert_eq!((word.end, word.hops), (End::Broken, 0), "{word:?}");
++    assert!(machine.processors.gate().whole().is_err());
++    assert!(machine.skip.start(QUARTER, Box::new(|_| true)).is_err());
++}
++
+ /// And the next trip may begin as soon as the last word is out.
+ #[test]
+ #[ignore = "needs /dev/kvm"]
 diff --git a/worker/vmm/src/vm/skip/mod.rs b/worker/vmm/src/vm/skip/mod.rs
-index a2b1127f19eeb39578125f8a8a37644b92a5b2ec..131fbbcd1cd0c78388a66faa67f591e46e445730 100644
+index 5a6ba8a28d3eee30cba91e659582fc4f8299f48c..496a9c98cdabd62d149ca3cd8f056708b5df95b6 100644
 --- a/worker/vmm/src/vm/skip/mod.rs
 +++ b/worker/vmm/src/vm/skip/mod.rs
 @@ -4,6 +4,7 @@
@@ -323,7 +394,7 @@ index a2b1127f19eeb39578125f8a8a37644b92a5b2ec..131fbbcd1cd0c78388a66faa67f591e4
  #[cfg(test)]
  mod kvm_tests;
  pub mod patience;
-@@ -26,6 +27,7 @@ use super::hold::{Held, Hold, Stopped};
+@@ -26,6 +27,7 @@ use super::hold::{Held, Hold, PATIENCE, Stopped};
  use super::vcpu::Wanted;
  use super::{Ending, pci};
  use asleep::{Asleep, Unpolled};
@@ -331,7 +402,7 @@ index a2b1127f19eeb39578125f8a8a37644b92a5b2ec..131fbbcd1cd0c78388a66faa67f591e4
  use patience::{GivenUp, Noted, Patience};
  use rules::{Look, Next, Stay, Way};
  use spread::Spread;
-@@ -63,6 +65,7 @@ pub struct Trip {
+@@ -64,6 +66,7 @@ pub struct Trip {
      pub stride: Option<Duration>,
      /// How long it may take.
      pub within: Duration,
@@ -339,7 +410,7 @@ index a2b1127f19eeb39578125f8a8a37644b92a5b2ec..131fbbcd1cd0c78388a66faa67f591e4
  }
  
  #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-@@ -103,7 +106,7 @@ pub struct Told {
+@@ -105,7 +108,7 @@ pub struct Told {
  }
  
  /// Always all of them, so that none that is missing is taken for a nought.
@@ -348,7 +419,7 @@ index a2b1127f19eeb39578125f8a8a37644b92a5b2ec..131fbbcd1cd0c78388a66faa67f591e4
      "tsc_khz",
      "looks",
      "late",
-@@ -114,6 +117,7 @@ const FIGURES: [&str; 10] = [
+@@ -116,6 +119,7 @@ const FIGURES: [&str; 10] = [
      "hop_held_ns_p99",
      "hop_held_ns_p100",
      "hop_farthest_ns",
@@ -356,7 +427,7 @@ index a2b1127f19eeb39578125f8a8a37644b92a5b2ec..131fbbcd1cd0c78388a66faa67f591e4
  ];
  
  impl Told {
-@@ -297,6 +301,8 @@ struct Run {
+@@ -289,6 +293,8 @@ struct Run {
      now: u64,
      hops: u64,
      farthest: u64,
@@ -365,7 +436,7 @@ index a2b1127f19eeb39578125f8a8a37644b92a5b2ec..131fbbcd1cd0c78388a66faa67f591e4
      stayed: BTreeMap<&'static str, u64>,
      looks: u64,
      late: u64,
-@@ -328,6 +334,7 @@ impl Run {
+@@ -320,6 +326,7 @@ impl Run {
              now: 0,
              hops: 0,
              farthest: 0,
@@ -373,7 +444,7 @@ index a2b1127f19eeb39578125f8a8a37644b92a5b2ec..131fbbcd1cd0c78388a66faa67f591e4
              stayed: BTreeMap::new(),
              looks: 0,
              late: 0,
-@@ -353,6 +360,9 @@ impl Run {
+@@ -345,6 +352,9 @@ impl Run {
          let Some(asleep) = Asleep::of(held, PATIENCE)? else {
              return Ok(());
          };
@@ -383,7 +454,7 @@ index a2b1127f19eeb39578125f8a8a37644b92a5b2ec..131fbbcd1cd0c78388a66faa67f591e4
          let Some(clocks) = Clocks::learn(&self.reach.vm, held)? else {
              return Ok(());
          };
-@@ -395,6 +405,7 @@ impl Run {
+@@ -387,6 +397,7 @@ impl Run {
              ("hop_held_ns_p99", self.held.at(99)),
              ("hop_held_ns_p100", self.held.at(100)),
              ("hop_farthest_ns", self.farthest),
@@ -391,7 +462,7 @@ index a2b1127f19eeb39578125f8a8a37644b92a5b2ec..131fbbcd1cd0c78388a66faa67f591e4
          ]);
          let mut gone_ns = 0;
          if let Some(learnt) = &self.learnt {
-@@ -542,7 +553,7 @@ impl Run {
+@@ -534,7 +545,7 @@ impl Run {
          let look = Look {
              now: sight.now,
              cpus: &sight.cpus,
@@ -400,7 +471,7 @@ index a2b1127f19eeb39578125f8a8a37644b92a5b2ec..131fbbcd1cd0c78388a66faa67f591e4
          };
          let way = Way {
              until: learnt.until,
-@@ -555,16 +566,22 @@ impl Run {
+@@ -547,16 +558,22 @@ impl Run {
              Next::Stay(why) => return Ok(Step::Stayed(why)),
              Next::Hop { to } => to,
          };

@@ -1,11 +1,12 @@
 #!/bin/bash
 # Builds virtax-vmm of virtax v0.1.17, or of VIRTAX_VERSION, with patches/ on
-# Linux x86-64, and with --test runs its unit tests too, some of which need
-# KVM. TREE is fetched when it is not there. Needs git, curl, make, gcc,
-# rustup's cargo and the headers of the running kernel: virtax's host module
-# is among what the vmm is built with, and so is Zig, which is fetched into
-# TREE/target when it is not on the PATH. The tests need erofs-utils as well.
-#   tools/build TREE OUT [--test]
+# Linux x86-64. With --test runs its unit tests too, some of which need KVM,
+# and with --each lints and tests it after each patch alone. TREE is fetched
+# when it is not there. Needs git, curl, make, gcc, rustup's cargo and the
+# headers of the running kernel: virtax's host module is among what the vmm is
+# built with, and so is Zig, which is fetched into TREE/target when it is not
+# on the PATH. The tests need erofs-utils as well.
+#   tools/build TREE OUT [--test | --each]
 set -euo pipefail
 version=${VIRTAX_VERSION:-0.1.17}
 export VIRTAX_VERSION=$version
@@ -45,16 +46,35 @@ cd "$tree"
 # The release's own fat LTO takes many times as long and changes nothing here.
 export CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 CARGO_INCREMENTAL=0
 export VIRTAX_RELEASE=$version VIRTAX_COMMIT=later
+# The vmm's own tests, and those of skipping that need KVM, which are left out
+# otherwise. Each of these must have run.
+tested() {
+    cargo test --release --locked --package virtax-vmm --lib
+    local tests=worker/vmm/src/vm/skip/kvm_tests.rs said=$tree/target/kvm-tests ran wanted
+    [ -e "$tests" ] || return 0
+    (
+        [ -w /dev/kvm ] || export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER=sudo
+        cargo test --release --locked --package virtax-vmm --lib vm::skip::kvm_tests -- --ignored
+    ) | tee "$said"
+    ran=$(grep -c '^test vm::skip::kvm_tests::.* ok$' "$said" || true)
+    wanted=$(grep -c '#\[ignore' "$tests")
+    [ "$ran" = "$wanted" ] || { echo "$ran of the $wanted tests with KVM ran" >&2; exit 1; }
+}
+
 # A file that a patch changed may be older than what was built from it before.
 cargo clean --release --locked --package virtax-vmm
+if [ "${3:-}" = --each ]; then
+    last=$(git rev-parse HEAD)
+    for patch in $(git rev-list --reverse "v$version..$last"); do
+        git checkout -q "$patch"
+        git log -1 --format='== %s'
+        cargo fmt --package virtax-vmm --check
+        cargo clippy --release --locked --package virtax-vmm --all-targets -- -D warnings
+        tested
+    done
+    git checkout -q "$last"
+fi
 cargo build --release --locked --package virtax-vmm
 install -m 755 target/release/virtax-vmm "$out/virtax-vmm"
-if [ "${3:-}" = --test ]; then
-    cargo test --release --locked --package virtax-vmm --lib
-    # Left out of the above, as all that need KVM are.
-    [ -w /dev/kvm ] || export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER=sudo
-    cargo test --release --locked --package virtax-vmm --lib vm::skip::kvm_tests -- --ignored | tee "$tree/target/kvm-tests"
-    ran=$(grep -c '^test vm::skip::kvm_tests::.* ok$' "$tree/target/kvm-tests" || true)
-    [ "$ran" = "$(grep -c '#\[ignore' worker/vmm/src/vm/skip/kvm_tests.rs)" ] || { echo "only $ran of the tests with KVM ran" >&2; exit 1; }
-fi
+if [ "${3:-}" = --test ]; then tested; fi
 sha256sum "$out/virtax-vmm"

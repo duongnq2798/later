@@ -35,10 +35,10 @@ index 1a0717046c537891bfd6b148dee4e23e6e9b1031..cf6fb27611dd62ea18fb2fb630e8d96a
  
 diff --git a/worker/vmm/proto/later/later.proto b/worker/vmm/proto/later/later.proto
 new file mode 100644
-index 0000000000000000000000000000000000000000..50f04672fe6373daa9c114538216db97533f580e
+index 0000000000000000000000000000000000000000..c30e89f1bb29c2ecb83d7e66acbc95da16ae2750
 --- /dev/null
 +++ b/worker/vmm/proto/later/later.proto
-@@ -0,0 +1,63 @@
+@@ -0,0 +1,65 @@
 +syntax = "proto3";
 +
 +package later;
@@ -56,15 +56,16 @@ index 0000000000000000000000000000000000000000..50f04672fe6373daa9c114538216db97
 +  // whether a trip is under way.
 +  uint64 span_ns = 1;
 +  // 0: from timer to timer, each of which goes off when it is due. Or this
-+  // far at a time, at most 400 s, past the timers on the way, which then go
-+  // off late.
++  // far at a time, from 10 ms to 400 s, past the timers on the way, which then
++  // go off late.
 +  uint64 stride_ns = 2;
 +  // How long the trip may take. 0 stands for half an hour.
 +  uint64 within_ms = 3;
 +  // A fault for the trip to have, to see that a check of it finds it. Refused
 +  // unless the host allows it.
 +  uint32 fault = 4;
-+  // Takes a machine that is not known to be a copy of another.
++  // Takes a machine that is not known to be a copy of another: an original,
++  // or a copy that was given the address of the one it was made of.
 +  bool own_risk = 5;
 +}
 +
@@ -97,13 +98,14 @@ index 0000000000000000000000000000000000000000..50f04672fe6373daa9c114538216db97
 +  uint64 gone_ns = 4;
 +  uint64 real_ns = 5;
 +  uint64 hops = 6;
-+  // How often the machine was found awake or not to be moved, by why.
++  // How often the machine was held and yet not moved on, by why. One that is
++  // seen to be awake is not held, and not counted.
 +  map<string, uint64> stayed = 7;
 +  // What a check of the skipping itself goes by.
 +  map<string, uint64> figures = 8;
 +}
 diff --git a/worker/vmm/src/orders.rs b/worker/vmm/src/orders.rs
-index 9df44643ae9926507567d6275f90b3383cf037c8..48a074923b3271f783586bd051d87fc9ab41cdbb 100644
+index 9df44643ae9926507567d6275f90b3383cf037c8..e390a13a1a8fa340de501fa224a61762fcd3c7ef 100644
 --- a/worker/vmm/src/orders.rs
 +++ b/worker/vmm/src/orders.rs
 @@ -6,7 +6,7 @@ use std::time::Duration;
@@ -123,33 +125,63 @@ index 9df44643ae9926507567d6275f90b3383cf037c8..48a074923b3271f783586bd051d87fc9
  };
  
  const CONSOLE_BACKLOG: usize = 4096;
-@@ -868,6 +869,11 @@ impl Shared {
+@@ -57,6 +58,9 @@ struct Shared {
+     changes: watch::Sender<proto::HoldingAnswer>,
+     out: mpsc::UnboundedSender<Vec<u8>>,
+     runs: std::sync::atomic::AtomicU64,
++    /// How many calls ready the machine for a capture or a stop: it is sent
++    /// on no trip meanwhile.
++    readying: std::sync::atomic::AtomicUsize,
+     telemetry: Option<virtax_program::telemetry::VmmSink>,
+ }
+ 
+@@ -568,6 +572,7 @@ impl Orders {
+                 changes,
+                 out,
+                 runs: std::sync::atomic::AtomicU64::new(0),
++                readying: Default::default(),
+                 telemetry,
+             }),
+             console,
+@@ -868,6 +873,8 @@ impl Shared {
          let Some(vm) = vm else {
              return;
          };
-+        match &ending {
-+            Ending::PowerOff => vm.skip().end(End::Off, "the machine powered itself off"),
-+            Ending::Reset => vm.skip().end(End::Stopped, "the machine restarted itself"),
-+            Ending::Crash(reason) => vm.skip().end(End::Broken, reason),
-+        }
++        let (end, why) = later::last_word(&ending);
++        vm.skip().end(end, why);
          self.let_go(run, vm);
          let mut holding = lock(&self.holding);
          let Holding::Busy(held) = &mut *holding else {
-@@ -972,6 +978,62 @@ impl Drop for Ended<'_> {
+@@ -972,6 +979,82 @@ impl Drop for Ended<'_> {
      }
  }
  
++/// While the machine is readied for a capture or a stop.
++struct Readying(Arc<Shared>);
++
++impl Drop for Readying {
++    fn drop(&mut self) {
++        self.0
++            .readying
++            .fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
++    }
++}
++
 +impl Orders {
 +    /// Ends the trip the machine is on, if it is on one, and lets its time go
-+    /// by as the host's.
-+    async fn still(&self, why: &'static str) -> Result<(), Status> {
++    /// by as the host's until what this gives is dropped.
++    async fn still(&self, why: &'static str) -> Result<Readying, Status> {
++        self.shared
++            .readying
++            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
++        let readying = Readying(self.shared.clone());
 +        self.blocking(move |shared| {
 +            if let Holding::Busy(held) = &*lock(&shared.holding)
 +                && let Some(vm) = &held.vm
 +            {
 +                vm.skip().end(End::Stopped, why);
 +            }
-+            Ok(())
++            Ok(readying)
 +        })
 +        .await
 +    }
@@ -180,8 +212,13 @@ index 9df44643ae9926507567d6275f90b3383cf037c8..48a074923b3271f783586bd051d87fc9
 +            if held.phase != Phase::Running {
 +                return Err(wrong_phase(held.phase));
 +            }
-+            if !order.may_skip(vm.is_copy()) {
-+                return Err(Status::failed_precondition(later::NOT_A_COPY));
++            let readying = shared.readying.load(std::sync::atomic::Ordering::SeqCst);
++            if let Some(why) = order.refused(later::Found {
++                copy: vm.is_copy(),
++                readied: readying > 0,
++                throttled: vm.is_throttled(),
++            }) {
++                return Err(Status::failed_precondition(why));
 +            }
 +            vm.skip()
 +                .start(trip, Box::new(move |told| tell.send(told).is_ok()))
@@ -198,15 +235,33 @@ index 9df44643ae9926507567d6275f90b3383cf037c8..48a074923b3271f783586bd051d87fc9
  type Answers<T> = Pin<Box<dyn Stream<Item = Result<T, Status>> + Send>>;
  
  /// Whether a call failed on its way to init rather than in init.
-@@ -1306,6 +1368,7 @@ impl vmm_server::Vmm for Orders {
+@@ -982,6 +1065,7 @@ fn broken(status: &Status) -> bool {
+     )
+ }
+ 
++/// The answers until they end or this vmm is told to stop.
+ fn until_stopped<T: Send + 'static>(
+     answers: impl Stream<Item = Result<T, Status>> + Send + 'static,
+     stopping: &CancellationToken,
+@@ -994,7 +1078,8 @@ fn until_stopped<T: Send + 'static>(
+             None
+         }
+     });
+-    Box::pin(answers.map(Some).merge(stopped).map_while(|answer| answer))
++    let answers = answers.map(Some).chain(tokio_stream::once(None));
++    Box::pin(answers.merge(stopped).map_while(|answer| answer))
+ }
+ 
+ #[tonic::async_trait]
+@@ -1306,6 +1391,7 @@ impl vmm_server::Vmm for Orders {
          &self,
          request: Request<proto::StopRequest>,
      ) -> Result<Response<proto::Busy>, Status> {
-+        self.still("the machine is being stopped").await?;
++        let _readying = self.still("the machine is being stopped").await?;
          let grace = request
              .into_inner()
              .grace
-@@ -1519,6 +1582,21 @@ impl vmm_server::Vmm for Orders {
+@@ -1519,6 +1605,22 @@ impl vmm_server::Vmm for Orders {
          &self,
          request: Request<Streaming<proto::CallRequest>>,
      ) -> Result<Response<Answers<proto::Characters>>, Status> {
@@ -215,20 +270,21 @@ index 9df44643ae9926507567d6275f90b3383cf037c8..48a074923b3271f783586bd051d87fc9
 +            .get::<virtax_program::telemetry::grpc::ExtractedContext>()
 +            .map(|cx| cx.0.clone());
 +        let (meant, said) = later::meant(request.into_inner()).await?;
-+        match meant {
-+            later::Meant::Machine => {}
-+            later::Meant::Readying => {
++        // Until init answered, which it does once the machine is ready.
++        let _readying = match meant {
++            later::Meant::Machine => None,
++            later::Meant::Readying => Some(
 +                self.still("the machine is being captured or stopped")
-+                    .await?;
-+            }
++                    .await?,
++            ),
 +            later::Meant::Order(asked) => {
 +                return self.later(later::Order::read(asked, said).await?).await;
 +            }
-+        }
++        };
          let (run, channel) = self
              .blocking(|shared| {
                  let mut holding = lock(&shared.holding);
-@@ -1542,11 +1620,7 @@ impl vmm_server::Vmm for Orders {
+@@ -1542,11 +1644,7 @@ impl vmm_server::Vmm for Orders {
                  Ok((held.run, channel))
              })
              .await?;
@@ -241,7 +297,7 @@ index 9df44643ae9926507567d6275f90b3383cf037c8..48a074923b3271f783586bd051d87fc9
          if let Err(status) = &called
              && broken(status)
          {
-@@ -1905,6 +1979,8 @@ fn no_such_device(name: &str) -> Status {
+@@ -1905,6 +2003,8 @@ fn no_such_device(name: &str) -> Status {
      )
  }
  
@@ -252,10 +308,10 @@ index 9df44643ae9926507567d6275f90b3383cf037c8..48a074923b3271f783586bd051d87fc9
  
 diff --git a/worker/vmm/src/orders/later.rs b/worker/vmm/src/orders/later.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..9b272500c55074ba46f05cb4055f9110a9d4f3de
+index 0000000000000000000000000000000000000000..433b2614f7789c349030a7267ab2f20f9607f9b9
 --- /dev/null
 +++ b/worker/vmm/src/orders/later.rs
-@@ -0,0 +1,227 @@
+@@ -0,0 +1,254 @@
 +//! The order to skip a machine's idle time. It comes as a call to a guest
 +//! service named `later`, which control and the worker pass on like any other,
 +//! and is answered here: it never reaches the machine.
@@ -267,7 +323,8 @@ index 0000000000000000000000000000000000000000..9b272500c55074ba46f05cb4055f9110
 +use tonic::Status;
 +
 +use crate::proto;
-+use crate::vm::skip::{End, FARTHEST, LONGEST_STRIDE, Told, Trip};
++use crate::vm::Ending;
++use crate::vm::skip::{End, FARTHEST, LONGEST_STRIDE, SHORTEST_STRIDE, Told, Trip};
 +
 +pub mod wire {
 +    tonic::include_proto!("later");
@@ -282,9 +339,6 @@ index 0000000000000000000000000000000000000000..9b272500c55074ba46f05cb4055f9110
 +const STOP: &str = "/virtax.init.Init/Stop";
 +/// How long a trip may take that does not say.
 +const WITHIN: Duration = Duration::from_secs(30 * 60);
-+
-+pub const NOT_A_COPY: &str =
-+    "this machine is not a copy of another: skipping cannot be undone, so it is refused";
 +
 +/// virtax.init.CallRequest, by which a guest service is called.
 +#[derive(Clone, PartialEq, prost::Message)]
@@ -412,9 +466,10 @@ index 0000000000000000000000000000000000000000..9b272500c55074ba46f05cb4055f9110
 +                FARTHEST.as_secs() / 86_400
 +            )));
 +        }
-+        if stride > LONGEST_STRIDE {
++        if !stride.is_zero() && !(SHORTEST_STRIDE..=LONGEST_STRIDE).contains(&stride) {
 +            return Err(Status::invalid_argument(format!(
-+                "a stride is at most {} s: the machine's own clock does not bear a longer one",
++                "a stride is from {} ms to {} s",
++                SHORTEST_STRIDE.as_millis(),
 +                LONGEST_STRIDE.as_secs()
 +            )));
 +        }
@@ -437,9 +492,37 @@ index 0000000000000000000000000000000000000000..9b272500c55074ba46f05cb4055f9110
 +        })
 +    }
 +
-+    /// Whether a machine may be skipped that is, or is not, a copy.
-+    pub fn may_skip(&self, copy: bool) -> bool {
-+        copy || self.own_risk
++    /// Why a running machine is not sent on a trip, if it is not.
++    pub fn refused(&self, machine: Found) -> Option<&'static str> {
++        if !machine.copy && !self.own_risk {
++            Some(
++                "this machine is not a copy of another: skipping cannot be undone, so it is refused",
++            )
++        } else if machine.readied {
++            Some("the machine is being captured or stopped")
++        } else if machine.throttled {
++            Some("the machine's processors are throttled")
++        } else {
++            None
++        }
++    }
++}
++
++/// What a machine is found to be that is to be sent on a trip.
++#[derive(Debug, Clone, Copy)]
++pub struct Found {
++    pub copy: bool,
++    /// Init readies it for a capture or a stop.
++    pub readied: bool,
++    pub throttled: bool,
++}
++
++/// What the caller is told last when the machine ends itself on a trip.
++pub fn last_word(ending: &Ending) -> (End, &str) {
++    match ending {
++        Ending::PowerOff => (End::Off, "the machine powered itself off"),
++        Ending::Reset => (End::Stopped, "the machine restarted itself"),
++        Ending::Crash(reason) => (End::Broken, reason),
 +    }
 +}
 +
@@ -485,11 +568,13 @@ index 0000000000000000000000000000000000000000..9b272500c55074ba46f05cb4055f9110
 +mod tests;
 diff --git a/worker/vmm/src/orders/later/tests.rs b/worker/vmm/src/orders/later/tests.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..83404ee7535332dd63b40b97f3cff6a573fa485c
+index 0000000000000000000000000000000000000000..70adc187b02f0c91afb24c57138f74d7902e9186
 --- /dev/null
 +++ b/worker/vmm/src/orders/later/tests.rs
-@@ -0,0 +1,239 @@
+@@ -0,0 +1,329 @@
 +use std::collections::BTreeMap;
++
++use virtax_init_proto::init;
 +
 +use super::*;
 +
@@ -502,12 +587,16 @@ index 0000000000000000000000000000000000000000..83404ee7535332dd63b40b97f3cff6a5
 +    }
 +}
 +
++const CALLED: &str = "/virtax.init.Init/Call";
++const IS_TOLD: &str = "/virtax.init.Init/Told";
++
++/// What virtax itself says to init to call a guest service.
 +fn asked(service: &str, said: Option<&[u8]>) -> Vec<u8> {
-+    Asked {
++    init::CallRequest {
 +        service: service.into(),
-+        method: SKIP.into(),
-+        said: said.map(|bytes| Chunk {
-+            bytes: bytes.into(),
++        method: "/later.Later/Skip".into(),
++        said: said.map(|bytes| init::Chunk {
++            bytes: bytes.to_vec(),
 +        }),
 +    }
 +    .encode_to_vec()
@@ -532,10 +621,10 @@ index 0000000000000000000000000000000000000000..83404ee7535332dd63b40b97f3cff6a5
 +    let other = asked("shop", Some(b"one"));
 +    for call in [
 +        vec![],
-+        vec![message(CALL, None)],
-+        vec![message(CALL, Some(&other)), message("", Some(b"two"))],
++        vec![message(CALLED, None)],
++        vec![message(CALLED, Some(&other)), message("", Some(b"two"))],
 +        vec![
-+            message(CALL, None),
++            message(CALLED, None),
 +            message("", Some(&other)),
 +            message("", Some(b"two")),
 +            message("", None),
@@ -545,7 +634,7 @@ index 0000000000000000000000000000000000000000..83404ee7535332dd63b40b97f3cff6a5
 +            message("/virtax.init.Init/Exec", None),
 +            message("", Some(b"ls")),
 +        ],
-+        vec![message(CALL, None), message("", Some(b"\xff\xff"))],
++        vec![message(CALLED, None), message("", Some(b"\xff\xff"))],
 +    ] {
 +        assert_eq!(heard(&call).await, (Meant::Machine, call));
 +    }
@@ -565,21 +654,35 @@ index 0000000000000000000000000000000000000000..83404ee7535332dd63b40b97f3cff6a5
 +
 +#[tokio::test]
 +async fn a_capture_and_a_stop_are_known_before_init_is_told() {
-+    let moment = |moment| Moment { moment }.encode_to_vec();
++    let moment = |hook: init::Hook| {
++        init::ToldRequest {
++            moment: hook.into(),
++        }
++        .encode_to_vec()
++    };
++    let before = moment(init::Hook::BeforeCapture);
 +    for (call, meant) in [
-+        (vec![message(STOP, None)], Meant::Readying),
-+        (vec![message(TOLD, None)], Meant::Readying),
 +        (
-+            vec![message(TOLD, None), message("", Some(b""))],
++            vec![message("/virtax.init.Init/Stop", None)],
 +            Meant::Readying,
 +        ),
-+        (vec![message(TOLD, Some(&moment(0)))], Meant::Readying),
-+        // A machine that was just started from a point, or woke.
++        (vec![message(IS_TOLD, None)], Meant::Readying),
 +        (
-+            vec![message(TOLD, None), message("", Some(&moment(1)))],
++            vec![message(IS_TOLD, None), message("", Some(b""))],
++            Meant::Readying,
++        ),
++        (vec![message(IS_TOLD, Some(&before))], Meant::Readying),
++        (
++            vec![
++                message(IS_TOLD, None),
++                message("", Some(&moment(init::Hook::AfterStartFromPoint))),
++            ],
 +            Meant::Machine,
 +        ),
-+        (vec![message(TOLD, Some(&moment(2)))], Meant::Machine),
++        (
++            vec![message(IS_TOLD, Some(&moment(init::Hook::AfterWake)))],
++            Meant::Machine,
++        ),
 +    ] {
 +        assert_eq!(heard(&call).await, (meant, call));
 +    }
@@ -599,19 +702,19 @@ index 0000000000000000000000000000000000000000..83404ee7535332dd63b40b97f3cff6a5
 +    // 24.8 days by strides of 400 s, at one's own risk.
 +    let said = bytes("088080d083ae99e7031080c0ee8ed20b18c0ee6d2801");
 +    for call in [
-+        vec![message(CALL, Some(&asked(SERVICE, Some(&said))))],
++        vec![message(CALLED, Some(&asked("later", Some(&said))))],
 +        vec![
-+            message(CALL, None),
-+            message("", Some(&asked(SERVICE, Some(&said)))),
++            message(CALLED, None),
++            message("", Some(&asked("later", Some(&said)))),
 +        ],
 +        vec![
-+            message(CALL, None),
-+            message("", Some(&asked(SERVICE, None))),
++            message(CALLED, None),
++            message("", Some(&asked("later", None))),
 +            message(
 +                "",
 +                Some(
-+                    &Asked {
-+                        said: Some(Chunk {
++                    &init::CallRequest {
++                        said: Some(init::Chunk {
 +                            bytes: said.clone(),
 +                        }),
 +                        ..Default::default()
@@ -634,8 +737,8 @@ index 0000000000000000000000000000000000000000..83404ee7535332dd63b40b97f3cff6a5
 +async fn an_order_with_nothing_said_only_asks() {
 +    for said in [None, Some(&[][..]), Some(&bytes("18e807"))] {
 +        let call = [
-+            message(CALL, None),
-+            message("", Some(&asked(SERVICE, said))),
++            message(CALLED, None),
++            message("", Some(&asked("later", said))),
 +        ];
 +        assert!(ordered(&call).await.unwrap().trip.is_none());
 +    }
@@ -643,12 +746,12 @@ index 0000000000000000000000000000000000000000..83404ee7535332dd63b40b97f3cff6a5
 +
 +#[tokio::test]
 +async fn another_method_of_the_service_is_not_known() {
-+    let other = Asked {
-+        service: SERVICE.into(),
++    let other = init::CallRequest {
++        service: "later".into(),
 +        method: "/later.Later/Back".into(),
 +        said: None,
 +    };
-+    let call = [message(CALL, Some(&other.encode_to_vec()))];
++    let call = [message(CALLED, Some(&other.encode_to_vec()))];
 +    let refused = ordered(&call).await.unwrap_err();
 +    assert_eq!(refused.code(), tonic::Code::Unimplemented);
 +}
@@ -671,27 +774,67 @@ index 0000000000000000000000000000000000000000..83404ee7535332dd63b40b97f3cff6a5
 +    assert!(order(|asked| asked.span_ns = 40 * days + 1).is_err());
 +    assert!(order(|asked| asked.stride_ns = 400 * S).is_ok());
 +    assert!(order(|asked| asked.stride_ns = 400 * S + 1).is_err());
++    assert!(order(|asked| asked.stride_ns = S / 100).is_ok());
++    assert!(order(|asked| asked.stride_ns = S / 100 - 1).is_err());
 +}
 +
 +#[test]
 +fn a_trip_that_does_not_say_how_long_it_may_take_has_half_an_hour() {
 +    let trip = order(|_| ()).unwrap().trip.unwrap();
-+    assert_eq!((trip.within, trip.stride), (WITHIN, None));
++    assert_eq!(
++        (trip.within, trip.stride),
++        (Duration::from_secs(1_800), None)
++    );
 +}
 +
 +#[test]
 +fn an_original_is_refused_unless_at_ones_own_risk() {
-+    assert!(order(|_| ()).unwrap().may_skip(true));
-+    assert!(!order(|_| ()).unwrap().may_skip(false));
-+    let own = order(|asked| asked.own_risk = true).unwrap();
-+    assert!(own.may_skip(false));
++    let refused = |own_risk, copy| {
++        order(|asked| asked.own_risk = own_risk)
++            .unwrap()
++            .refused(Found { copy, ..FREE })
++            .is_some()
++    };
++    assert!(refused(false, false));
++    assert!(!refused(false, true));
++    assert!(!refused(true, false));
 +}
 +
-+/// The same bytes that Google's own library makes of these answers. A nought
-+/// in a map they write each in their own way, which every reader knows.
++const FREE: Found = Found {
++    copy: true,
++    readied: false,
++    throttled: false,
++};
++
 +#[test]
-+fn an_answer_has_these_bytes() {
-+    let going = Told {
++fn a_machine_that_is_readied_for_a_capture_or_throttled_is_refused_at_any_risk() {
++    let own = order(|asked| asked.own_risk = true).unwrap();
++    assert_eq!(own.refused(FREE), None);
++    let readied = Found {
++        readied: true,
++        ..FREE
++    };
++    let throttled = Found {
++        throttled: true,
++        ..FREE
++    };
++    assert!(own.refused(readied).is_some());
++    assert!(own.refused(throttled).is_some());
++}
++
++#[test]
++fn a_machine_that_ends_itself_says_so_last() {
++    let said = |ending| last_word(&ending).0;
++    assert_eq!(said(Ending::PowerOff), End::Off);
++    assert_eq!(said(Ending::Reset), End::Stopped);
++    assert_eq!(
++        last_word(&Ending::Crash("why".into())),
++        (End::Broken, "why")
++    );
++}
++
++fn going(noughts: bool) -> Told {
++    let mut told = Told {
 +        end: End::Going,
 +        why: String::new(),
 +        ahead_ns: 3_600 * S,
@@ -701,6 +844,37 @@ index 0000000000000000000000000000000000000000..83404ee7535332dd63b40b97f3cff6a5
 +        stayed: BTreeMap::from([("near", 3), ("awake", 12)]),
 +        figures: BTreeMap::from([("tsc_khz", 2_595_123), ("looks", 827)]),
 +    };
++    if noughts {
++        told.stayed.insert("disk", 0);
++        told.figures.insert("late", 0);
++    }
++    told
++}
++
++fn said(told: Told) -> Vec<u8> {
++    init::Chunk::decode(answer(told).bytes.as_slice())
++        .unwrap()
++        .bytes
++}
++
++/// Google's own library writes out an entry of a map that is a nought.
++#[test]
++fn an_answer_with_noughts_says_what_googles_library_says() {
++    let ours = said(going(true));
++    let ours_are = "08021880c0e285e3682080d4cde2e66828fb94ebdc0330ac063a090a056177616b65100c\
++         3a060a046469736b3a080a046e656172100342060a046c617465420a0a056c6f6f6b7310\
++         bb06420e0a077473635f6b687a10b3b29e01";
++    let googles = "08021880c0e285e3682080d4cde2e66828fb94ebdc0330ac063a090a056177616b65100c\
++         3a080a046469736b10003a080a046e656172100342080a046c6174651000420a0a056c6f\
++         6f6b7310bb06420e0a077473635f6b687a10b3b29e01";
++    assert_eq!(ours, bytes(ours_are));
++    let read = |bytes: &[u8]| wire::Skipping::decode(bytes).unwrap();
++    assert_eq!(read(&ours), read(&bytes(googles)));
++}
++
++/// The same bytes that Google's own library makes of these answers.
++#[test]
++fn an_answer_has_these_bytes() {
 +    let broken = Told {
 +        end: End::Broken,
 +        why: "KVM's clock is still 1200 ns off after 9 tries".into(),
@@ -713,7 +887,7 @@ index 0000000000000000000000000000000000000000..83404ee7535332dd63b40b97f3cff6a5
 +    };
 +    for (told, hex) in [
 +        (
-+            going,
++            going(false),
 +            "08021880c0e285e3682080d4cde2e66828fb94ebdc0330ac063a090a056177616b65100c\
 +             3a080a046e6561721003420a0a056c6f6f6b7310bb06420e0a077473635f6b687a10b3b2\
 +             9e01",
@@ -724,7 +898,89 @@ index 0000000000000000000000000000000000000000..83404ee7535332dd63b40b97f3cff6a5
 +             2061667465722039207472696573",
 +        ),
 +    ] {
-+        let chunk = Chunk::decode(answer(told).bytes.as_slice()).unwrap();
-+        assert_eq!(chunk.bytes, bytes(hex));
++        assert_eq!(said(told), bytes(hex));
 +    }
 +}
+diff --git a/worker/vmm/src/orders/tests.rs b/worker/vmm/src/orders/tests.rs
+index 72a8724b256d4908ab0ec01f9dc43ef3ea689336..dc12ca91cb5e2e71d68b0eabce95138aa9958348 100644
+--- a/worker/vmm/src/orders/tests.rs
++++ b/worker/vmm/src/orders/tests.rs
+@@ -838,3 +838,48 @@ fn the_msrs_are_said_only_with_a_running_machine_s_build() {
+     with_msrs(&mut taken, vec![0x1db]);
+     assert_eq!(msrs(&taken), Some(Vec::new()));
+ }
++
++/// As the ones to an order to skip do, while the vmm goes on.
++#[tokio::test]
++async fn answers_that_end_are_not_waited_past() {
++    let (say, said) = mpsc::unbounded_channel();
++    let stream = UnboundedReceiverStream::new(said).map(Ok);
++    let answers = until_stopped(stream, &CancellationToken::new());
++    say.send(1).unwrap();
++    drop(say);
++    let all = tokio::time::timeout(Duration::from_secs(5), answers.collect::<Vec<_>>()).await;
++    let all: Vec<i32> = all
++        .expect("they end")
++        .into_iter()
++        .map(Result::unwrap)
++        .collect();
++    assert_eq!(all, [1]);
++}
++
++#[tokio::test]
++async fn answers_that_go_on_end_when_the_vmm_is_told_to_stop() {
++    let stopping = CancellationToken::new();
++    let answers = until_stopped(tokio_stream::pending::<Result<i32, Status>>(), &stopping);
++    stopping.cancel();
++    let all = tokio::time::timeout(Duration::from_secs(5), answers.collect::<Vec<_>>()).await;
++    assert!(all.expect("they end").is_empty());
++}
++
++#[tokio::test]
++async fn a_machine_is_readied_for_as_long_as_what_says_so_is_kept() {
++    let cache = tempfile::tempdir().expect("a directory");
++    let orders = orders_in(cache.path());
++    let readying = || {
++        orders
++            .shared
++            .readying
++            .load(std::sync::atomic::Ordering::SeqCst)
++    };
++    let first = orders.still("one").await.unwrap();
++    let second = orders.still("two").await.unwrap();
++    assert_eq!(readying(), 2);
++    drop(first);
++    assert_eq!(readying(), 1);
++    drop(second);
++    assert_eq!(readying(), 0);
++}
+diff --git a/worker/vmm/src/vm/mod.rs b/worker/vmm/src/vm/mod.rs
+index d11153ad728b14e8db166d42848b978d989d6dbf..312bbace4e5b6a5aba1ad4f68b46301094afc601 100644
+--- a/worker/vmm/src/vm/mod.rs
++++ b/worker/vmm/src/vm/mod.rs
+@@ -1421,6 +1421,10 @@ impl Vm {
+         self.processors.throttle(share);
+     }
+ 
++    pub fn is_throttled(&self) -> bool {
++        self.processors.is_throttled()
++    }
++
+     /// Lets a paused machine's processors run again, once each block whose
+     /// link went down meanwhile is joined again; the names of those that
+     /// cannot be had back, and the machine stays paused.
+diff --git a/worker/vmm/src/vm/vcpu.rs b/worker/vmm/src/vm/vcpu.rs
+index 1e2d257555dfcb43af9e543472816fe1635e0380..b9943c4548787df40ee8ccb3ffddbb9cd5711aa4 100644
+--- a/worker/vmm/src/vm/vcpu.rs
++++ b/worker/vmm/src/vm/vcpu.rs
+@@ -367,6 +367,10 @@ impl Processors {
+         }
+     }
+ 
++    pub fn is_throttled(&self) -> bool {
++        f64::from_bits(self.share.load(std::sync::atomic::Ordering::Relaxed)) < 1.0
++    }
++
+     pub fn vcpus(&self) -> &[Vcpu] {
+         &self.vcpus
+     }

@@ -78,6 +78,27 @@
    "hex": "08021880c0e285e3682080d4cde2e66828fb94ebdc0330ac063a090a056177616b65100c3a080a046469736b10003a080a046e656172100342080a046c6174651000420a0a056c6f6f6b7310bb06420e0a077473635f6b687a10b3b29e01"
   },
   {
+   "name": "on its way, its noughts as the vmm writes them",
+   "fields": {
+    "end": 2,
+    "ahead_ns": 3600000000000,
+    "gone_ns": 3601000000000,
+    "real_ns": 1000000123,
+    "hops": 812,
+    "stayed": {
+     "awake": 12,
+     "near": 3,
+     "disk": 0
+    },
+    "figures": {
+     "tsc_khz": 2595123,
+     "looks": 827,
+     "late": 0
+    }
+   },
+   "hex": "08021880c0e285e3682080d4cde2e66828fb94ebdc0330ac063a090a056177616b65100c3a060a046469736b3a080a046e656172100342060a046c617465420a0a056c6f6f6b7310bb06420e0a077473635f6b687a10b3b29e01"
+  },
+  {
    "name": "on its way, with no nought",
    "fields": {
     "end": 2,
