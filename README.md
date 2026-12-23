@@ -1,11 +1,30 @@
 # later
 
 Some faults show only after weeks: a counter that overflows, a timer that dies, a certificate that runs out. `later`
-forks a [virtax](https://github.com/boxd-sh/virtax) machine that is serving, takes the forks to different days ahead in
-seconds, and asks each of them there whether all is well. The machine itself serves on.
+forks a [virtax](https://github.com/boxd-sh/virtax) machine that is serving, takes the forks weeks ahead in seconds, and
+asks each of them there whether all is well. The machine itself serves on. When something fails, `later` finds the
+second in which it begins to.
 
-Node 10.8.0 has such a fault: its timers stop for good after 2^31 ms, which is 24.8 days. Node 10.9.0 has it mended.
-The same service on both, started a few seconds before:
+Node 10.8.0 has such a fault: its timers stop for good after 2^31 ms, which is 24.8 days. Here is a service on it that
+was started a minute before:
+
+```
+$ ./later find node-10.8.0 --until 26d --ask 'said=$(wget -qO- 127.0.0.1:8080); echo "$said"; [ "$said" = ok ]'
++1d: reached in 2 s; date inside 2026-12-24 11:44:40; passed
++2d: reached in 2 s; date inside 2026-12-25 11:44:40; passed
+  ...
++24d: reached in 2 s; date inside 2027-01-16 11:44:40; passed
++25d: reached in 2 s; date inside 2027-01-17 11:44:40; FAILED: its timer went off last at 2147212 s, 12799 s ago
+  ...
+The check begins to fail between +24d20h31m17.7s and +24d20h31m18.5s, in 3 of 3 tries:
+  passed at +24d20h31m17.7s: uptime 2147488.68 s, date inside 2027-01-17T08:15:58Z
+  failed at +24d20h31m18.5s: uptime 2147489.40 s, date inside 2027-01-17T08:15:58Z: its timer went off last at 2147484 s, 5 s ago
+```
+
+That took it less than four minutes. It leaves a point from some 15 s before the fault, and prints the commands that
+make a machine from it, to be there when it happens.
+
+Node 10.9.0 has the fault mended. `later fork` asks at the times that you name, here the same service on both:
 
 ```
 ./later fork node-10.8.0 --to 1h,24d21h12m --ask 'said=$(wget -qO- 127.0.0.1:8080); echo "$said"; [ "$said" = ok ]'
@@ -20,7 +39,7 @@ The far fork goes in steps of 400 s until two hours before its time, and from th
 
 ## Try it
 
-On a server that has virtax 0.1.17, or on an empty Ubuntu 26.04 server, x86-64 with KVM:
+On a server that has virtax 0.1.17, 0.1.18 or 0.1.19, or on an empty Ubuntu 26.04 server, x86-64 with KVM:
 
 ```
 git clone https://github.com/duongnq2798/later && cd later
@@ -41,6 +60,7 @@ patched one, until it is stopped and started again after `./try undo`. Run `./tr
 ## Use it
 
 ```
+later find MACHINE --until TIME --ask CMD            finds when the check begins to fail, by copies that go day by day
 later fork MACHINE --to TIME[,TIME...] [--ask CMD]   forks it, takes a fork to each time, and asks the check there
 later skip FORK --for TIME [--steps 400s]            takes a fork further ahead
 later rm MACHINE                                     removes all that later made from it
@@ -77,8 +97,8 @@ sleep or a capture, and this is left out for one that was skipped.
 
 Only copies are skipped, as there is no way back. The vmm refuses a machine that does not come from a point.
 
-The [patches](patches) are six, for virtax v0.1.17, and touch no other program of virtax. The order to skip goes the way
-of any call to a guest service, by `vx machine call`.
+The [patches](patches) are six, fit virtax v0.1.17, v0.1.18 and v0.1.19 as they are, and touch no other program of
+virtax. The order to skip goes the way of any call to a guest service, by `vx machine call`.
 
 ## How it is proved
 
@@ -98,6 +118,10 @@ of them beside their bars.
 - **It has not run on a server of its own yet**, only on GitHub's runners, which are virtual machines themselves.
 - It is for a machine that stands alone. A fork has no way out and another address, and what its service held open to
   others is lost to it. `later` counts these connections, and does not blame the time for a check that fails after.
+- Points and copies take room in virtax's storage pool. When less of it is free than virtax keeps for new disks, whatever
+  is written waits, in every machine. So `later` looks first, and refuses where the room may not do. To find a fault in
+  26 days takes about 6 GiB for a machine of 256 MiB, and `later rm` gives them back; about 0.2 GiB is kept by virtax for
+  each machine that was captured.
 - A machine that is busy is not skipped. One that writes to its disk all the time gets ahead about 40 times as fast as
   real time, and one that computes gets ahead no faster than it would.
 - What wakes up more often than every 10 ms keeps a machine from going in steps. It can only go exactly, which is much

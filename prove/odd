@@ -22,18 +22,6 @@ later() {
     printf '$ later %s\n%s\nIt ended with %s.\n' "$*" "$said" "$code"
 }
 
-# things: the names of all that is in the cluster, by their ids. Whose a thing
-# is, is told by when it came, and not by the labels that `later` goes by.
-things() {
-    python3 -c '
-import json, subprocess
-found = {}
-for kind in ("machine", "point", "disk", "network"):
-    said = subprocess.run(["vx", kind, "list", "--json"], stdout=subprocess.PIPE, check=True, timeout=60).stdout
-    found |= {one["id"]: one.get("name") or "" for one in json.loads(said)[kind + "s"]}
-print(json.dumps(found))'
-}
-
 # take_away MACHINE BEFORE: has `later rm` take away what it made of the
 # machine. $left then has what there was before, with it, and is there after.
 take_away() {
@@ -73,15 +61,6 @@ forked() { grep '^{' <<< "$said" | field fork; }
 look() {
     object told:="$(skip "$1" 0)" uptime_s:="$(inside "$1" cut -d' ' -f1 /proc/uptime)" \
         host_s:="$(cut -d' ' -f1 /proc/uptime)"
-}
-# lives MACHINE...: the uptime of each, and this host's then. One that does not
-# answer has none.
-lives() {
-    local one looks=()
-    for one; do
-        looks+=("$one:=[$(inside "$one" cut -d' ' -f1 /proc/uptime 2> /dev/null || echo null), $(cut -d' ' -f1 /proc/uptime)]")
-    done
-    object "${looks[@]}"
 }
 # at_rest FORK COMMAND...: $going is what the vmm of a fork on its trip says, and
 # says 2 s later. The command then ends whoever asked for the trip, and $rest is

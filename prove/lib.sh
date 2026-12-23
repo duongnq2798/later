@@ -211,6 +211,42 @@ its = lambda one: f"{kind}:" + one["name"]
 print(*(one["id"] for one in json.load(sys.stdin)[kind + "s"] if one["labels"].get("later.made", its(one)) == its(one)))' "$1"
 }
 
+# things: the names of all that is in the cluster, by their ids. Whose a thing
+# is, is told by when it came, and not by the labels that `later` goes by.
+things() {
+    python3 -c '
+import json, subprocess
+found = {}
+for kind in ("machine", "point", "disk", "network"):
+    said = subprocess.run(["vx", kind, "list", "--json"], stdout=subprocess.PIPE, check=True, timeout=60).stdout
+    found |= {one["id"]: one.get("name") or "" for one in json.loads(said)[kind + "s"]}
+print(json.dumps(found))'
+}
+
+# taken: how much of virtax's pool is in use, in GiB.
+taken() { vx cluster pool --json | python3 -c 'import json, sys; print(sum(one["used"] for one in json.load(sys.stdin)["volumes"]) / 2**30)'; }
+
+# lives MACHINE...: the uptime of each, and this host's then. One that does not
+# answer has none.
+lives() {
+    local one looks=()
+    for one; do
+        looks+=("$one:=[$(inside "$one" cut -d' ' -f1 /proc/uptime 2> /dev/null || echo null), $(cut -d' ' -f1 /proc/uptime)]")
+    done
+    object "${looks[@]}"
+}
+
+# A service with one timer, and what a client hears of it. Node 10.8.0 has a
+# fault that 10.9.0 has not: its timers stop for good after 2^31 ms.
+versions=(10.8.0 10.9.0)
+service='let last = 0;
+setInterval(() => last = process.uptime(), 1000);
+require("http").createServer((asked, answer) => {
+  const silent = process.uptime() - last;
+  answer.end(silent < 5 ? "ok\n" : `its timer went off last at ${last.toFixed(0)} s, ${silent.toFixed(0)} s ago\n`);
+}).listen(8080)'
+check='said=$(wget -qO- 127.0.0.1:8080); echo "$said"; [ "$said" = ok ]'
+
 ## Trips
 
 # skip MACHINE FAULT WORDS...: a trip by order.py's words; its last word. The
@@ -339,7 +375,7 @@ name = "worker-0"
 
 [worker.storage.pools.local]
 file = "/var/lib/virtax/pool.img"
-size = "16GiB"
+size = "${POOL:-16GiB}"
 
 [[ingress]]
 name = "ingress-0"

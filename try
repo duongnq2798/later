@@ -29,17 +29,6 @@ virtax_room=$((3 << 30))
 releases=$(cd "$here/vmm" && printf '%s\n' *.lock | sed 's/\.lock$//' | sort -V)
 newest=${releases##*$'\n'}
 
-# A service with one timer, and what a client hears of it. Node 10.8.0 has a
-# fault that 10.9.0 has not: its timers stop for good after 2^31 ms.
-versions=(10.8.0 10.9.0)
-service='let last = 0;
-setInterval(() => last = process.uptime(), 1000);
-require("http").createServer((asked, answer) => {
-  const silent = process.uptime() - last;
-  answer.end(silent < 5 ? "ok\n" : `its timer went off last at ${last.toFixed(0)} s, ${silent.toFixed(0)} s ago\n`);
-}).listen(8080)'
-check='said=$(wget -qO- 127.0.0.1:8080); echo "$said"; [ "$said" = ok ]'
-
 # its_release: the one of virtax that is here, as virtax's installer wrote it down.
 its_release() { sudo head -n 1 "$record" 2> /dev/null || true; }
 # begun: the one that ./try --install put here, or was to.
@@ -108,15 +97,14 @@ its_virtax() {
 }
 
 its_cluster() {
-    local nodes workers free unsteady
+    local nodes workers pool free keeps unsteady
     command -v vx > /dev/null ||
         refuse "there is no vx on the PATH here, and ./try does everything by it: put it there, and set VIRTAX_API and VIRTAX_API_KEY"
     nodes=$(timeout 30 vx node list --json 2> /dev/null) ||
         refuse "vx does not reach virtax from here, and ./try does everything by it: set VIRTAX_API and VIRTAX_API_KEY so that vx node list answers"
-    read -r workers free <<< "$(python3 -c '
+    workers=$(python3 -c '
 import json, sys
-workers = [node for node in json.loads(sys.argv[1])["members"] if node["kind"] == "worker"]
-print(len(workers), sum(node.get("poolFree", 0) for node in workers))' "$nodes")"
+print(sum(node["kind"] == "worker" for node in json.loads(sys.argv[1])["members"]))' "$nodes")
     [ "$workers" = 1 ] || refuse "this cluster has $workers workers, and ./try is for a server that is its only one"
     ! sudo grep -qs put_away /etc/virtax/worker.toml ||
         refuse "this worker puts its machines' memory away (put_away), and the time of such machines cannot be skipped"
@@ -125,7 +113,15 @@ import json, sys
 print(*("{} is {} and is to be {}".format(one["name"] or one["id"], one["phase"], one["wanted"])
         for one in json.load(sys.stdin)["machines"] if one["phase"] != one["wanted"]), sep=", ")')
     [ -z "$unsteady" ] || refuse "a machine is changing its state, and could be given a process that ./try ends: $unsteady"
-    [ "$free" -ge $room ] || refuse "the worker's pool has $(gib "$free") free, and ./try needs $(gib $room)"
+    # When no more is free than virtax keeps for new disks and points, whatever
+    # is written to those that are there waits, the user's too.
+    pool=$(timeout 30 vx cluster pool --json)
+    read -r free keeps <<< "$(python3 -c '
+import json, sys
+pool = json.loads(sys.argv[1])
+print(sum(one["size"] - one.get("used", 0) for one in pool["volumes"]), pool.get("reserve", 0))' "$pool")"
+    [ "$free" -ge $((keeps + room)) ] ||
+        refuse "virtax's pool has $(gib "$free") free, and ./try needs $(gib $room) above the $(gib "$keeps") that virtax keeps for what is new"
     bash "$prove/swap" check || exit 2
 }
 

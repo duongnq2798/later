@@ -63,6 +63,8 @@ SPOILT = "fault-lost-row fault-postgres-error fault-crash fault-kernel-error fau
 COLD = ["cold-right", "cold-captured", "fault-mount"]
 FILES = ["files-right", "files-captured", "fault-journal", "fault-files"]
 DISKS = ["right", "fault-disk", "captured", *SPOILT, *COLD, *FILES]
+# The machines of the group find that begin to fail.
+FOUND = ["by-uptime", "by-date", "by-its-end", "node-10.8.0"]
 RUNS = {
     "clocks": {1: ON_ONE, 2: ON_TWO},
     "speed": {1: ["postgres", "node"]},
@@ -73,6 +75,7 @@ RUNS = {
     "serving": {1: "captured copies-1 copies-2 copies-4 fault-stalled fault-dropped fault-date".split()},
     "days": {1: DAYS},
     "disks": {1: DISKS},
+    "find": {1: [*FOUND, "node-10.9.0", "heals", "nervous", "typed", "left", "originals"]},
     "try": {1: ["node-10.8.0", "node-10.9.0", "originals"]},
     # Those of clocks that ./try has the time for, by the bars of clocks.
     "clocks-short": {1: "right fault-overshoot fault-kvm-clock fault-timers fault-disk".split()},
@@ -277,6 +280,78 @@ def originals(saw, bars):
             wrong.append(f"{name} did not run on as it was: at first {before}, at last {after}")
     measured = {"answers": saw["answers"], "unanswered": saw["unanswered"]}
     return measured, wrong + under(measured, bars["at least"]) + over(measured, {"unanswered": bars["at most"]["unanswered"]})
+
+
+def find(run, _cpus, _maker, bars):
+    """Whether `later find` named the seconds in which a fault came that was
+    hidden from it, or that there is none; what it left; and what the words do
+    that it gives to go on."""
+    name, saw = run["run"], run["saw"]
+    if not saw:
+        raise ProvesNothing("nothing was seen of it")
+    if name == "originals":
+        measured = lived_on(saw["before"], saw["after"])
+        return measured, over(measured, bars["at most"]["the originals"])
+    if name == "typed":
+        if saw["at_first"] is None:
+            return {}, ["later find printed no words that make a machine from the last good point"]
+        if saw["at_first"]:
+            return {}, [f"the check ended with {saw['at_first']} at first on the machine from the last good point"]
+        if saw["failed_after_s"] is None:
+            return {}, ["the machine from the last good point never came to fail"]
+        return {"failed_after_s": saw["failed_after_s"]}, []
+    if name == "left":
+        taken = saw["taken"]
+        # What virtax keeps for a machine once it has been captured is not later's.
+        return {
+            "took_gib": taken["most"] - taken["before"], "captures_keep_gib": taken["after"] - taken["before"]
+        }, only_points(saw)
+    told, must = saw["told"], bars["ends with"][name]
+    if not told:
+        raise ProvesNothing(f"later ended with {saw['code']}, and said nothing in JSON")
+    measured, wrong = {"took_s": saw["took_s"]}, []
+    if saw["code"] != must:
+        return measured, [f"later ended with {saw['code']}, and {must} is right: {told['why']}"]
+    if name == "nervous" and "only when timers fire late" not in told["why"]:
+        wrong.append(f"it does not say that late timers are to blame: {told['why']}")
+    if name not in FOUND:
+        return measured, wrong
+    passed, failed = told["passed_at"], told["failed_at"]
+    first, last = saw["truth"]
+    if name == "by-date":
+        # Whole seconds are told of the date, and so the last look that was well
+        # may have been a second later than it says.
+        ends = [datetime.datetime.fromisoformat(end["date_inside"].replace("Z", "+00:00")).timestamp() for end in (passed, failed)]
+        outside = max(ends[0] + 1 - last, first - ends[1], 0)
+    else:
+        outside = max(passed["uptime_s"] - last, first - failed["uptime_s"], 0)
+    measured |= {
+        "outside_s": outside,
+        "wide_s": failed["uptime_s"] - passed["uptime_s"],
+        "failed_of_3": told["failed_of_3"],
+        "lead_s": passed["uptime_s"] - told["point"]["uptime_s"],
+    }
+    if measured["wide_s"] < 0:
+        wrong.append("it failed before it passed")
+    return measured, wrong + under(measured, bars["at least"]) + over(measured, bars["at most"]["the stretch"])
+
+
+def only_points(saw):
+    """What is wrong with what there is in the cluster after all finds, and after
+    `later rm`: a last good point of each machine that fails, and then nothing."""
+    before, found, after = saw["before"], saw["found"], saw["after"]
+    wrong = []
+    # The disk that a point keeps goes with it.
+    new = found.keys() - before.keys() - set(saw["frozen"])
+    if len(new) != len(FOUND) or not all(one.startswith("pnt_") for one in new):
+        wrong.append(f"not one point for each of {len(FOUND)} faults is left, but {named(found, new) or 'nothing'}")
+    if any(saw["removed"]):
+        wrong.append(f"later rm ended with {saw['removed']}")
+    if stay := after.keys() - before.keys():
+        wrong.append(f"later rm leaves {named(after, stay)}")
+    if gone := before.keys() - found.keys() | before.keys() - after.keys():
+        wrong.append(f"the user's are gone: {named(before, gone)}")
+    return wrong
 
 
 def bars_of(group, bars):
@@ -580,9 +655,9 @@ def serving(run, _cpus, _maker, bars):
 
 
 def strayed(still, then):
-    """How fast the machine's clock drifted from this host's while the copies lay
-    still, for no two clocks run quite alike; and how far, in ms, it was from
-    going on like that afterwards."""
+    """How fast the machine's clock drifted from this host's raw one while the
+    copies lay still, for no two clocks run quite alike; and how far, in ms, it
+    was from going on like that afterwards."""
     before, after = (
         [(window["began_s"] + 10 * part, ms) for part, ms in enumerate(window["clock_ms"])] for window in (still, then)
     )
@@ -621,6 +696,7 @@ def verdict(group, runs, cpus, maker, bars, cores=4):
         "days": days,
         "disks": disks,
         "try": tried,
+        "find": find,
     }
     judged = judges[group]
     named = {run["run"]: run for run in runs}

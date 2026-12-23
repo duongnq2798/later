@@ -142,8 +142,12 @@ class Ask(unittest.TestCase):
             if number == 50:
                 time.sleep(0.3)
             if number != 10:
-                writer.write(b'HTTP/1.1 200 OK\r\n\r\n{"now": %d}' % (time.time() * 1e3 + 5000))
+                writer.write(b'HTTP/1.1 200 OK\r\n\r\n{"now": %d}' % (time.perf_counter() * 1e3 + 5000))
             writer.close()
+
+        # A clock that nobody sets, as Windows has no raw one.
+        self.addCleanup(setattr, ask, "raw_ms", ask.raw_ms)
+        ask.raw_ms = lambda: time.perf_counter() * 1e3
 
         async def run():
             server = await asyncio.start_server(serve, "127.0.0.1", 0)
