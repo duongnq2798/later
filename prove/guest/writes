@@ -1,0 +1,27 @@
+#!/bin/sh
+# Runs inside a machine and writes to its Postgres until it finds /work/enough:
+#     writes PAUSE
+#
+# Two clients at once write ten rows each, every row in a transaction of its
+# own, and then all is quiet for PAUSE seconds. When Postgres has told them that
+# a round's rows are committed, these are added to /work/told: the round, the
+# client, the row's number, and how long it took by the machine's clock, in
+# microseconds.
+cd /work || exit 1
+cat > row <<'E'
+\set n :n + 1
+\set account random(1, 200000)
+begin;
+update pgbench_accounts set abalance = abalance + 1 where aid = :account;
+insert into kept values (:round, :client_id, :n);
+commit;
+E
+round=0
+while [ ! -e enough ]; do
+    round=$((round + 1))
+    rm -f took.*
+    pgbench -n -c 2 -t 10 -D round=$round -D n=0 -f row -l --log-prefix=took \
+        -h 127.0.0.1 -U postgres postgres > said 2>&1 || exit 1
+    awk -v round=$round '{ print round, $1, ++n[$1], $3 }' took.* >> told
+    sleep "$1"
+done

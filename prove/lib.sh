@@ -80,13 +80,13 @@ copy_of() {
     machine "$2" "$disk" --point "$1" --net "eth0=$3" --egress eth0=none
 }
 
-# inside MACHINE COMMAND...: what the command says in it. vx passes TERM on to
-# the command and goes on waiting for it, for ever in a machine that a fault has
-# wrecked: it has to be killed.
+# inside MACHINE COMMAND...: what the command says in it, within 15 s or $limit.
+# vx passes TERM on to the command and goes on waiting for it, for ever in a
+# machine that a fault has wrecked: it has to be killed.
 inside() {
     local machine=$1
     shift
-    timeout -k 5 15 vx machine exec "$machine" -- "$@"
+    timeout -k 5 "${limit:-15}" vx machine exec "$machine" -- "$@"
 }
 
 # stop MACHINE: at once. One that a fault has ended is stopped already.

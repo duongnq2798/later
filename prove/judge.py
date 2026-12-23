@@ -43,10 +43,15 @@ DAYS = (
     "right-ahead right-paused right-captured right-copied right-woken"
     " fault-paused fault-captured fault-copied fault-woken host-unskipped host-original host-stock".split()
 )
+DISKS = (
+    "right captured cold-right cold-captured files-right files-captured fault-disk"
+    " fault-lost-row fault-postgres-error fault-kernel-error fault-kernel-log fault-index fault-files".split()
+)
 RUNS = {
     "clocks": {1: ON_ONE, 2: ON_TWO},
     "speed": {1: ["postgres", "node"]},
     "days": {1: DAYS},
+    "disks": {1: DISKS},
 }
 
 
@@ -221,9 +226,58 @@ def days(run, _cpus, _maker, bars):
     return measured, wrong
 
 
+def of_postgres(name, saw):
+    """What `checks` and the logs said of a Postgres, as numbers."""
+    if not saw["told"]:
+        raise ProvesNothing("Postgres said of no row that it is committed")
+    if saw["amcheck_ended"] not in (0, 2):
+        raise ProvesNothing(f"pg_amcheck did not look: it ended with {saw['amcheck_ended']}")
+    if name.startswith("cold-"):
+        if not saw["recoveries"]:
+            raise ProvesNothing("Postgres did not have to recover: its disk was not captured under it")
+    elif saw["writer_ended"] != 0:
+        raise ProvesNothing(f"what wrote to it ended with {saw['writer_ended']}")
+    return {
+        "told_rows": saw["told"],
+        "lost_rows": saw["lost"],
+        "tables_broken": int(saw["amcheck_ended"] == 2),
+        "postgres_errors": saw["postgres_errors"],
+        "kernel_errors": saw["kernel_errors"] or 0,
+        "kernel_log_unread": int(saw["kernel_errors"] is None),
+        "checkpoints": saw["checkpoints"],
+        "over_50ms": saw["over_50ms"],
+        "took_most_ms": saw["took_us"]["p100"] / 1e3,
+    }
+
+
+def disks(run, _cpus, _maker, bars):
+    """Whether Postgres has what it said is committed, and whether its disk is whole."""
+    name, saw, told = run["run"], run["saw"], run["told"]
+    if not saw:
+        raise ProvesNothing("it was not looked at to the end")
+    if name in ("files-right", "files-captured", "fault-files"):
+        if saw["passes"] != 5:
+            raise ProvesNothing(f"e2fsck went through {saw['passes']} of its 5 passes")
+        measured, most = {"e2fsck_ended": saw["e2fsck_ended"]}, bars["at most"]["files"]
+    else:
+        measured, most = of_postgres(name, saw), bars["at most"]["postgres"]
+    if name in ("right", "fault-disk"):
+        trips = [trip(one, "THERE") for one in told or [None]]
+        measured["hops_disk_owed"] = sum(figures["hops_disk_owed"] for figures in trips)
+
+    if name.startswith("fault-"):
+        return measured, not_caught(measured, bars["caught when at least"][name])
+    if name != "right":
+        return measured, over(measured, most)
+    owed = sum(one["stayed"].get("disk", 0) for one in told)
+    if owed < bars["disk seen owing at least"]:
+        raise ProvesNothing(f"the disk was seen owing an answer only {owed} times")
+    return measured, under(measured, bars["at least"]) + over(measured, most | bars["at most"]["skipped"])
+
+
 def verdict(group, runs, cpus, maker, bars):
     """What each run measured, and all that is wrong with the group."""
-    judged = {"clocks": clocks, "speed": speed, "days": days}[group]
+    judged = {"clocks": clocks, "speed": speed, "days": days, "disks": disks}[group]
     named = {run["run"]: run for run in runs}
     figures, wrong = {}, []
     for name in RUNS[group][cpus]:
