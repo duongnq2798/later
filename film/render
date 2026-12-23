@@ -12,6 +12,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import textwrap
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -80,15 +81,18 @@ class Screen:
                     self.lines[-1] += part
 
     def shown(self):
-        wrapped = []
+        """The lines that are to be seen, folded between words, and of each whether it is a command."""
+        folds = []
         for line in self.lines[-ROWS * 2:]:
-            wrapped += [line[at:at + COLUMNS] for at in range(0, max(1, len(line)), COLUMNS)]
-        return wrapped[-ROWS:]
+            folds += [(part, line.startswith("$ ")) for part in
+                      textwrap.wrap(line, COLUMNS, subsequent_indent="    ", drop_whitespace=False, replace_whitespace=False) or [""]]
+        return folds[-ROWS:]
 
 
 mono, bold = ImageFont.truetype(MONO, 27), ImageFont.truetype(BOLD, 27)
 plain, small = ImageFont.truetype(PLAIN, 33), ImageFont.truetype(PLAIN, 27)
-MARKS = re.compile(r"(\bpassed\b|\bFAILED\b|\bfailed\b)")
+# Of a row of a table, and of the lines that sum a find up; not in the midst of a sentence.
+MARKS = re.compile(r"(?:(?<=\d {4})|^)(?: {2})?(passed$|passed(?= at )|failed(?= at )|FAILED(?=:))")
 
 
 def folded(text, font, width):
@@ -108,14 +112,14 @@ def drawn(screen):
     draw.rectangle((0, 0, WIDE, 76), fill=BAR)
     for at, line in enumerate(folded(screen.say, plain, WIDE - 2 * LEFT)[:2]):
         draw.text((LEFT, 104 + at * 46), line, font=plain, fill=TEXT)
-    for at, line in enumerate(screen.shown()):
-        x, y = LEFT, TOP + at * LINE
-        command = line.startswith("$ ")
-        for part in MARKS.split(line):
-            fill = GOOD if part == "passed" else BAD if part in ("FAILED", "failed") else TEXT if command else "#c9ced6"
-            font = bold if command else mono
-            draw.text((x, y), part, font=font, fill=fill)
-            x += font.getlength(part)
+    for at, (line, command) in enumerate(screen.shown()):
+        y, font = TOP + at * LINE, bold if command else mono
+        draw.text((LEFT, y), line, font=font, fill=TEXT if command else "#c9ced6")
+        if mark := MARKS.search(line):
+            word = mark[1]
+            x = LEFT + font.getlength(line[:mark.start(1)])
+            draw.rectangle((x, y, x + font.getlength(word), y + LINE - 2), fill=BACK)
+            draw.text((x, y), word, font=font, fill=GOOD if word == "passed" else BAD)
     return image
 
 
