@@ -1264,6 +1264,8 @@ class Ended(unittest.TestCase):
         yield later.Skipping("OFF", "", 5)
 
     def ask(self, *words, **more):
+        if words == ("cluster", "pool"):
+            return {"volumes": [{"size": 1 << 40}]}
         if words[:2] != ("machine", "get"):
             self.heard = time.monotonic_ns()
             raise later.Refused({"failure": "conflict", "reason": "the machine cannot do this"})
@@ -1272,7 +1274,7 @@ class Ended(unittest.TestCase):
 
     def test_when_it_was_heard_of(self):
         outcome = later.Outcome("1h", True, "", last=later.Look("", 60.0, 0, 0, 0, 0))
-        finder = later.Finder(self, None, {"id": ""}, "", None)
+        finder = later.Finder(self, None, {"id": "", "shape": {"memory": 256 << 20}}, "", None)
 
         def refused():
             self.heard = time.monotonic_ns()
