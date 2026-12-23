@@ -16,8 +16,10 @@ nought.
 
 A row is a line of results/. Its "pass" is true, false, or null for a group
 that was not to run on this processor and does not count. Its "why" also names
-the bars that were only measured there. The exit code is 1 when a row is false,
-and when a group was skipped in every round: then nothing was proved of it.
+the bars that were only measured there. Its "virtax" is the release that it
+counts for, by VIRTAX_VERSION; the oldest rows, all of 0.1.17, lack it. The exit
+code is 1 when a row is false, and when a group was skipped in every round: then
+nothing was proved of it.
 """
 
 import datetime
@@ -650,6 +652,7 @@ def row(group, round_, cpus, passed, why, figures=None, cpu=None, cores=None):
         "cpus": cpus,
         "cpu": cpu,
         "cores": cores,
+        "virtax": env.get("VIRTAX_VERSION") or None,
         "vmm": sha256(pathlib.Path(env.get("VMM", "/usr/local/bin/virtax-vmm"))),
         "commit": env.get("GITHUB_SHA"),
         "bars": bars_kept(group),
