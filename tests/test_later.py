@@ -1195,6 +1195,7 @@ class Search(unittest.TestCase):
         machine is there, and asked in a moment after that."""
         def tried(at):
             self.tries.append(at)
+            self.assertLess(len(self.tries), 100, "it has no end")
             began = at + late()
             asked = began + takes()
             return Try(asked < fault, later.Moment(began, 0), later.Moment(asked + takes(), 0))
@@ -1219,6 +1220,13 @@ class Search(unittest.TestCase):
                 self.assertBetween(left, fault, wide=2 * HOUR)
                 self.assertEqual(len(self.tries), max(0, math.ceil(math.log2(end / (2 * HOUR)))))
 
+    def test_a_check_that_takes_hours_to_fail(self):
+        """What it takes is in every stretch, and no halving makes that shorter."""
+        for hours in (1, 3):
+            takes = hours * HOUR // 2
+            left = later.narrowed(*self.ends(0, DAY * S), self.probe(15 * HOUR, takes=lambda: takes), 2 * HOUR)
+            self.assertBetween(left, 15 * HOUR, wide=(2 + hours) * HOUR)
+
     def test_a_machine_lives_on_between_two_orders(self):
         for slow, wide in ((0.5, 3), (5, 20)):
             for number in range(500):
@@ -1233,31 +1241,23 @@ class Search(unittest.TestCase):
         hours, and says which two are left, and where it went."""
         [firm], tries = self.ends(0), self.ends(good * HOUR, bad * HOUR)
         left = later.gone_exactly(firm, tries[0] if good else firm, tries[1], 24 * HOUR, self.probe(fault * HOUR))
-        self.assertEqual([one.passed for one in left], [True, False])
-        return [one.over.at / HOUR for one in left], [at / HOUR for at in self.tries]
+        self.assertEqual([one and one.passed for one in left], [True, left[1] and False])
+        return [one and one.over.at / HOUR for one in left], [at / HOUR for at in self.tries]
 
     def test_what_strides_found_is_gone_to_exactly(self):
         for name, ends, fault, left, tries in (
             ("as strides had it", (19, 20), 19.5, [19, 20], [19, 20]),
             ("an end that passed after strides is no good end", (19, 20), 5, [0, 19], [19]),
-            ("later than after strides, and in the leg yet", (19, 20), 23, [20, 24], [19, 20, 24]),
+            ("a while later than after strides", (19, 20), 21, [20, 22], [19, 20, 22]),
+            ("much later, and in the leg yet", (19, 20), 23, [22, 24], [19, 20, 22, 24]),
+            ("later than the leg", (19, 20), 25, [24, None], [19, 20, 22, 24]),
+            ("right before the leg's end, and then later", (22, 23), 25, [24, None], [22, 23, 24]),
             ("the good end was gone to exactly before", (0, 2), 1, [0, 2], [2]),
             ("the leg's end is the bad end", (23, 24), 23.5, [23, 24], [23, 24]),
-            ("it had failed before the good end, once", (20, 19), 23, [20, 24], [20, 24]),
+            ("it had failed before the good end, once", (20, 19), 23, [21, 24], [20, 21, 24]),
         ):
             with self.subTest(name):
                 self.assertEqual(self.exactly(*ends, fault), (left, tries))
-
-    def test_what_fails_only_after_strides(self):
-        """Nothing is blamed on time before all of the leg is gone exactly, and it is said how far that was."""
-        for bad, passes in ((20, "at 72000 s and at 86400 s"), (24, "at 86400 s")):
-            with self.subTest(bad), self.assertRaises(later.Unproven) as told:
-                self.exactly(19, bad, 25)
-            self.assertEqual(self.tries[-1], 24 * HOUR)
-            self.assertEqual(str(told.exception), (
-                "only after timers that fired late, or only for a moment, as far as was seen: it failed at an uptime"
-                f" of {bad * 3600} s, and when its way is gone exactly it passes {passes}"
-            ))
 
     def test_what_fails_before_it_passed(self):
         """A service that ends at any time has no stretch in which it begins to."""
@@ -1275,7 +1275,8 @@ class Search(unittest.TestCase):
         """As `later find` has it, for a leg of a day."""
         firm, bad = self.ends(0, DAY * S)
         good, bad = later.narrowed(firm, bad, probe, 2 * HOUR)
-        return later.search(*later.gone_exactly(firm, good, bad, DAY * S, probe), probe, S)
+        good, bad = later.gone_exactly(firm, good, bad, DAY * S, probe)
+        return later.search(good, bad, probe, S) if bad else (good, None)
 
     def test_what_cannot_be_told_ends_it(self):
         fails = self.probe(10 * HOUR)
@@ -1294,11 +1295,8 @@ class Search(unittest.TestCase):
         for number in range(200):
             chance, either = random.Random(number), (self.probe(0), self.probe(2 * DAY * S))
             with self.subTest(number):
-                try:
-                    good, bad = self.all_of_it(lambda at: chance.choice(either)(at))
-                    self.assertEqual((good.passed, bad.passed), (True, False))
-                except later.Unproven as why:
-                    self.assertIn("only after timers that fired late", str(why))
+                good, bad = self.all_of_it(lambda at: chance.choice(either)(at))
+                self.assertEqual((good.passed, bad and bad.passed), (True, bad and False))
                 self.assertLess(len(self.tries), 60)
 
 
@@ -1361,8 +1359,10 @@ class Find(Case):
         takes = {"start_takes": 1, "capture_takes": 1.7}
         super().play(still, lives=lives, machines={"*": takes, **(machines or {})}, **scenario)
 
-    def find(self, *words, until="3h", every="1h", program=("-c", INSIDE, LATER, str(HERE)), limits=later.LIMITS):
-        words = ("find", "web", "--until", until, "--every", every, "--ask", ASK, "--ask-within", "5m", *words)
+    def find(
+        self, *words, until="3h", every="1h", within="5m", program=("-c", INSIDE, LATER, str(HERE)), limits=later.LIMITS
+    ):
+        words = ("find", "web", "--until", until, "--every", every, "--ask", ASK, "--ask-within", within, *words)
         ran = self.later(*words, program=program, limits=limits)
         ran.answer = json.loads(ran.out) if ran.out.startswith("{") else None
         return ran
@@ -1476,9 +1476,9 @@ class Find(Case):
         # The machine itself, and one copy. The points are the last good one, the last before which no timer fired
         # late, and one until it is known whether it is good.
         self.assertEqual(most, {"machines": 2, "running": 2, "points": 3, "disks": 2, "networks": 2})
-        # When all the way was gone exactly, the last good point is one before which no timer fired late.
+        # The last good point of the legs is there until the way from day 0 is gone, and then all come from one point.
         points = [entry["points"] for entry in log if entry["words"][:2] == ["machine", "create"]]
-        self.assertEqual(set(points), {1})
+        self.assertEqual((points[1], set(points[2:])), (2, {1}))
 
     def test_how_the_way_is_gone(self):
         self.play(**fate(check=[{"from": self.IN_DAYS, "code": 1}]))
@@ -1613,14 +1613,19 @@ class Find(Case):
         self.assertEqual((ran.code, ran.answer["why"]), (0, "checked every 1h, all passed"), ran)
 
     def test_what_only_late_timers_do(self):
-        """It is looked at to the end of the leg: by an exact way it might come later."""
+        """It is looked at up to --until, as an exact way may come to it later, but no farther ahead than three days."""
         at_once = {"service": [{"at": 3 * 3600, "strode": 3 * 3600, "does": "exits"}]}
         much_later = {"check": [{"from": 20 * 3600, "strode": 3 * 3600, "code": 1}]}
-        for name, legs, keys in (
-            ("at once", ("2d", "1d"), at_once),
-            ("much later", ("2d", "1d"), much_later),
+        far = {"check": [{"strode": 3.3 * DAY, "code": 1}]}
+        all_of_it, end_of_it = "its way", "the way on from the last good point"
+        beyond = "; farther ahead nothing was looked at"
+        for name, legs, keys, first, last, way, more in (
+            ("at once", ("2d", "1d"), at_once, 3 * 3600, "2d", all_of_it, ""),
+            ("much later", ("2d", "1d"), much_later, 20 * 3600, "2d", all_of_it, ""),
             # The last good point of the legs has it in it, and all that goes on from there fails.
-            ("legs later", ("1d", "6h"), much_later),
+            ("legs later", ("1d", "6h"), much_later, 20 * 3600, "1d", all_of_it, ""),
+            ("with much left", ("4d", "1d12h"), at_once, 3 * 3600, "3d", all_of_it, beyond),
+            ("far ahead", ("5d", "1d"), far, 3.3 * DAY, "4d", end_of_it, beyond),
         ):
             with self.subTest(name):
                 self.cluster.unlink(missing_ok=True)
@@ -1628,16 +1633,100 @@ class Find(Case):
                 ran = self.find("--json", until=legs[0], every=legs[1])
                 self.assertEqual((ran.code, ran.answer["verdict"]), (3, "unproven"), ran)
                 why = re.fullmatch(
-                    r"only after timers that fired late, or only for a moment, as far as was seen: it failed at an"
-                    r" uptime of (\d+) s, and when its way is gone exactly it passes at (\d+) s and at (\d+) s",
+                    r"only after timers that fired late, or only for a moment, as far as was seen: it failed at"
+                    r" \+(\S+) \(uptime (\d+) s\), and when (.*) is gone exactly it passes up to"
+                    r" \+(\S+) \(uptime (\d+) s\)(.*)",
                     ran.answer["why"],
                 )
                 self.assertTrue(why, ran)
-                failed, there, end = (int(uptime) for uptime in why.groups())
-                self.assertLessEqual(3 * 3600, failed)
-                self.assertTrue(failed <= there <= failed + 5 and 60 + DAY <= end <= 65 + DAY, ran)
+                failed, there = int(why[2]), int(why[5])
+                self.assertTrue(first <= failed <= first + 2 * 3600 + 5, ran)
+                self.assertEqual((why[3], why[4], why[6]), (way, last, more), ran)
+                self.assertAlmostEqual(there, 60 + later.span(last) / S, delta=5)
+                self.assertAlmostEqual(failed, 60 + later.span(why[1]) / S, delta=5)
+                self.assertIs(ran.answer["late_timers_ruled_out"], False)
                 self.assertIn(f"later: {ran.answer['why']}\n", ran.err)
                 self.assertNothingLeft()
+
+    def test_a_fault_in_a_leg_after_what_late_timers_did(self):
+        """The legs go on from where the exact copy passed, and all of them exactly: one that dies of a late timer would
+        else always hide its fault, and one that looks once an hour finds it in the next leg."""
+        late = {"strode": 60 + 3000, "from": 60 + 3000, "code": 1}
+        for name, fault, legs, by_strides in (
+            # A leg, and one with four halvings of a day.
+            ("another one", 60 + 2 * 3600 + 600, ("3h", "1h"), 1),
+            ("the same, noticed later", 24 * 3607, ("3d", "1d"), 5),
+        ):
+            with self.subTest(name):
+                self.looped(3607, 60 + DAY - 3050, "turns ill")
+                if by_strides == 1:
+                    self.play(**fate(check=[{"from": fault, "code": 1}, late]))
+                ran = self.find("--json", until=legs[0], every=legs[1])
+                answer = self.fails(ran, fault)
+                self.assertIs(answer["late_timers_ruled_out"], True)
+                self.assertNotIn("timers", answer["why"])
+                self.assertIn("The legs go on from there", ran.err)
+                self.assertOnlyThePointLeft(answer)
+                strides = [one["asked"]["stride_ns"] for one in self.there()["log"] if "asked" in one]
+                self.assertEqual(strides.count(400 * S), by_strides)
+
+    def test_what_cannot_be_told_after_what_late_timers_did(self):
+        """What strides showed is said all the same."""
+        late, broken = {"strode": 60 + 3000, "code": 1}, {"from": 60 + 2 * 3600, "end": "BROKEN", "why": "a bug"}
+        self.play(**fate(check=[late], trips=[broken]))
+        ran = self.find("--json")
+        self.assertEqual(ran.code, 3, ran)
+        self.assertRegex(ran.answer["why"], (
+            r"^only after timers that fired late, .* it passes up to \+2h \(uptime \d+ s\); farther ahead it cannot be"
+            r" told: the trip ended with BROKEN: a bug$"
+        ))
+
+    def test_a_check_so_long_that_a_leg_has_no_point(self):
+        """The copy that passed went there by strides, though no new point says so."""
+        late = {"strode": 1300, "takes": 600}
+        self.play(**fate(check=[
+            {**late, "from": 7300, "code": 1}, {**late, "ask": ASK}, {"from": 1700, "code": 1, "takes": 600},
+            {"ask": ASK, "takes": 600},
+        ]))
+        answer = self.fails(self.find("--json", every="30m", within="15m"), 1700, wide=603)
+        self.assertIs(answer["late_timers_ruled_out"], True)
+
+    def test_the_way_from_day_0_cannot_be_gone(self):
+        """Then it goes on from the last good point of the legs, as it does far ahead."""
+        fault = 60 + 1.2 * DAY
+        ill, legs = {"check": [{"from": fault, "code": 1}]}, {"until": "2d", "every": "12h"}
+        self.play(**fate(**ill))
+        self.fails(self.find("--json", **legs), fault)
+        orders = [(entry["words"][2], entry["asked"]) for entry in self.there()["log"] if "asked" in entry]
+        [longest] = [machine for machine, asked in orders if not asked["stride_ns"] and asked["span_ns"] > 20 * HOUR]
+        # The names of that copy and of the one after it.
+        made = list(dict.fromkeys(machine for machine, _ in orders))
+        first, second = (f"later-*-copy-{made.index(longest) + number}" for number in (1, 2))
+        slow = {"trips": [{"end": "OUT_OF_TIME", "why": "1800 s are over"}]}
+        for name, keys, why in (
+            ("it takes too long", slow, "the trip ended with OUT_OF_TIME: 1800 s are over"),
+            ("the copy does not start", {"start": "waits"}, "the fork did not run within 90 s: "),
+            ("no point of it is kept", {"capture": "fails"}, ""),
+        ):
+            with self.subTest(name):
+                self.cluster.unlink()
+                self.play(machines={"later-*": ill, first: keys})
+                ran = self.find("--json", **legs)
+                answer = self.fails(ran, fault)
+                self.assertIs(answer["late_timers_ruled_out"], False)
+                self.assertIn(f"\nThat cannot be done: {why}", ran.err)
+                self.assertIn("The way on from the last good point is now gone exactly", ran.err)
+                self.assertOnlyThePointLeft(answer)
+        self.cluster.unlink()
+        self.play(machines={"later-*": ill, first: slow, second: slow})
+        ran = self.find("--json", **legs)
+        self.assertEqual((ran.code, ran.answer["point"]), (3, None), ran)
+        why = re.fullmatch(r"the trip ended with OUT_OF_TIME: 1800 s are over; after strides it begins to fail between"
+                           r" \+(\S+) and \+(\S+)", ran.answer["why"])
+        self.assertTrue(why, ran)
+        good, bad = (60 + later.span(ahead) / S for ahead in why.groups())
+        self.assertTrue(good < fault <= bad <= good + 2 * 3600 + 5, ran)
+        self.assertNothingLeft()
 
     def test_what_late_timers_put_off(self):
         """As what comes with every so many ticks of a timer, of which strides leave out most."""
@@ -1671,8 +1760,9 @@ class Find(Case):
         ran = self.find("--json")
         self.assertEqual(ran.code, 3, ran)
         self.assertRegex(ran.answer["why"], (
-            r"^only after timers that fired late, or only for a moment, as far as was seen: it failed at an uptime of"
-            r" 366\d s, and when its way is gone exactly it passes at 366\d s$"
+            r"^only after timers that fired late, or only for a moment, as far as was seen: it failed at"
+            r" \+1h[\d.]*s? \(uptime 366\d s\), and when its way is gone exactly it passes up to \+3h"
+            r" \(uptime 1086\d s\)$"
         ))
         self.cluster.unlink()
         ran = self.find("--json", until="1h", every="5m")
@@ -1802,7 +1892,7 @@ class Find(Case):
                 ran = self.find("--json")
                 answer = self.fails(ran, self.AGE)
                 log = self.there()["log"]
-                refused = [number for number, entry in enumerate(log) if "failed" in entry]
+                refused = [number for number, entry in enumerate(log) if entry.get("failed") == "unavailable"]
                 self.assertEqual(len(refused), times)
                 # After the last try, that is.
                 self.assertNotIn("exec", [entry["words"][1] for entry in log[refused[0] :]])

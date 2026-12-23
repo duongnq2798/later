@@ -986,7 +986,8 @@ LEAD = 10 * S
 # What late timers did on the way to a point, or did not do, is in all that goes on
 # from there, and moves what a service does by a timer of its own. So strides only
 # tell where to look: when it fails is told by copies that went all the way from
-# day 0 exactly, unless that is farther ahead than this. Each day of it takes minutes.
+# day 0 exactly, unless that is farther ahead than this or cannot be done. Each day
+# of it takes minutes.
 ALL_THE_WAY = 3 * 86400 * S
 
 
@@ -998,34 +999,30 @@ ALL_THE_WAY = 3 * 86400 * S
 def narrowed(good, bad, probe, enough_ns):
     """Halves what is between a try that passed and a later one that failed, until
     `enough_ns` are left, and gives the two at its ends."""
-    while bad.over.at - good.began.at > enough_ns:
-        tried = probe((good.began.at + bad.over.at) // 2)
+    # What a check takes, no try can make shorter.
+    while (left := (bad.began or bad.over).at - good.began.at) > enough_ns:
+        tried = probe(good.began.at + left // 2)
         good, bad = (tried, bad) if tried.passed else (good, tried)
     return good, bad
 
 
 def gone_exactly(firm, good, bad, end, probe):
     """What becomes of two tries by strides when their way is gone exactly: gives
-    one that passed and a later one that failed. `firm` passed, and nothing on its
-    way counts as late; `end` is where the copy that failed was to go. What a
-    service does by a timer of its own it may do later than after a stride."""
+    one that passed and a later one that failed, or None for that. `firm` passed,
+    and nothing on its way counts as late; `end` is where the copy that failed was
+    to go. What a service does by a timer of its own it may do up to one period of
+    that later than after a stride: most often that is not long, and a leg may be."""
     if good is not firm:
         good = probe(good.began.at)
         if not good.passed:
             return firm, good
-    seen = []
-    for at in (bad.over.at, end):
-        if at <= good.began.at:
-            continue
-        tried = probe(at)
-        if not tried.passed:
-            return good, tried
-        good = tried
-        seen.append(f"at {good.began.at / S:.0f} s")
-    raise Unproven(
-        "only after timers that fired late, or only for a moment, as far as was seen: it failed at an uptime of"
-        f" {bad.over.at / S:.0f} s, and when its way is gone exactly it passes {' and '.join(seen)}"
-    )
+    for at in (bad.over.at, min(end, bad.over.at + EXACTLY), end):
+        if at > good.began.at:
+            tried = probe(at)
+            if not tried.passed:
+                return good, tried
+            good = tried
+    return good, None
 
 
 def search(good, bad, probe, stop_ns):
@@ -1038,7 +1035,6 @@ def search(good, bad, probe, stop_ns):
                 f"it fails at another time each time: at an uptime of {bad.over.at / S:.2f} s, and yet it passed at"
                 f" {good.began.at / S:.2f} s"
             )
-        # What a check takes, no try can make shorter.
         left = (bad.began or bad.over).at - good.began.at
         # A machine lives on between two orders, and when that is as long as
         # what is left, another try brings the ends no closer.
@@ -1052,8 +1048,9 @@ def search(good, bad, probe, stop_ns):
             good = tried
 
 
-# A point of a copy, the last look at the copy before it, and when that was asked for.
-Kept = collections.namedtuple("Kept", "point look when")
+# A point of a copy, the last look at the copy before it, when that was asked for,
+# and the try that shows the point to be good: from there to its check all was exact.
+Kept = collections.namedtuple("Kept", "point look when tried")
 
 
 class Finder:
@@ -1063,11 +1060,14 @@ class Finder:
     def __init__(self, vx, asked, machine, run, show):
         self.vx, self.asked, self.machine, self.run, self.show = vx, asked, machine, run, show
         self.marked = marker(machine["id"], run)
-        # The last good point, the last one before which no timer fired late, and
-        # one of which nobody knows yet whether it is good.
-        self.good = self.sure = self.next = None
+        # The last good point, the last one before which no timer fired late, one of
+        # which nobody knows yet whether it is good, and the last good one of the
+        # legs while the way from day 0 is gone, which may come to nothing.
+        self.good = self.sure = self.next = self.back = None
         # The copy that passed and can go on.
         self.live = None
+        # The try that failed after strides, where an exact one passed.
+        self.misled = None
         # Whether timers that fired late may have a part in what was found.
         self.late = None
         # The uptime of all copies on day 0, and how long before its check a point is taken.
@@ -1078,7 +1078,7 @@ class Finder:
         asked, show = self.asked, self.show
         asked.every = min(asked.every, asked.until)
         has_room(self.vx, self.machine)
-        self.good = self.sure = Kept(capture(self.vx, self.machine, self.marked), None, 0)
+        self.good = self.sure = Kept(capture(self.vx, self.machine, self.marked), None, 0, None)
         show.captured(self.machine, services)
         if asked.every > STRIDE:
             show.note(
@@ -1090,36 +1090,70 @@ class Finder:
         if not good.passed:
             raise Unproven(f"it fails in the first seconds already, before any point is known to be good: {good.why}")
         self.lead += good.last.moment.at - good.began.at
-        # The last try all of whose way was gone exactly.
-        firm = good
+        farther = ""
         for far in range(asked.every, asked.until + asked.every, asked.every):
-            end = self.began + min(far, asked.until)
-            tried = self.attempt(end, strides=True, keep=True)
-            if not tried.passed:
-                return self.repeated(*self.narrow(firm, good, tried, end))
-            good = tried
-            if self.sure is self.good:
-                firm = good
+            far = min(far, asked.until)
+            if self.misled:
+                if not self.sure or far > ALL_THE_WAY:
+                    farther = "; farther ahead nothing was looked at"
+                    break
+                show.note("Exactly it passes to the end of this leg. The legs go on from there, all of them exactly:")
+            try:
+                tried = self.attempt(self.began + far, strides=not self.misled, keep=True)
+            except Unproven as why:
+                if not self.misled:
+                    raise
+                farther = f"; farther ahead it cannot be told: {why}"
+                break
+            if tried.passed:
+                good = tried
+                continue
+            good, bad = self.narrow(good, tried, self.began + far)
+            if bad:
+                return self.repeated(good, bad)
+        if bad := self.misled:
+            self.late = True
+            way = "its way" if self.sure else "the way on from the last good point"
+            raise Unproven(
+                "only after timers that fired late, or only for a moment, as far as was seen: it failed at"
+                f" +{self.ahead(bad.over.at)} (uptime {bad.over.at / S:.0f} s), and when {way} is gone exactly it"
+                f" passes up to +{good.to} (uptime {good.began.at / S:.0f} s){farther}"
+            )
         self.good = self.sure = None
         return self.ended("passed", f"checked every {spoken(asked.every)}, all passed", good)
 
-    def narrow(self, firm, good, bad, end):
-        """Brings the last leg's ends together. Its beginning is the last good
-        point's; `firm` is the last try all of whose way was gone exactly."""
-        start, strode = good, bad.strode
+    def narrow(self, good, bad, end):
+        """Brings the ends of the leg to `end` together, which are a try that passed
+        and one that failed. Gives None for that when it passes to there exactly."""
+        strode = good.strode or bad.strode
         if strode:
             good, bad = narrowed(good, bad, lambda at: self.attempt(at, strides=True), EXACTLY)
         if self.sure is not self.good and good.began.at - self.began > ALL_THE_WAY:
             self.sure = None
-        if strode or self.sure is not self.good:
-            if self.sure:
-                self.good, start = self.sure, firm
-            # Whatever went by strides goes no further.
-            self.live = None
-            whence = "from day 0 to there" if self.sure else "on from the last good point"
-            self.show.note(f"Strides told where to look. The way {whence} is now gone exactly, from timer to timer:")
-            good, bad = gone_exactly(start, good, bad, end, self.probe)
-        return search(good, bad, self.probe, S)
+        if strode or self.sure and self.sure is not self.good:
+            good, bad = self.go_exactly(good, bad, end)
+        return search(good, bad, self.probe, S) if bad else (good, None)
+
+    def go_exactly(self, good, bad, end):
+        """Goes exactly to where strides told to look: all the way from day 0, or if
+        that is too far or cannot be done, on from the last good point of the legs."""
+        # Whatever went by strides goes no further.
+        self.back, self.good, self.live = self.good, self.sure or self.good, None
+        first, whence = self.good, "from day 0 to there" if self.sure else "on from the last good point"
+        self.show.note(f"Strides told where to look. The way {whence} is now gone exactly, from timer to timer:")
+        try:
+            passed, failed = gone_exactly(first.tried, good, bad, end, self.probe)
+        except Unproven as why:
+            if first is self.back:
+                between = f"between +{self.ahead(good.began.at)} and +{self.not_before(bad.over.at)}"
+                raise Unproven(f"{why}; after strides it begins to fail {between}") from None
+            self.show.note(f"That cannot be done: {why}")
+            self.good, self.sure = self.back, None
+            return self.go_exactly(good, bad, end)
+        self.back = None
+        if not failed:
+            self.misled = bad
+        return passed, failed
 
     def fails(self, good, bad):
         """Whether it fails at the bad end once more."""
@@ -1141,7 +1175,7 @@ class Finder:
         self.late = self.sure is not self.good
         if failed < 3:
             why = f"it failed in {failed} of 3 tries, and so nothing is concluded{why}"
-        point, look, _ = self.good
+        point, look, *_ = self.good
         at, to = self.ahead(good.began.at), self.not_before(bad.over.at)
         disks = {disk["name"]: f"{disk['name'].upper()}_DISK" for disk in point["disks"]}
         show.note("\n".join([
@@ -1274,7 +1308,7 @@ class Finder:
         # One that is past the place for a point already makes none.
         elif keep and at - self.lead > max(good.look.moment.at + self.lead, outcome.last.moment.at):
             go_ahead(outcome, vx, to(at - self.lead), None, 0, alone)
-            self.next = self.point(outcome)
+            self.next, strides = self.point(outcome), False
         go_ahead(outcome, vx, to(at), asked.ask, asked.ask_within, alone)
 
     def point(self, outcome):
@@ -1282,7 +1316,8 @@ class Finder:
         copy, look, when = {"id": outcome.fork, "name": outcome.name}, outcome.last, outcome.looked
         has_room(self.vx, self.machine)
         try:
-            return Kept(capture(self.vx, copy, self.marked, f"at-{self.ahead(look.moment.at, S)}"), look, when)
+            point = capture(self.vx, copy, self.marked, f"at-{self.ahead(look.moment.at, S)}")
+            return Kept(point, look, when, outcome)
         except Unproven:
             ended = Failed(STOPPED)
             if has_stopped(self.vx, outcome.fork):
@@ -1292,8 +1327,9 @@ class Finder:
     def tidy(self):
         """Removes all that this run made, but for the points that are needed
         still and for the copy that can go on, and says of the rest why it stays."""
-        needed = [kept.point["name"] for kept in (self.good, self.sure) if kept]
-        needed += [self.live.name] if self.live else []
+        # Not by its name, which a point as far ahead on another way has too.
+        needed = [kept.point["id"] for kept in (self.good, self.sure, self.back) if kept]
+        live = f"{self.live.name}-" if self.live else "-"
         # A find removes things after each try: one refusal shall not end it.
         for _ in range(2):
             try:
@@ -1301,8 +1337,8 @@ class Finder:
             except Unproven as why:
                 stay = [f"it is not known what is left: {why}"]
                 continue
-            spared = tuple(f"{name}-" for name in needed)
-            stay = remove(self.vx, [thing for thing in things if not f"{thing.name}-".startswith(spared)])
+            things = [thing for thing in things if not (thing.id in needed or f"{thing.name}-".startswith(live))]
+            stay = remove(self.vx, things)
             if not stay:
                 break
         return stay
