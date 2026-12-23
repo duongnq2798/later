@@ -83,9 +83,26 @@ class Serving(unittest.TestCase):
         self.then("copies-1", "failures is 1, at most 0 is right", failed=1)
         self.then("captured", "failures is 1, at most 0 is right", **SHORT, failed=1)
         self.then("copies-1", "answers is 5400, under 5500", asked=5400)
-        self.then("copies-1", "late_p99_more_ms is 11, at most 10", p99=(4, 4, 16))
+        self.then("copies-1", "late_p99_more_ms is 12, at most 10", p99=(4, 4, 16))
         self.then("copies-1", "clock_moved_ms is 6, at most 5", clock=[ms + 6 for ms in THEN])
         self.then("copies-1", "clock_moved_ms is 5.2, at most 5", clock=[*THEN[:5], -0.4])
+
+    def test_what_was_wrong_before_the_copies_were_skipped_hides_nothing(self):
+        def noisy(saw):
+            saw.update(still=window(clock=STILL, began_s=100, p99=(3, 60, 3)), then=window(p99=(65, 65, 65)))
+
+        def fast(saw):
+            """A clock that gains 1 ms a second, all the time."""
+            saw["still"]["clock_ms"] = [10 * part for part in range(6)]
+            saw["then"]["clock_ms"] = [70 + 10 * part for part in range(6)]
+
+        def slow(saw):
+            for part in ("still", "then"):
+                saw[part]["clock_ms"] = [-ms for ms in saw[part]["clock_ms"]]
+
+        self.says("copies-1", "late_p99_more_ms is 62, at most 10", noisy)
+        self.says("copies-1", "clock_drift_ppm is 1000, at most 100", fast)
+        self.says("copies-1", "clock_drift_ppm is 1000, at most 100", lambda saw: (fast(saw), slow(saw)))
 
     def test_every_sign(self):
         self.then("fault-stalled", "NOT CAUGHT: late_p99_more_ms", **SHORT)

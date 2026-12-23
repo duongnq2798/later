@@ -25,6 +25,7 @@ import json
 import os
 import pathlib
 import re
+import statistics
 import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -41,16 +42,21 @@ ON_ONE = (
 )
 ON_TWO = ON_ONE + "right-tscs-apart right-tscs-apart-kvm-clock fault-last-tsc fault-last-timers".split()
 # Those of the group odd after which `later rm` takes away what `later` made, those
-# that look at a trip before and after its end, and those by the fork's own clocks.
+# that look at a trip before and after its end, those by the fork's own clocks, and
+# those that look at the machines that were forked.
 LEAVE_NOTHING = (
     "stock no-card card-main two-cards disk fails-on-day-0 no-sh ends begins-again restarts wakes-by-strides"
     " wakes-exactly client server called-off date-back removed two-cpus".split()
 )
 CUT_OFF, BY_CLOCKS = ["called-off", "killed"], ["date-back", "ahead", "further"]
+ORIGINALS = ["originals", "fault-originals"]
 RUNS = {
     "clocks": {1: ON_ONE, 2: ON_TWO},
     "speed": {1: ["postgres", "node"]},
-    "odd": {1: [*LEAVE_NOTHING[:-1], "ahead", "further", "killed", "theirs"], 2: ["two-cpus", "broken"]},
+    "odd": {
+        1: [*LEAVE_NOTHING[:-1], "ahead", "further", "killed", "theirs", "held", *ORIGINALS],
+        2: ["two-cpus", "broken"],
+    },
     "serving": {1: "captured copies-1 copies-2 copies-4 fault-stalled fault-dropped fault-date".split()},
 }
 # A copy that is skipped wants a core, and its trip another. On a host of fewer
@@ -193,6 +199,10 @@ def odd(run, _cpus, _maker, bars):
         raise ProvesNothing("nothing was seen of it")
     if name == "broken":
         return {}, broken(saw, run["told"])
+    if name in ORIGINALS:
+        measured = lived_on(saw["before"], saw["after"])
+        signs = bars["caught when at least"].get(name)
+        return measured, uncaught(measured, signs) if signs else over(measured, bars["at most"]["the originals"])
     measured, wrong = {}, [] if name == "killed" else answer(saw)
     if name in LEAVE_NOTHING:
         wrong += left_behind(name, saw)
@@ -243,6 +253,19 @@ def left_behind(name, saw):
 
 def named(things, ids):
     return ", ".join(sorted(f"{things[one] or 'a nameless one'} ({one})" for one in ids))
+
+
+def lived_on(before, after):
+    """How the machines that were forked went on meanwhile, by two looks at the
+    uptime of each and at this host's. One that does not answer has none."""
+    if not before or any(uptime is None for uptime, _ in before.values()):
+        raise ProvesNothing("not every original was seen before")
+    apart = [
+        abs((after[one][0] - uptime) - (after[one][1] - host))
+        for one, (uptime, host) in before.items()
+        if after[one][0] is not None
+    ]
+    return {"silent": len(before) - len(apart), "lives_apart_s": max(apart, default=0)}
 
 
 def cut_off(saw, least):
@@ -302,6 +325,10 @@ def broken(saw, told):
         raise ProvesNothing(f"the machine was not well before: {before}")
     if not told or "failed" in told:
         raise ProvesNothing(f"the order to skip was not answered: {told}")
+    # One that virtax was asked for in time, and refused or gave up. One that
+    # nobody waited for any longer may be kept yet.
+    if not at_once["kept"] and not re.search('never becomes ready|"phase":"stopped"', at_once["why"]):
+        raise ProvesNothing(f"it is not known whether a point was kept right then: {at_once['why']}")
     wrong = []
     if told["end"] != "BROKEN" or "as was ordered" not in told["why"]:
         wrong.append(f"NOT CAUGHT: the trip ended as {told['end']}: {told['why']}")
@@ -327,18 +354,20 @@ def serving(run, _cpus, _maker, bars):
     for window in windows:
         if None in window["late_ms"] or None in window["clock_ms"]:
             raise ProvesNothing("for a while nobody answered")
-    late = [max(part["p99"] for part in window["late_ms"]) for window in windows]
+    # Of each 20 s. A short stall would not show in that of the whole minute.
+    late = [[part["p99"] for part in window["late_ms"]] for window in windows]
     measured = {
         "answers": min(window["answers"] for window in windows),
         "failures": sum(window["asked"] - window["answers"] for window in windows),
-        "late_p99_ms": late[-1],
+        "late_p99_ms": max(late[-1]),
         "late_most_ms": max(part["p100"] for part in saw["then"]["late_ms"]),
     }
     if name == "captured":
         # What a capture costs the machine, with virtax's own vmm as with ours.
         measured["clock_moved_ms"] = max(saw["then"]["clock_ms"]) - min(saw["then"]["clock_ms"])
         return measured, over(measured, {"failures": bars["at most"]["failures"]})
-    measured["late_p99_more_ms"] = late[1] - late[0]
+    # By the median, for one bad moment beforehand would excuse all that comes.
+    measured["late_p99_more_ms"] = max(late[1]) - statistics.median(late[0])
     measured["clock_drift_ppm"], measured["clock_moved_ms"] = strayed(*windows)
     if signs := bars["caught when at least"].get(name):
         return measured, uncaught(measured, signs)
@@ -357,7 +386,7 @@ def strayed(still, then):
     )
     (start, first), (end, last) = before[0], before[-1]
     drift = (last - first) / (end - start)
-    return drift * 1e3, max(abs(ms - first - drift * (at - start)) for at, ms in after)
+    return abs(drift) * 1e3, max(abs(ms - first - drift * (at - start)) for at, ms in after)
 
 
 def went_on(trips, copies, bars):

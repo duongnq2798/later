@@ -45,9 +45,9 @@ def cut_off(asked_s):
 PASSED = said(0, r"^\+1h: .*; passed$", "plain (mch_1) is captured; it serves on.\n+1h: reached in 5 s; passed\nthe end")
 NO_SH = said(2, "has no sh", "later: the machine's image has no sh, by which later looks at it and asks the check")
 CALLED_OFF = said(
-    3, "called off, and nothing was proved",
+    3, "called off before it was done",
     "the point later-ab (pnt_9) is left\nthe network later-ab (net_9) is left\nthe machine later-ab-1h (mch_9) is left\n"
-    "`later rm wakes` removes it.\nlater: called off, and nothing was proved",
+    "`later rm wakes` removes what is left.\nlater: called off before it was done",
 )
 DAY = 86400
 # An original that started at 1,000 s by the date, and a fork of it that is a day ahead.
@@ -71,6 +71,9 @@ FURTHER_SAID = json.dumps({
     "verdict": "passed", "reached_in_s": 6.0, "uptime_s": 1500 + 2 * DAY - 6, "date_inside": "1970-01-03T00:41:34Z",
 })
 BACK = [None, {"fork": [4000, 1400], "original": [500, 1500]}]
+# The uptime of each original, and this host's when it was read.
+BEGAN = {"mch_1": [20.5, 100.25], "mch_2": [18, 100.5]}
+LIVED = {"mch_1": [320.5, 400.25], "mch_2": [319.5, 402]}
 
 ONE = [
     *({"run": name, "saw": PASSED | left()} for name in judge.LEAVE_NOTHING if name not in (
@@ -85,6 +88,9 @@ ONE = [
     {"run": "theirs", "saw": NO_SH},
     {"run": "removed", "saw": PASSED | left(after=USERS | {k: THEIRS[k] for k in ("pnt_5", "dsk_5", "mch_5")})
         | {"theirs": THEIRS}},
+    {"run": "held", "saw": dict(NO_SH)},
+    {"run": "originals", "saw": {"before": BEGAN, "after": LIVED}},
+    {"run": "fault-originals", "saw": {"before": BEGAN, "after": {"mch_1": [None, 400], "mch_2": [2, 402]}}},
 ]
 TWO = [
     {"run": "two-cpus", "saw": PASSED | left()},
@@ -92,7 +98,9 @@ TWO = [
         "run": "broken",
         "saw": {
             "before": {"kept": True, "why": "", "answers": True, "phase": "running"},
-            "at_once": {"kept": False, "why": "error: the point could not be kept", "answers": False, "phase": "running"},
+            "at_once": {
+                "kept": False, "why": "error: the point could not be kept, and never becomes ready", "answers": False, "phase": "running",
+            },
             "after": {
                 "kept": False, "why": '{"failure":"conflict","phase":"stopped","reason":"the machine cannot do this"}',
                 "answers": False, "phase": "stopped",
@@ -184,6 +192,19 @@ class Odd(unittest.TestCase):
         self.saw("ahead", "told_date_apart_s is", said=WENT.replace("1970-01-02", "1970-01-03"))
         self.saw("further", "way_apart_s is 8.64e", clocks=[FURTHER[0], {"fork": FURTHER[1]["fork"], "original": [1500 + DAY, 2500 + DAY]}])
 
+    def test_the_originals_must_live_on(self):
+        def after(uptime, host=402):
+            return {"before": BEGAN, "after": LIVED | {"mch_2": [uptime, host]}}
+
+        self.saw("originals", "silent is 1, at most 0", **after(None))
+        self.saw("originals", "lives_apart_s is 317.5, at most 1", **after(2))
+        self.saw("originals", "lives_apart_s is 3600, at most 1", **after(3919.5))
+        self.saw("originals", "proves nothing: not every original was seen", before={})
+        self.saw("originals", "proves nothing: not every original was seen", before=BEGAN | {"mch_3": [None, 101]})
+        self.saw("originals", "proves nothing: its report lacks 'mch_2'", after={"mch_1": LIVED["mch_1"]})
+        self.saw("fault-originals", "NOT CAUGHT: silent is 0", after=LIVED | {"mch_2": [2, 402]})
+        self.saw("fault-originals", "NOT CAUGHT: lives_apart_s is 0", after=LIVED | {"mch_1": [None, 400]})
+
     def test_a_date_that_was_set_back_is_seen_by_the_clocks_too(self):
         self.saw("date-back", "NOT CAUGHT: date_apart_s is 0", clocks=[None, {"fork": [4000, 5000], "original": [500, 1500]}])
 
@@ -199,6 +220,9 @@ class Odd(unittest.TestCase):
         self.says("broken", "a point of it was kept right then", at("at_once", kept=True))
         self.says("broken", "a point of it was kept later on", at("after", kept=True))
         self.says("broken", "not refused for its being stopped: no room", at("after", why="no room"))
+        self.says("broken", "proves nothing: .*was kept right then: .*Waiting", at("at_once", why="Waiting for the point pnt_1"))
+        self.says("broken", "proves nothing: .*was kept right then: $", at("at_once", why=""))
+        self.assertEqual(judged("broken", at("at_once", why='{"phase":"stopped"}')), [])
         self.says("broken", "proves nothing: the machine was not well before", at("before", answers=False))
         self.says("broken", "proves nothing: the machine was not well before", at("before", kept=False))
         self.says("broken", "proves nothing: the order to skip was not answered", lambda run: run.update(told=None))
