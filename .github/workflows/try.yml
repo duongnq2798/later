@@ -97,7 +97,8 @@ jobs:
         run: ./try --install | tee said-by-try
       # For results/, and one that came to no verdict counts too.
       - if: always() && steps.first.outcome != 'skipped'
-        env: {ROUND: 1}
+        # By then the vmm in place may be virtax's own again, which these are not of.
+        env: {ROUND: 1, VMM: /nowhere}
         run: &rows |
           mkdir -p "rows/$ROUND"
           cp out/try/judged.jsonl "rows/$ROUND/rows.jsonl" || true
@@ -154,7 +155,7 @@ jobs:
       - id: second
         run: ROUND=2 ./try
       - if: always() && steps.second.outcome != 'skipped'
-        env: {ROUND: 2}
+        env: {ROUND: 2, VMM: /nowhere}
         run: *rows
       - *kept
       - name: Undone, but for the machines of others, and ./try undo names them
@@ -223,6 +224,15 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: {name: "try-${{ matrix.virtax }}", path: out/try, retention-days: 30, if-no-files-found: ignore}
+      # A round that ./try did not come to counts too, and not as a right one.
+      - if: always()
+        env: {VMM: /nowhere}
+        run: |
+          mkdir -p rows/none
+          for round in 1 2; do
+            grep -qs "\"round\": $round," "rows-$VIRTAX_VERSION.jsonl" ||
+              python3 prove/judge.py collect '["try", "clocks-short"]' "[$round]" "./try was not begun" rows/none >> "rows-$VIRTAX_VERSION.jsonl" || true
+          done
       - if: always()
         uses: actions/upload-artifact@v4
         with: {name: "rows-${{ matrix.virtax }}", path: "rows-*.jsonl", retention-days: 90}

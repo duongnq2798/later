@@ -40,7 +40,7 @@ mkdir -p "$out" "$tree/target"
 out=$(cd "$out" && pwd)
 
 if [ "$(zig version 2> /dev/null)" != "$zig" ]; then
-    if [ ! -x "$tree/target/zig/zig" ]; then
+    if [ "$("$tree/target/zig/zig" version 2> /dev/null)" != "$zig" ]; then
         # ziglang.org is slow at times, or stands still, and names others that have
         # the same. The sum says whether it is.
         for place in "ziglang.org/download/$zig" pkg.hexops.org/zig zig.chainsafe.dev; do
@@ -49,7 +49,8 @@ if [ "$(zig version 2> /dev/null)" != "$zig" ]; then
             echo "$zig_sum  $tree/target/zig.tar.xz" | sha256sum -c --quiet && break
         done
         echo "$zig_sum  $tree/target/zig.tar.xz" | sha256sum -c --quiet
-        mkdir -p "$tree/target/zig.new"
+        rm -rf "$tree/target/zig" "$tree/target/zig.new"
+        mkdir "$tree/target/zig.new"
         tar -xJf "$tree/target/zig.tar.xz" -C "$tree/target/zig.new" --strip-components=1
         mv "$tree/target/zig.new" "$tree/target/zig"
         rm "$tree/target/zig.tar.xz"

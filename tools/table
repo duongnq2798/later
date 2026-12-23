@@ -77,6 +77,7 @@ FIGURES = {
     "lives_apart_s": "their uptime off by",
     "timer_stopped_off_by_s": "found to stop off that time by",
     "outside_s": "the fault came outside of the seconds that were named by",
+    "known_to_s": "when it comes is known here to",
     "wide_s": "so many seconds were named",
     "failed_of_3": "times it failed again, of 3",
     "lead_s": "the last good point lies before them by",
@@ -170,11 +171,12 @@ GROUPS = {
     ("find", 1): (
         "`later find` names the seconds in which a machine begins to fail: by its uptime, by its date, by the end of its"
         " service, all at a time hidden from it, by the timer of Node 10.8.0 that stops after 2^31 ms, and by a token of"
-        " Vault 2.2 that nobody renews and that is good for 32 days. Of Node"
+        " Vault 2.2 that is good for 32 days. Of Node"
         " 10.9.0 it says that all is well, also of a machine that was ill for half an hour between two looks. Of a"
         " service that cannot bear a late timer it says that this is all.",
         [
             ("by-.*|node-.*|vault-.*", "outside_s", "at most", "the stretch"),
+            ("by-.*|node-.*|vault-.*", "known_to_s"),
             ("by-.*|node-.*|vault-.*", "wide_s", "at most", "the stretch"),
             ("by-.*|node-.*|vault-.*", "failed_of_3", "at least"),
             ("by-.*|node-.*|vault-.*", "lead_s", "at least"),
@@ -189,7 +191,7 @@ GROUPS = {
     ),
     ("stock-data", 1): (
         "Redis 8, Valkey 9, Postgres 18, MariaDB 12, MongoDB 8, RabbitMQ 4, NATS 2 and memcached 1, as their images are,"
-        " work 50 days on. Of MySQL 9, which wakes all the time, `later fork` says that it cannot get there.",
+        " work 50 days on, and each has what was written to it at 25. Of MySQL 9, which wakes all the time, `later fork` says that it cannot get there.",
         [*SERVICES, ("mysql", "hour_took_s")],
     ),
     ("stock-web", 1): (
@@ -197,10 +199,14 @@ GROUPS = {
         " the registry 3 and Node 24.",
         SERVICES,
     ),
-    ("stock-apps", 1): ("So do Consul 2.1, Prometheus 3, Gitea 28 and Vault 2.2.", SERVICES),
+    ("stock-apps", 1): (
+        "So do Consul 2.1, Prometheus 3, Gitea 28 and Vault 2.2. No question to any of them is answered where it is not"
+        " started.",
+        SERVICES,
+    ),
     ("try", 1): (
         "`./try` finds the timer of Node 10.8.0 that stops after 2^31 ms, and none in 10.9.0. The two machines that it"
-        " forks run on.",
+        " forks run on. The second round on each release is on the server that the first has left.",
         [
             ("node-.*", "timer_stopped_off_by_s", "at most"),
             ("originals", "answers", "at least"),
@@ -238,7 +244,7 @@ FAULTS = {
     ("serving", "fault-stalled"): "The machine's vmm is held still for 0.3 s.",
     ("serving", "fault-dropped"): "The service drops a request.",
     ("serving", "fault-date"): "The machine's date is set back by 1 s.",
-    ("stock", "fault-old-node"): "Among them is Node 10.8.0, whose timers stop after 2^31 ms.",
+    ("stock", "fault-old-node"): "Nothing is spoilt: beside them goes Node 10.8.0, whose timers stop after 2^31 ms.",
     ("odd", "date-back"): "A service sets its own machine's date back by an hour on the way.",
     ("odd", "fault-originals"): "Of the machines that were forked one is stopped, and one is started anew.",
     ("odd", "broken"): "KVM refuses to move the clock of the second processor.",

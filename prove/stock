@@ -4,7 +4,8 @@
 # days at which counters of 32 bits run out.
 #   prove/stock OUT stock-data|stock-web|stock-apps
 # Of each `later fork` takes a copy 25 days ahead, and `later skip` takes that
-# copy 25 days further. Each time it is asked for more than a ping.
+# copy 25 days further. Each time it is asked to do what it is there for, by a
+# question that has to fail where the service is not started.
 # $VMM is the vmm in place, with the patches; the originals run on virtax's own.
 out=${1:?prove/stock OUT GROUP}
 group=${2:?prove/stock OUT GROUP}
@@ -27,14 +28,15 @@ report=$out/$group.jsonl
 : > "$report"
 
 # is NAME: sets the image of a service, its memory, the words that start it and
-# what it is asked. Where it keeps things, that writes one and reads it again.
+# what it is asked. Where it keeps things, that writes one more and begins its
+# answer with how many there are, by which the judge sees that none was lost.
 is() {
     image='' memory=512M words=()
     case $1 in
         redis) image=library/redis:8-alpine
-            ask='n=$(redis-cli incr asked) && [ "$(redis-cli get asked)" = "$n" ] && echo "asked $n times"' ;;
+            ask='n=$(redis-cli incr asked) && [ "$(redis-cli get asked)" = "$n" ] && echo "$n times asked"' ;;
         valkey) image=valkey/valkey:9-alpine
-            ask='n=$(valkey-cli incr asked) && [ "$(valkey-cli get asked)" = "$n" ] && echo "asked $n times"' ;;
+            ask='n=$(valkey-cli incr asked) && [ "$(valkey-cli get asked)" = "$n" ] && echo "$n times asked"' ;;
         postgres) image=library/postgres:18-alpine words=(--env POSTGRES_PASSWORD=idle)
             ask='psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -qtAc "set client_min_messages = error; create table if not exists asked (at timestamptz default now()); insert into asked default values; select count(*), max(at) from asked"' ;;
         # Its image has the folder of its socket in /run, which is empty in a machine.
@@ -45,38 +47,46 @@ is() {
             ask="mysql $sql" ;;
         mongo) image=library/mongo:8 memory=1G
             ask='mongosh --quiet --eval "db.asked.insertOne({at: new Date()}); db.asked.countDocuments()"' ;;
-        # It is named after its machine, and a fork has another name.
+        # It is named after its machine, and a fork has another name. It makes a
+        # virtual host, as its image has no client that sends a message. Asked
+        # before it has made its cookie, the question would make one it cannot read.
         rabbitmq) image=library/rabbitmq:4-alpine memory=1G words=(--env RABBITMQ_NODENAME=rabbit@localhost)
-            ask='rabbitmq-diagnostics -q check_running && rabbitmq-diagnostics -q check_local_alarms' ;;
+            ask='[ -s /var/lib/rabbitmq/.erlang.cookie ] && rabbitmqctl -q add_vhost "asked-$(date +%s)" && rabbitmqctl -q list_vhosts | grep -c asked-' ;;
         nats) image=library/nats:2-alpine words=(-- nats-server --jetstream --http_port 8222)
-            ask='wget -qO- 127.0.0.1:8222/healthz' ;;
+            ask='n=$( (printf "CONNECT {\"verbose\":false}\r\nSUB told 1\r\nPUB \$JS.API.STREAM.CREATE.asked told 37\r\n{\"name\":\"asked\",\"subjects\":[\"asked\"]}\r\n"; sleep 1; printf "PUB asked told 2\r\nok\r\n"; sleep 1) | nc 127.0.0.1 4222 | sed -n "s/.*\"seq\": *\([0-9]*\).*/\1/p" | tail -1) && [ -n "$n" ] && echo "$n messages kept"' ;;
         memcached) image=library/memcached:1-alpine
-            ask='printf "set asked 0 0 2\r\nok\r\nget asked\r\nquit\r\n" | nc 127.0.0.1 11211 | tr -d "\r" | grep -x ok' ;;
+            ask='printf "add asked 0 0 1\r\n0\r\nincr asked 1\r\nquit\r\n" | nc 127.0.0.1 11211 | tr -d "\r" | grep -x "[0-9][0-9]*"' ;;
         nginx) image=library/nginx:1-alpine
             ask='wget -qO- 127.0.0.1 | grep "<title>"' ;;
         httpd) image=library/httpd:2-alpine
             ask='wget -qO- 127.0.0.1 | grep "<title>"' ;;
         haproxy) image=library/haproxy:lts-alpine words=(-- sh -c 'printf "defaults\n mode http\n timeout client 5s\n timeout server 5s\n timeout connect 5s\nfrontend a\n bind :8080\n http-request return status 200 content-type text/plain string ok\n" > /tmp/c && exec haproxy -W -db -f /tmp/c')
             ask='wget -qO- 127.0.0.1:8080' ;;
-        traefik) image=library/traefik:v3 words=(-- traefik --ping --entrypoints.web.address=:80)
-            ask='wget -qO- 127.0.0.1:8080/ping' ;;
+        # What it is asked at its port 80 it has to hand on to another, its own.
+        traefik) image=library/traefik:v3 words=(-- sh -c 'printf "http:\n routers:\n  a:\n   rule: PathPrefix(\140/\140)\n   entryPoints: [web]\n   service: a\n services:\n  a:\n   loadBalancer:\n    servers:\n    - url: http://127.0.0.1:8080\n" > /tmp/c.yml && exec traefik --ping --entrypoints.web.address=:80 --providers.file.filename=/tmp/c.yml')
+            ask='wget -qO- 127.0.0.1/ping' ;;
         # It has to renew its certificate each time that 12 hours are almost over.
         caddy) image=library/caddy:2-alpine words=(-- sh -c 'printf "localhost {\n tls internal\n respond ok\n}\n" > /tmp/c && exec caddy run --adapter caddyfile --config /tmp/c')
             ask='[ "$(wget --no-check-certificate -qO- https://localhost/)" = ok ] && old=$(($(date +%s) - $(stat -c %Y /data/caddy/certificates/local/localhost/localhost.crt))) && echo "its certificate was made $old s ago" && [ $old -lt 43200 ]' ;;
         registry) image=library/registry:3
-            ask='wget -qO- 127.0.0.1:5000/v2/' ;;
+            ask='it="asked at $(date +%s)" at=127.0.0.1:5000/v2/asked/blobs
+                sum=sha256:$(printf %s "$it" | sha256sum | cut -d" " -f1)
+                to=$(wget -S --post-data= -O- $at/uploads/ 2>&1 | tr -d "\r" | sed -n "s/^ *[Ll]ocation: //p")
+                printf "PUT /%s&digest=%s HTTP/1.0\r\nHost: a\r\nContent-Length: %s\r\n\r\n%s" "${to#http://*/}" "$sum" "${#it}" "$it" | nc 127.0.0.1 5000 > /dev/null
+                [ "$(wget -qO- "$at/$sum")" = "$it" ] && find /var/lib/registry -name data | grep -c /blobs/' ;;
         node) image=library/node:24-alpine words=(-- node -e "$service")
             ask=$check ;;
         fault-old-node) image=library/node:10.8.0-alpine words=(-- node -e "$service")
             ask=$check ;;
         vault) image=hashicorp/vault:2.2 words=(--env VAULT_DEV_ROOT_TOKEN_ID=root)
-            ask='export VAULT_ADDR=http://127.0.0.1:8200 VAULT_TOKEN=root; vault kv put secret/asked at="$(date +%s)" > /dev/null && vault kv get -field=at secret/asked' ;;
+            ask='export VAULT_ADDR=http://127.0.0.1:8200 VAULT_TOKEN=root; now=$(date +%s) n=$(vault kv put -field=version secret/asked at="$now") && [ "$(vault kv get -field=at secret/asked)" = "$now" ] && echo "$n versions kept"' ;;
         consul) image=hashicorp/consul:2.1
-            ask='consul kv put asked "$(date +%s)" > /dev/null && consul kv get asked' ;;
+            ask='consul kv put "asked/$(date +%s)" ok > /dev/null && consul kv get -keys asked/ | grep -c asked/' ;;
         prometheus) image=prom/prometheus:v3
             ask='wget -qO- "127.0.0.1:9090/api/v1/query?query=up" | grep "\"1\""' ;;
         gitea) image=gitea/gitea:28 words=(--env GITEA__security__INSTALL_LOCK=true)
-            ask='wget -qO- 127.0.0.1:3000/api/healthz | grep "\"status\": \"pass\""' ;;
+            ask='name=asked$(date +%s); su git -s /bin/sh -c "gitea admin user create --username $name --email $name@localhost.test --random-password" > /dev/null 2>&1
+                wget -qO- "127.0.0.1:3000/$name" | grep -q "$name" && su git -s /bin/sh -c "gitea admin user list" 2> /dev/null | grep -c "@localhost.test"' ;;
         *) refuse "there is no service $1 here" ;;
     esac
 }
@@ -93,12 +103,18 @@ say "the originals, on virtax's own vmm"
 net=$(network originals)
 declare -A id asks
 take_out
-# begin NAME: a machine with the service.
+# begin NAME: a machine with the service, and what the question to it comes to in
+# one of the same image where nothing is started.
 begin() {
-    local disk
+    local disk off code=0 said
     is "$1"
     disk=$(vx disk from-image "docker.io/$image" $(named disk "image-$1") --json | field id)
     timeout 400 vx disk wait "$disk" > /dev/null
+    off=$(machine "$1-off" "$disk" --cpus 1 --memory "$memory" --command sleep -- 1000000)
+    said=$(limit=60 inside "$off" sh -c "$ask" 2>&1) || code=$?
+    object code:="$code" said="$(tail -c 300 <<< "$said")" > "$out/$group-$1-off.json"
+    stop "$off"
+    timeout 60 vx machine remove "$off" --disks all > /dev/null
     machine "$1" "$disk" --cpus 1 --memory "$memory" --net "eth0=$net" "${words[@]}"
 }
 for name in "${all[@]}"; do
@@ -113,10 +129,10 @@ for name in "${all[@]}"; do
 done
 put_back
 
-# answer MACHINE NAME: what the service says, and with which code its check ends.
-# One that has just started is asked again for a while.
+# answer MACHINE NAME [SECONDS]: what the service says, and with which code its check ends.
+# One that has just started is asked again for so many SECONDS.
 answer() {
-    local said code latest=$((SECONDS + ${3:-30}))
+    local said code latest=$((SECONDS + ${3:-0}))
     while :; do
         code=0
         said=$(limit=30 inside "$1" sh -c "${asks[$2]}" 2>&1) || code=$?
@@ -143,9 +159,9 @@ further() {
 }
 # take NAME: 25 days ahead and 25 more, and asks it at each.
 take() {
-    local name=$1 file=$out/$group-$1 code=0 from=$SECONDS told fork parts=()
+    local name=$1 file=$out/$group-$1 code=0 from=$SECONDS told fork parts
     told=$(timeout -k 10 1500 "$prove/../later" fork "$name" --to 25d --ask "${asks[$name]}" --json 2> "$file.txt") || code=$?
-    parts=(fork:="$(object code:="$code" took_s:="$((SECONDS - from))" told:="${told:-null}")")
+    parts=(off:="$(< "$out/$group-$name-off.json")" fork:="$(object code:="$code" took_s:="$((SECONDS - from))" told:="${told:-null}")")
     fork=$(field fork <<< "$told")
     parts+=(at_first:="$(look "${id[$name]}")")
     case $name in
