@@ -119,6 +119,15 @@
     },
     "at least": {"failed_of_3": 3, "lead_s": 8}
   },
+  "stock": {
+    "cannot be taken on in strides": {"mysql": "wakes it all the time"},
+    "at least": {"uptime_days": 50},
+    "at most": {
+      "a service": {"kernel_errors": 0},
+      "the originals": {"silent": 0, "lives_apart_s": 1}
+    },
+    "caught when at least": {"fault-old-node": {"timer_stopped_s": 2147000}}
+  },
   "try": {
     "later ends with": {"node-10.8.0": 1, "node-10.9.0": 0},
     "verdicts": {

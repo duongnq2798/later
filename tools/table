@@ -29,7 +29,8 @@ MAKERS = ["AMD", "Intel"]
 
 # The units of the figures, by how their names end. One in ns is shown in ms, and
 # a share in %.
-UNITS = {"_ns": " ms", "_ms": " ms", "_s": " s", "_gib": " GiB", "share": "%", "times": " times", "days_ahead": " days"}
+UNITS = {"_ns": " ms", "_ms": " ms", "_s": " s", "_gib": " GiB", "share": "%", "times": " times", "days_ahead": " days", "_days": " days",
+         "_mib": " MiB"}
 # The figures of the rows that are shown, in words. Some mean another thing in
 # some runs, and then have words for these.
 FIGURES = {
@@ -83,6 +84,12 @@ FIGURES = {
     ("by-.*", "took_s"): "to find it took",
     ("node-.*", "took_s"): "to look through 26 days of Node took",
     "took_gib": "taken of virtax's pool at the most",
+    ("(?!fault|originals).*", "uptime_days"): "uptime when it was asked at last",
+    ("(?!fault|originals).*", "took_s"): "to go there took",
+    ("(?!fault|originals).*", "kernel_errors"): "complaints of its kernel on the way",
+    "memory_less_mib": "free memory less than at first by",
+    "hour_took_s": "an hour of MySQL 9 from timer to timer took",
+    "timer_stopped_s": "its timer went off last at",
     "captures_keep_gib": "kept of it by virtax for the seven machines that were captured",
 }
 
@@ -92,6 +99,13 @@ TIMERS = [
     ("right.*", "early", "at most", "ticks"),
     ("right.*", "late_share", "at most", "ticks"),
     ("right.*", "sleepers_late_share", "at most", "ticks"),
+]
+SERVICES = [
+    ("(?!fault|originals).*", "uptime_days", "at least"),
+    ("(?!fault|originals).*", "kernel_errors", "at most", "a service"),
+    ("(?!fault|originals).*", "took_s"),
+    ("(?!fault|originals).*", "memory_less_mib"),
+    ("originals", "silent", "at most", "the originals"),
 ]
 CLOCKS = [*TIMERS, ("right-disk", "disk_skipped_share", "at most", "reads")]
 # What had to hold in each group, by the number of the machine's processors, and
@@ -170,6 +184,17 @@ GROUPS = {
             ("originals", "silent", "at most", "the originals"),
         ],
     ),
+    ("stock-data", 1): (
+        "Redis 8, Valkey 9, Postgres 18, MariaDB 12, MongoDB 8, RabbitMQ 4, NATS 2 and memcached 1, as their images are,"
+        " work 50 days on. Of MySQL 9, which wakes all the time, `later fork` says that it cannot get there.",
+        [*SERVICES, ("mysql", "hour_took_s")],
+    ),
+    ("stock-web", 1): (
+        "So do nginx 1, Apache httpd 2, HAProxy, Caddy 2, which has made its 12-hour certificate anew by then, Traefik 3,"
+        " the registry 3 and Node 24.",
+        SERVICES,
+    ),
+    ("stock-apps", 1): ("So do Prometheus, Gitea and Vault 2.", SERVICES),
     ("try", 1): (
         "`./try` finds the timer of Node 10.8.0 that stops after 2^31 ms, and none in 10.9.0. The two machines that it"
         " forks run on.",
@@ -210,6 +235,7 @@ FAULTS = {
     ("serving", "fault-stalled"): "The machine's vmm is held still for 0.3 s.",
     ("serving", "fault-dropped"): "The service drops a request.",
     ("serving", "fault-date"): "The machine's date is set back by 1 s.",
+    ("stock", "fault-old-node"): "Among them is Node 10.8.0, whose timers stop after 2^31 ms.",
     ("odd", "date-back"): "A service sets its own machine's date back by an hour on the way.",
     ("odd", "fault-originals"): "Of the machines that were forked one is stopped, and one is started anew.",
     ("odd", "broken"): "KVM refuses to move the clock of the second processor.",

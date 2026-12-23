@@ -22,6 +22,7 @@ from tests.test_judge_disks import DISKS
 from tests.test_judge_find import RUNS as FIND
 from tests.test_judge_odd import ONE, TWO
 from tests.test_judge_serving import RUNS as SERVING
+from tests.test_judge_stock import runs as stock
 from tests.test_judge_try import report
 
 PROGRAM = pathlib.Path(__file__).resolve().parent.parent / "tools" / "table"
@@ -44,6 +45,7 @@ SAMPLES = {
     ("try", 1): list(report().values()),
     ("clocks-short", 1): ALONE,
     ("clocks-four", 4): FOUR,
+    **{(group, 1): stock(group) for group in ("stock-data", "stock-web", "stock-apps")},
 }
 CPU = {AMD: "AMD EPYC 7763 64-Core Processor", INTEL: "INTEL(R) XEON(R) PLATINUM 8573C"}
 PRESENT, NEXT, EARLIER = "a" * 64, "b" * 64, "c" * 64

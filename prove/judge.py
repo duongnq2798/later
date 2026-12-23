@@ -65,6 +65,12 @@ FILES = ["files-right", "files-captured", "fault-journal", "fault-files"]
 DISKS = ["right", "fault-disk", "captured", *SPOILT, *COLD, *FILES]
 # The machines of the group find that begin to fail.
 FOUND = ["by-uptime", "by-date", "by-its-end", "node-10.8.0"]
+# The services as they come. The last of each is known to fail after 24.8 days.
+STOCK = {
+    "stock-data": "redis valkey postgres mariadb mongo rabbitmq nats memcached mysql fault-old-node".split(),
+    "stock-web": "nginx httpd haproxy caddy traefik registry node fault-old-node".split(),
+    "stock-apps": "prometheus gitea vault fault-old-node".split(),
+}
 RUNS = {
     "clocks": {1: ON_ONE, 2: ON_TWO},
     # As many processors as a runner of GitHub's has.
@@ -78,6 +84,7 @@ RUNS = {
     "days": {1: DAYS},
     "disks": {1: DISKS},
     "find": {1: [*FOUND, "node-10.9.0", "heals", "nervous", "typed", "left", "originals"]},
+    **{group: {1: [*services, "originals"]} for group, services in STOCK.items()},
     "try": {1: ["node-10.8.0", "node-10.9.0", "originals"]},
     # Those of clocks that ./try has the time for, by the bars of clocks.
     "clocks-short": {1: "right fault-overshoot fault-kvm-clock fault-timers fault-disk".split()},
@@ -362,7 +369,7 @@ def only_points(saw):
 
 def whole(group):
     """The group that this one is a part of, or the same with other machines."""
-    return group.removesuffix("-short").removesuffix("-four")
+    return "stock" if group in STOCK else group.removesuffix("-short").removesuffix("-four")
 
 
 def signs(group, bars):
@@ -704,6 +711,51 @@ def went_on(trips, copies, bars):
     return min(steps)
 
 
+def stock(run, _cpus, _maker, bars):
+    """How a service as it comes from its image did 25 days on, and 25 more."""
+    name, saw = run["run"], run["saw"]
+    if not saw:
+        raise ProvesNothing("nothing was seen of it")
+    if name == "originals":
+        measured = lived_on(saw["before"], saw["after"])
+        return measured, over(measured, bars["at most"]["the originals"])
+    fork = saw["fork"]
+    if not fork["told"]:
+        raise ProvesNothing(f"later fork ended with {fork['code']}, and said nothing in JSON")
+    measured, wrong = {}, []
+    if saw["original"]["code"] != 0:
+        wrong.append(f"the machine that was forked does not pass its check any more: {saw['original']['said']}")
+    if name in bars["caught when at least"]:
+        stopped = re.search(r"its timer went off last at ([0-9]+) s", fork["told"]["why"])
+        measured["timer_stopped_s"] = int(stopped[1]) if stopped and fork["code"] == 1 else 0
+        return measured, wrong + uncaught(measured, bars["caught when at least"][name])
+    words = bars["cannot be taken on in strides"].get(name)
+    must = 3 if words else 0
+    if fork["code"] != must:
+        return measured, [*wrong, f"later fork ended with {fork['code']}, and {must} is right: {fork['told']['why']}"]
+    if words and words not in fork["told"]["why"]:
+        wrong.append(f"it does not say why it cannot be told: {fork['told']['why']}")
+    trips = [saw[part] for part in (["exactly"] if words else ["strides", "exactly"])]
+    for trip in trips:
+        if trip["code"] != 0:
+            return measured, [*wrong, f"later skip ended with {trip['code']}: {trip['told'] and trip['told']['why']}"]
+    if saw["then"]["code"] != 0:
+        wrong.append(f"its check ends with {saw['then']['code']} at last: {saw['then']['said']}")
+    if words:
+        return measured | {"hour_took_s": saw["exactly"]["took_s"]}, wrong
+    first, last = saw["at_first"], saw["at_last"]
+    if not first["log_read"] or not last["log_read"]:
+        raise ProvesNothing("its kernel's log could not be read")
+    measured |= {
+        "uptime_days": last["uptime_s"] / 86400,
+        "took_s": fork["took_s"] + sum(trip["took_s"] for trip in trips),
+        "kernel_errors": len(set(last["complaints"]) - set(first["complaints"])),
+        "memory_less_mib": (first["free_kib"] - last["free_kib"]) / 1024,
+    }
+    most = bars["at most"]["a service"]
+    return measured, wrong + under(measured, bars["at least"]) + over(measured, most)
+
+
 def due(group, cpus, cores):
     """The runs that count on a host of so many cores."""
     return [name for name in RUNS[group][cpus] if CORES.get(name, 1) <= cores]
@@ -722,6 +774,7 @@ def verdict(group, runs, cpus, maker, bars, cores=4):
         "disks": disks,
         "try": tried,
         "find": find,
+        **dict.fromkeys(STOCK, stock),
     }
     judged = judges[group]
     named = {run["run"]: run for run in runs}

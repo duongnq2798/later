@@ -21,8 +21,9 @@ out=$PWD/out
 mkdir -p "$out"
 
 # virtax keeps half of so small a pool for what is new, and a find of a month
-# with a machine of 256 MiB takes some 5 GiB. The file takes up what is written.
-[[ +$groups+ != *+find+* ]] || export POOL=40GiB
+# with a machine of 256 MiB takes some 5 GiB. The images of ten services take as
+# much. The file takes up what is written.
+[[ +$groups+ != *+find+* && $groups != *stock-* ]] || export POOL=40GiB
 say "virtax"
 time install_virtax "$VIRTAX_VERSION"
 
