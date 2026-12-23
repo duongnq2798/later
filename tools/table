@@ -75,6 +75,13 @@ FIGURES = {
     "silent": "forked machines that do not answer",
     "lives_apart_s": "their uptime off by",
     "timer_stopped_off_by_s": "found to stop off that time by",
+    "outside_s": "the fault came outside of the seconds that were named by",
+    "wide_s": "so many seconds were named",
+    "failed_of_3": "times it failed again, of 3",
+    "lead_s": "the last good point lies before them by",
+    ("typed", "failed_after_s"): "a machine from that point came to fail after",
+    ("by-.*", "took_s"): "to find it took",
+    ("node-.*", "took_s"): "to look through 26 days of Node took",
 }
 
 TIMERS = [
@@ -141,6 +148,22 @@ GROUPS = {
     ("odd", 2): (
         "The same of a machine with two. One whose clocks were moved in part is stopped, and never runs again.",
         [],
+    ),
+    ("find", 1): (
+        "`later find` names the seconds in which a machine begins to fail: by its uptime, by its date, by the end of its"
+        " service, all at a time hidden from it, and by the timer of Node 10.8.0 that stops after 2^31 ms. Of Node"
+        " 10.9.0 it says that all is well, also of a machine that was ill for half an hour between two looks. Of a"
+        " service that cannot bear a late timer it says that this is all.",
+        [
+            ("by-.*|node-.*", "outside_s", "at most", "the stretch"),
+            ("by-.*|node-.*", "wide_s", "at most", "the stretch"),
+            ("by-.*|node-.*", "failed_of_3", "at least"),
+            ("by-.*|node-.*", "lead_s", "at least"),
+            ("typed", "failed_after_s"),
+            ("by-.*", "took_s"),
+            ("node-.*", "took_s"),
+            ("originals", "silent", "at most", "the originals"),
+        ],
     ),
     ("try", 1): (
         "`./try` finds the timer of Node 10.8.0 that stops after 2^31 ms, and none in 10.9.0. The two machines that it"

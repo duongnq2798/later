@@ -98,6 +98,17 @@
       "fault-files": {"e2fsck_ended": 4}
     }
   },
+  "find": {
+    "ends with": {
+      "by-uptime": 1, "by-date": 1, "by-its-end": 1, "node-10.8.0": 1,
+      "node-10.9.0": 0, "heals": 0, "nervous": 3
+    },
+    "at most": {
+      "the stretch": {"outside_s": 0, "wide_s": 3},
+      "the originals": {"silent": 0, "lives_apart_s": 1}
+    },
+    "at least": {"failed_of_3": 3, "lead_s": 8}
+  },
   "try": {
     "later ends with": {"node-10.8.0": 1, "node-10.9.0": 0},
     "verdicts": {

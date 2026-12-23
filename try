@@ -29,17 +29,6 @@ virtax_room=$((3 << 30))
 releases=$(cd "$here/vmm" && printf '%s\n' *.lock | sed 's/\.lock$//' | sort -V)
 newest=${releases##*$'\n'}
 
-# A service with one timer, and what a client hears of it. Node 10.8.0 has a
-# fault that 10.9.0 has not: its timers stop for good after 2^31 ms.
-versions=(10.8.0 10.9.0)
-service='let last = 0;
-setInterval(() => last = process.uptime(), 1000);
-require("http").createServer((asked, answer) => {
-  const silent = process.uptime() - last;
-  answer.end(silent < 5 ? "ok\n" : `its timer went off last at ${last.toFixed(0)} s, ${silent.toFixed(0)} s ago\n`);
-}).listen(8080)'
-check='said=$(wget -qO- 127.0.0.1:8080); echo "$said"; [ "$said" = ok ]'
-
 # its_release: the one of virtax that is here, as virtax's installer wrote it down.
 its_release() { sudo head -n 1 "$record" 2> /dev/null || true; }
 # begun: the one that ./try --install put here, or was to.

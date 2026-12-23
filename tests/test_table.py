@@ -19,6 +19,7 @@ from unittest import mock
 from tests.test_judge import AMD, BARS, CLOCKS, INTEL, SPEED, judge, run
 from tests.test_judge_days import DAYS
 from tests.test_judge_disks import DISKS
+from tests.test_judge_find import RUNS as FIND
 from tests.test_judge_odd import ONE, TWO
 from tests.test_judge_serving import RUNS as SERVING
 from tests.test_judge_try import report
@@ -38,6 +39,7 @@ SAMPLES = {
     ("serving", 1): SERVING,
     ("odd", 1): ONE,
     ("odd", 2): TWO,
+    ("find", 1): FIND,
     ("try", 1): list(report().values()),
     ("clocks-short", 1): ALONE,
 }
@@ -271,18 +273,18 @@ class Table(unittest.TestCase):
 
     def test_a_group_that_the_program_does_not_know_is_shown_as_that(self):
         typo = died(row("days", 1)) | {"group": "dys", "cpus": None, "bars": None}
-        found = row("days", 1) | {"group": "find", "bars": "0" * 64}
+        found = row("days", 1) | {"group": "unheard", "bars": "0" * 64}
         rounds = "**0 of 1**<br>AMD: none<br>Intel: none<br>processor not known: 0 of 1"
         self.assertEqual(self.line("**dys**", typo, found)[1], rounds)
-        self.assertEqual(self.line(f"**find**, 1 processor<br>{NO_WORDS}.")[1], "**none that counts**")
+        self.assertEqual(self.line(f"**unheard**, 1 processor<br>{NO_WORDS}.")[1], "**none that counts**")
 
     def test_nor_is_one_that_only_the_judge_knows_left_out(self):
-        bars = BARS | {"find": {"caught when at least": {"fault-deaf": {"heard_s": 5}}}}
-        found = row("speed", 1) | {"group": "find", "figures": {"right": {}, "fault-deaf": {"heard_s": 7.123}}}
-        with mock.patch.dict(table.judge.RUNS, {"find": {1: ["right", "fault-deaf"]}}):
+        bars = BARS | {"unheard": {"caught when at least": {"fault-deaf": {"heard_s": 5}}}}
+        found = row("speed", 1) | {"group": "unheard", "figures": {"right": {}, "fault-deaf": {"heard_s": 7.123}}}
+        with mock.patch.dict(table.judge.RUNS, {"unheard": {1: ["right", "fault-deaf"]}}):
             with mock.patch.object(table.judge, "bars_kept", lambda group: found["bars"]):
                 said = table.written([found], {PRESENT: "0.1.17"}, bars).replace("&nbsp;", " ")
-        self.assertIn(f"| **find**, 1 processor<br>{NO_WORDS}. | **1 of 1**<br>", said)
+        self.assertIn(f"| **unheard**, 1 processor<br>{NO_WORDS}. | **1 of 1**<br>", said)
         self.assertIn("| find | `fault-deaf`: tools/table has no words for this fault yet. |", said)
         self.assertIn("| `heard_s`: **7.12 s** (min 5 s) | **1 of 1** |", said)
 
