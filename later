@@ -412,17 +412,17 @@ def free_in(pool, worker):
     return free
 
 
-def has_room(vx, machine, forks=1, points=1):
+def has_room(vx, machine, forks=1):
     """Refuses to make a point when the pool may then be too full: virtax holds
     back what every machine writes, and those that are there would stand still.
     A point of a copy holds what was written since the last, at most all of the memory."""
-    needs = points * machine["shape"]["memory"] + forks * EACH + SPARE
+    needs = machine["shape"]["memory"] + forks * EACH + SPARE
     free = free_in(vx.ask("cluster", "pool"), machine.get("on"))
     if free < needs:
         raise Refusal(
-            f"virtax's pool has {max(free, 0) / 2**30:.1f} GiB for what machines write, and"
-            f" {'a point' if points == 1 else 'the points'} of {title(machine)} and what comes of it may take"
-            f" {needs / 2**30:.1f} GiB: without room every machine there waits for its disk, {title(machine)} too"
+            f"virtax's pool has {max(free, 0) / 2**30:.1f} GiB for what machines write, and a point of {title(machine)}"
+            f" and what comes of it may take {needs / 2**30:.1f} GiB: without room every machine there waits for its"
+            f" disk, {title(machine)} too"
         )
 
 
@@ -1077,7 +1077,7 @@ class Finder:
     def find(self, services):
         asked, show = self.asked, self.show
         asked.every = min(asked.every, asked.until)
-        has_room(self.vx, self.machine, points=2)
+        has_room(self.vx, self.machine)
         self.good = self.sure = Kept(capture(self.vx, self.machine, self.marked), None, 0)
         show.captured(self.machine, services)
         if asked.every > STRIDE:

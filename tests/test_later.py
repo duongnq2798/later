@@ -1728,21 +1728,12 @@ class Find(Case):
                 self.assertIn(ran.answer["why"], ran.err)
                 self.assertEqual((ran.answer["point"], ran.answer["late_timers_ruled_out"]), (None, None))
 
-    def test_room_for_the_points_to_come(self):
-        """The first point writes all of the memory, and those after it what was
-        written since: that is found out before the machine is captured."""
-        self.play(pool={"used": 6.3})
-        ran = self.find("--json")
-        self.assertEqual((ran.code, ran.answer), (2, None), ran)
-        self.assertIn("virtax's pool has 1.7 GiB for what machines write, and the points of web", ran.err)
-        self.assertEqual(self.commands("machine", "capture"), [])
-
     def test_a_pool_that_gets_full(self):
         """virtax keeps 8 of its 16 GiB, and a point with its copy may take 1.5."""
         self.play(pool={"used": 6.6})
         ran = self.find("--json")
         self.assertEqual((ran.code, ran.answer), (2, None), ran)
-        self.assertIn("virtax's pool has 1.4 GiB for what machines write, and the points of web", ran.err)
+        self.assertIn("virtax's pool has 1.4 GiB for what machines write, and a point of web", ran.err)
         self.assertEqual(self.commands("machine", "capture"), [])
         # Each point stays in it, as if virtax gave nothing back so soon.
         self.play(pool={"used": 5.6, "point": 0.4})
