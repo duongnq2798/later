@@ -30,6 +30,7 @@ table = importlib.util.module_from_spec(importlib.util.spec_from_loader("table",
 loader.exec_module(table)
 
 ALONE = [run(one["run"], one["saw"] | {"cpus": 1, "reads_crossing": 0}, one["told"]) for one in CLOCKS]
+FOUR = [run(one["run"], one["saw"] | {"cpus": 4}, one["told"]) for one in CLOCKS]
 SAMPLES = {
     ("clocks", 1): ALONE,
     ("clocks", 2): CLOCKS,
@@ -42,6 +43,7 @@ SAMPLES = {
     ("find", 1): FIND,
     ("try", 1): list(report().values()),
     ("clocks-short", 1): ALONE,
+    ("clocks-four", 4): FOUR,
 }
 CPU = {AMD: "AMD EPYC 7763 64-Core Processor", INTEL: "INTEL(R) XEON(R) PLATINUM 8573C"}
 PRESENT, NEXT, EARLIER = "a" * 64, "b" * 64, "c" * 64
@@ -122,10 +124,10 @@ class Table(unittest.TestCase):
         for group, sizes in judge.RUNS.items():
             signs = judge.bars_of(group, BARS).get("caught when at least", {})
             runs = [name for names in sizes.values() for name in names if name in signs or name.startswith("fault-")]
-            faults |= {(group.removesuffix("-short"), name) for name in runs}
+            faults |= {(table.judged_with(group, name, BARS), name) for name in runs}
         groups = {(group, cpus) for group, sizes in judge.RUNS.items() for cpus in sizes}
         self.assertEqual((set(table.GROUPS), set(table.FAULTS)), (groups, faults))
-        self.assertEqual(len(re.findall(r"\*\*([246]) of \1\*\* \|\n", said)), len(faults))
+        self.assertEqual(len(re.findall(r"\*\*([2468]) of \1\*\* \|\n", said)), len(faults))
 
     def test_a_table_is_no_wider_than_github_shows(self):
         for line in self.written(row("clocks", 2)).splitlines():
