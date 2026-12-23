@@ -87,6 +87,9 @@ its_virtax() {
         virtax=$(begun) has=''
     fi
     virtax=${virtax:-${VIRTAX_VERSION:-$newest}}
+    # A preview, say, has no tag in virtax's repository to build a virtax-vmm from.
+    [[ $virtax =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
+        refuse "virtax $virtax${has:+, which this server runs,} is not a release, and ./try is for releases only, such as $newest"
     if [ -z "$has" ]; then
         [ -n "$install" ] ||
             refuse "there is no virtax worker on this server: on an empty Ubuntu server, ./try --install puts virtax $virtax there first"
@@ -265,7 +268,7 @@ undo() {
         echo "What there is of it stays, as virtax's installer takes nothing away:"
     else
         echo "Nothing of ./try is left in virtax, and its virtax-vmm is its own."
-        [ -e "$lab/cluster.toml" ] || return 0
+        [ -e "$lab/env" ] || return 0
         echo "What ./try --install put here stays, as virtax's installer takes nothing away:"
     fi
     cat << T

@@ -5,7 +5,7 @@ on:
     inputs:
       newer:
         description: The release of virtax to upgrade to, and to build a virtax-vmm for on the server.
-        default: "0.1.18"
+        default: "0.1.19"
 permissions:
   contents: read
 defaults:
@@ -204,9 +204,11 @@ jobs:
       NEWER: ${{ inputs.newer }}
     steps:
       - uses: actions/checkout@v4
-      # It may have been given one since.
-      - run: rm -f "vmm/$NEWER.lock"
-      - run: ./try --install
+      # vmm/ may name one for it by now. The newest there may be newer still, and
+      # virtax's installer goes back to no older release.
+      - run: |
+          rm -f "vmm/$NEWER.lock"
+          VIRTAX_VERSION=$(tools/patches release) ./try --install
       - name: virtax is upgraded, and ./try undo leaves nothing all the same
         run: |
           . prove/lib.sh
