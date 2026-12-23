@@ -1,21 +1,22 @@
 #!/bin/bash
 # Group clocks: the clocks and timers of a machine whose idle time is skipped
 # are right, and each fault planted in the skipping is found by the same look.
-#   prove/clocks OUT PROGRAMS [short | CPUS...]
+#   prove/clocks OUT PROGRAMS [short | four]
 # PROGRAMS is where ticks and reads are, built from prove/guest. With 1
-# processor and with 2, unless given. Each run is in a copy of its own: some
+# processor and with 2, or with four. Each run is in a copy of its own: some
 # faults leave a machine's clocks a wreck. With short, as ./try has it, there
 # is 1 processor, one right run and the faults that need no second processor.
-out=${1:?prove/clocks OUT PROGRAMS [short | CPUS...]}
-programs=${2:?prove/clocks OUT PROGRAMS [short | CPUS...]}
+out=${1:?prove/clocks OUT PROGRAMS [short | four]}
+programs=${2:?prove/clocks OUT PROGRAMS [short | four]}
 . "$(dirname "$0")/lib.sh"
 shift 2
-group=clocks
-if [ "${1:-}" = short ]; then
-    group=clocks-short
-    set -- 1
-fi
-[ $# -gt 0 ] || set -- 1 2
+group=clocks${1:+-$1}
+case $group in
+    clocks) sizes=(1 2) ;;
+    clocks-short) sizes=(1) ;;
+    clocks-four) sizes=(4) ;;
+    *) refuse "there is no group $group" ;;
+esac
 
 # Waits until it finds a command in /work/go, runs it and keeps what it said.
 waits='mkdir -p /work
@@ -47,7 +48,7 @@ said() {
 run() {
     local name=$1 clock=$2 fault=$3 command=$4 span=${5:-} within=${6:-} copy told='' saw now
     local own=/sys/devices/system/clocksource/clocksource0/current_clocksource
-    [[ $group = clocks || $name = right || $name = fault-* ]] || return 0
+    [[ $group != clocks-short || $name = right || $name = fault-* ]] || return 0
     say "$name on $cpus: $command"
     copy=$(copy_of "$point" "$name" "$apart")
     # The worker sets a copy's date when it starts: not in the middle of a run.
@@ -81,7 +82,7 @@ busybox=$(image busybox:1.37)
 net=$(network originals)
 apart=$(network copies)
 wrong=
-for cpus in "$@"; do
+for cpus in "${sizes[@]}"; do
     report=$out/$group-$cpus.jsonl
     : > "$report"
     original=$(machine "original-$cpus" "$busybox" --cpus "$cpus" --memory 512M --net "eth0=$net" -- sh -c "$waits")
