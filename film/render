@@ -23,6 +23,8 @@ BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf"
 PLAIN = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 BACK, BAR, TEXT, DIM, GOOD, BAD, SPEED = "#101216", "#1b1f27", "#e6e6e6", "#98a0ad", "#7fd18b", "#ff8a80", "#ffd479"
 LEFT, LINE, TOP = 52, 34, 238
+# How many seconds the last picture stands.
+LAST = 9
 
 out, film = pathlib.Path(sys.argv[1]), sys.argv[2]
 rows = [json.loads(line) for line in open(out / "terminal.jsonl")]
@@ -62,10 +64,7 @@ class Screen:
     def take(self, row):
         self.version += 1
         if row["kind"] == "scene":
-            self.say = row["say"]
-            if self.lines != [""]:
-                self.lines += ["", ""] if self.lines[-1] else [""]
-            self.lines[-1] = "$ "
+            self.say, self.lines = row["say"], ["$ "]
         elif row["kind"] == "typed":
             self.lines[-1] += row["text"]
         elif row["kind"] == "run":
@@ -137,6 +136,32 @@ def frame(base, at, fast):
     return image.tobytes()
 
 
+def last():
+    """What stands at the end: what the original answered, and what later does not do."""
+    image = Image.new("RGB", (WIDE, HIGH), BACK)
+    draw = ImageDraw.Draw(image)
+    many, none = len(asked), len(failed_at)
+    y = 150
+    for text, font, fill in (
+        ("later", ImageFont.truetype(BOLD, 76), TEXT),
+        ("", plain, TEXT),
+        (f"While all of this ran, the original was asked {many:,} times and answered {many - none:,}."
+         " It was never stopped, and its time was never skipped.", plain, BAD if none else GOOD),
+        ("", plain, TEXT),
+        ("What it does not do:", plain, TEXT),
+        ("A machine that is busy is not skipped: only time in which it waits is.", plain, DIM),
+        ("A fork stands alone. It loses its connections to other machines.", plain, DIM),
+        ("Days go in steps of 400 s, which make timers late. later says so where that may have a part in it.", plain, DIM),
+        ("It has run on GitHub's runners, and not yet on a server of its own.", plain, DIM),
+        ("", plain, TEXT),
+        ("github.com/duongnq2798/later", ImageFont.truetype(MONO, 36), TEXT),
+    ):
+        for line in folded(text, font, WIDE - 2 * 150) if text else [""]:
+            draw.text((150, y), line, font=font, fill=fill)
+            y += round(font.size * 1.55)
+    return image.tobytes()
+
+
 coder = subprocess.Popen(
     ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{WIDE}x{HIGH}", "-r", str(A_SECOND), "-i", "-",
      "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart", film], stdin=subprocess.PIPE)
@@ -153,7 +178,11 @@ for number in range(int(long * A_SECOND)):
     coder.stdin.write(picture)
     if number % A_SECOND == 0 and number // A_SECOND in stills:
         Image.frombytes("RGB", (WIDE, HIGH), picture).save(out / f"still-{number // A_SECOND:03d}.png")
+picture = last()
+for _ in range(LAST * A_SECOND):
+    coder.stdin.write(picture)
+Image.frombytes("RGB", (WIDE, HIGH), picture).save(out / "still-last.png")
 coder.stdin.close()
 if coder.wait():
     raise SystemExit("ffmpeg failed")
-print(f"{film}: {long:.0f} s of film from {stretches[-1][1]:.0f} s; asked {len(asked)} times, {len(failed_at)} not answered")
+print(f"{film}: {long + LAST:.0f} s of film from {stretches[-1][1]:.0f} s; asked {len(asked)} times, {len(failed_at)} not answered")

@@ -1,9 +1,9 @@
 [
-  {"say": "A service on Node 10.8.0 runs on virtax. All through this film it is asked ten times a second. The line above counts.", "run": "vx machine list", "hold": 6, "within": 1},
-  {"say": "Is it well? This asks it from inside the machine.", "run": "echo \"$check\"", "hold": 4, "within": 1},
-  {"say": "And in 24 days? later forks the running machine, and only the forks skip time: whenever one sleeps, the vmm moves its TSC, its timers and KVM's clock together.", "run": "./later fork node-10.8.0 --to 1h,24d21h12m --ask \"$check\"", "hold": 9, "within": 14, "exit": 1},
-  {"say": "The same way on Node 10.9.0, where this fault is mended. The guest's kernel, KVM and the service are as they were.", "run": "./later fork node-10.9.0 --to 1h,24d21h12m --ask \"$check\"", "hold": 6, "within": 8},
-  {"say": "When does it begin to fail? later goes day by day, then halves the day, always from the last good point.", "run": "./later find node-10.8.0 --until 26d --ask \"$check\"", "hold": 13, "within": 38, "exit": 1},
-  {"say": "Are the clocks right in there? A program inside looks at them. Then faults are planted in the skipping: it must find each.", "run": "film/faults", "hold": 10, "within": 22},
-  {"say": "The machine that it all came from was never stopped and never skipped. What later does not do is in its README.", "run": "./later rm node-10.8.0", "hold": 9, "within": 2}
+  {"say": "This service answers. Its timers will stop for good in 24 days, and nothing in it says so today. The line above asks it ten times a second, all through the film.", "run": "vx machine list", "hold": 8, "within": 1},
+  {"say": "The check that we give to later: does the service, asked from inside its machine, say ok?", "run": "echo \"$check\"", "hold": 4, "within": 1},
+  {"say": "later forks the running machine, and only the forks skip time: whenever one sleeps, the vmm moves its TSC, its timers and KVM's clock on together.", "run": "./later fork node-10.8.0 --to 1h,24d21h12m --ask \"$check\"", "hold": 9, "within": 14, "exit": 1},
+  {"say": "Node 10.9.0 has that fault mended, and passes after the same steps. The guest's kernel, KVM and the service are as they were.", "run": "./later fork node-10.9.0 --to 1h,24d21h12m --ask \"$check\"", "hold": 6, "within": 8},
+  {"say": "When does it begin to fail? later goes on day by day, and halves the day in which it fails, always from the last good point.", "run": "./later find node-10.8.0 --until 26d --ask \"$check\"", "hold": 13, "within": 38, "exit": 1},
+  {"say": "Are the clocks right in there? A program inside looks at them, then at four faults planted in the skipping, and must find each. ./try does the same on your server.", "run": "film/faults", "hold": 10, "within": 22},
+  {"say": "later rm takes all of it away. The machine that it came from serves on.", "run": "./later rm node-10.8.0", "hold": 4, "within": 2}
 ]
