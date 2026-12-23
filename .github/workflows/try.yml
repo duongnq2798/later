@@ -1,6 +1,6 @@
 name: try
-# Only for a while: the checks of a push, prove/days and prove/disks stopped
-# half way, and both to their end.
+# Only for a while: prove/days and prove/disks stopped as they make something,
+# where virtax takes its time over it.
 on: workflow_dispatch
 permissions:
   contents: read
@@ -9,20 +9,6 @@ defaults:
   run:
     shell: bash
 jobs:
-  quick:
-    runs-on: ubuntu-26.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - run: python3 -m unittest discover -s tests -v
-      - run: |
-          for script in prove/lib.sh $(grep -lE '^#!/bin/bash' prove/* tools/* try 2> /dev/null); do bash -n "$script"; done
-          for program in prove/guest/*.c; do
-            gcc -O2 -Wall -Wextra -Werror -static -pthread -o "/tmp/$(basename "$program" .c)" "$program"
-          done
-          /tmp/ticks 100 2 7 | python3 -m json.tool
-          /tmp/now | python3 -m json.tool
-
   stopped:
     runs-on: ubuntu-26.04
     timeout-minutes: 28
@@ -43,6 +29,18 @@ jobs:
           # The same with lib.sh as it was, to see that this look finds what is left.
           cp -r prove ~/old
           git show ee7d175:prove/lib.sh > ~/old/lib.sh
+          # A vx that is slow to ask, so that a stop falls within it for certain.
+          real=$(command -v vx)
+          mkdir ~/slow
+          cat > ~/slow/vx <<V
+          #!/bin/bash
+          case "\$1 \$2" in
+          "disk copy" | "machine create" | "machine capture") echo "slow: \$1 \$2" >&2; sleep 1 ;;
+          esac
+          exec $real "\$@"
+          V
+          chmod +x ~/slow/vx
+          echo 'PATH=$HOME/slow:$PATH' >> "$lab/env"
           # A script that runs another, as on-ci does.
           for dir in prove ~/old; do
               printf '%s\n' '#!/bin/bash' '. "$(dirname "$0")/lib.sh"' 'trap tidy EXIT' 'bash "$prove/days" "$@"' > "$dir/around"
@@ -68,7 +66,7 @@ jobs:
               done
           } > /dev/null 2>&1
           # stopped DIR GROUP LINE NTH SECONDS SIGNAL WHOM: that long after it said LINE for the NTH time.
-          wrong=
+          wrong= all=
           stopped() {
               local before during after log=$HOME/log pid latest code
               echo; echo "== $1/$2, stopped by $6 ($7) $5 s after the $4. of: $3"
@@ -101,47 +99,30 @@ jobs:
               fi
           }
           found=
-          for _ in 1 2 3; do
-              stopped ~/old days "Waiting for the disk" 2 0 TERM script
-              stopped ~/old disks "Waiting for the disk" 2 0 TERM script
+          for at in "disk copy" "machine create" "machine capture"; do
+              found=
+              stopped ~/old days "slow: $at" 1 0.2 TERM script
+              stopped ~/old disks "slow: $at" 1 0.2 TERM script
+              echo "with lib.sh as it was, at $at: something was left: ${found:-no}"
+              all+=$found
           done
-          [ -n "$found" ] && echo "with lib.sh as it was, something was left" || wrong+=" the-look-finds-nothing"
-          for _ in 1 2 3 4; do
-              stopped prove days "Waiting for the disk" 2 0 TERM script
-              stopped prove days "Creating machine" 1 0 TERM script
-              stopped prove disks "Waiting for the disk" 2 0 TERM script
+          [ -n "$all" ] || wrong+=" the-look-finds-nothing"
+          for _ in 1 2; do
+              for at in "disk copy" "machine create" "machine capture"; do
+                  for later in 0.2 1; do
+                      stopped prove days "slow: $at" 1 $later TERM script
+                      stopped prove disks "slow: $at" 1 $later TERM script
+                  done
+              done
           done
-          stopped prove days "Waiting for the disk" 1 0 TERM script
-          stopped prove days "Waiting for the point" 1 0 TERM script
-          stopped prove around "Waiting for the disk" 2 0 TERM script
-          stopped prove around "Creating machine" 2 0.1 TERM script
-          stopped prove days "Creating machine" 2 0.1 INT group
-          stopped prove days "a copy, 24.8 days ahead" 1 4 TERM script
-          stopped prove days "in place: 2b7f" 1 0 TERM script
-          stopped prove days "in place: 2b7f" 1 1 TERM script
-          stopped prove disks "what its disk owes is not minded" 1 15 INT group
-          stopped prove disks "what its disk owes is not minded" 1 15 TERM script
+          stopped prove around "slow: disk copy" 1 0.2 TERM script
+          stopped prove around "slow: machine create" 2 0.2 TERM script
+          stopped prove days "slow: disk copy" 2 0.2 INT group
+          stopped prove disks "slow: disk copy" 2 0.2 INT group
+          # And to its end, with such a vx.
+          bash prove/days ~/reports ~/out > ~/log 2>&1 || { tail -20 ~/log; wrong+=" days"; }
+          tail -3 ~/log
           echo; echo "wrong:${wrong:- nothing}"
           [ -z "$wrong" ]
           S
           bash ~/stopped
-
-  group:
-    runs-on: ubuntu-26.04
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix: {round: [1, 2, 3]}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: {name: virtax-vmm, path: /home/runner/out, run-id: 51243172809, github-token: "${{ github.token }}"}
-      - run: |
-          lscpu | grep -E "Vendor|Model name"
-          chmod +x ~/out/*
-          gcc -O2 -static -pthread -o ~/out/now prove/guest/now.c
-          bash prove/on-ci days+disks ${{ matrix.round }} ~/out/virtax-vmm
-      - if: failure()
-        run: |
-          free -h; df -h / /var/lib/virtax/storage || true
-          sudo dmesg | tail -30
