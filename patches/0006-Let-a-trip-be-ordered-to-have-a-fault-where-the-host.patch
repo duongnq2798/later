@@ -72,7 +72,7 @@ index 9b272500c55074ba46f05cb4055f9110a9d4f3de..ef13c9b2dc591fb33ff6188e1b365a73
          Ok(Self {
              trip: (!span.is_zero()).then_some(trip),
 diff --git a/worker/vmm/src/orders/later/tests.rs b/worker/vmm/src/orders/later/tests.rs
-index a3572f1c1a18c05cf9ad6f02d0a94a0d7016fa01..abc849f3446cc008bd3dc1bd047348dadb41f637 100644
+index 83404ee7535332dd63b40b97f3cff6a573fa485c..059561b72eae764702cbfc5ab96ba5e7d5e58988 100644
 --- a/worker/vmm/src/orders/later/tests.rs
 +++ b/worker/vmm/src/orders/later/tests.rs
 @@ -170,7 +170,7 @@ fn order(change: impl FnOnce(&mut wire::SkipRequest)) -> Result<Order, Status> {

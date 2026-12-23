@@ -4,7 +4,7 @@
 # KVM. TREE is fetched when it is not there. Needs git, curl, make, gcc,
 # rustup's cargo and the headers of the running kernel: virtax's host module
 # is among what the vmm is built with, and so is Zig, which is fetched into
-# TREE/target when it is not on the PATH.
+# TREE/target when it is not on the PATH. The tests need erofs-utils as well.
 #   tools/build TREE OUT [--test]
 set -euo pipefail
 version=${VIRTAX_VERSION:-0.1.17}

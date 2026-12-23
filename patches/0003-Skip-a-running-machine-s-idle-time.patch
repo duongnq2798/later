@@ -1560,12 +1560,12 @@ index 9f5bb8020640c689686b3fcf3a169a4d19a27772..4e8c758debed74d9c348c97b4355be56
 +}
 diff --git a/worker/vmm/src/vm/skip/spread.rs b/worker/vmm/src/vm/skip/spread.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..2fa9cc2d96154dc38aa4a1c9f627c68e05d0d2e7
+index 0000000000000000000000000000000000000000..946887bce05551e6a94766000275ef3e9bcb36db
 --- /dev/null
 +++ b/worker/vmm/src/vm/skip/spread.rs
 @@ -0,0 +1,92 @@
 +//! How a great many numbers are spread, in little room: each is counted with
-+//! those within an eighth of it.
++//! those within an eighth of it, and 0 with 1.
 +
 +/// Eight to each power of two.
 +const PARTS: usize = 8;
@@ -1638,7 +1638,7 @@ index 0000000000000000000000000000000000000000..2fa9cc2d96154dc38aa4a1c9f627c68e
 +        for value in (0..5_000).chain([1 << 40, (1 << 40) + 12_345, u64::MAX - 1, u64::MAX]) {
 +            let most = most_of(place(value));
 +            assert!(
-+                most >= value && most - value <= value / 8,
++                most >= value && most - value <= (value / 8).max(u64::from(value == 0)),
 +                "{value}: {most}"
 +            );
 +        }

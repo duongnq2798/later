@@ -46,6 +46,7 @@ jobs:
             ~/.cargo/git
             /home/runner/virtax/target
           key: vmm-0.1.17-${{ hashFiles('tools/build') }}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends erofs-utils
       - run: tools/build ~/virtax ~/out --test
       - uses: actions/upload-artifact@v4
         with: {name: virtax-vmm, path: /home/runner/out, retention-days: 14}
