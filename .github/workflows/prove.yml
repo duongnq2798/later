@@ -37,7 +37,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 -m unittest discover -s tests -v
       - run: |
-          for script in prove/{lib.sh,swap,on-ci,clocks,speed}; do bash -n "$script"; done
+          for script in prove/lib.sh $(grep -lE '^#!/bin/bash' prove/* tools/* try 2> /dev/null); do bash -n "$script"; done
           for program in ticks reads; do
             gcc -O2 -Wall -Wextra -Werror -static -pthread -o "/tmp/$program" "prove/guest/$program.c"
           done

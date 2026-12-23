@@ -1,0 +1,13 @@
+name: try
+# ./try as a user runs it, on a machine that has nothing of virtax yet.
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  try:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./try --install
+        env: {GH_TOKEN: "${{ github.token }}"}
