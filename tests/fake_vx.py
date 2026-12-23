@@ -17,7 +17,7 @@ what vx prints of them. log has an entry for each command that vx could read, in
 the order they began: its words, the session that this vx was in, which is 0 on
 Windows, the kind of failure when the cluster refused it as `failed`, and how many
 machines, running, points, disks and networks there were when it was done; a
-point's own frozen disks do not count.
+point's own frozen disks do not count. An order to skip is there too, as `asked`.
 
 THE SCENARIO is one JSON object, and each of its keys may be left out. Times are
 in seconds, and may be fractions. An age is a machine's uptime.
@@ -25,10 +25,14 @@ in seconds, and may be fractions. An age is a machine's uptime.
   originals     the machines there are at first, one named web unless given:
                   {"name": "web", "age": 60, "phase": "running", "labels": {},
                    "tags": [], "blocks": {"data": "/data"}, "nets": ["main"],
-                   "architecture": "x86-64", "kind": "oci"}
+                   "architecture": "x86-64", "kind": "oci", "layers": 1}
                 blocks are the disks besides boot, and where they are mounted.
+                layers are those of its memory: a point adds one, and of a
+                machine that has 64 none is ever ready.
   still         true: machines' clocks go on by trips alone, so that no answer
                 hangs on how fast the tests run
+  lives         with still, how long a machine lives at each command besides,
+                which then takes as long at the least
   node          what is different of the worker in `node list`: {"cpus": 1}
   hostServices  the names of the host services there are
   commands      rules for vx itself
@@ -61,7 +65,9 @@ Of a machine:
                 other, and the state when that is not 01
   start         as a copy it "runs"; or "waits" for room, "hangs", "ends" at
                 once, or is "called off"
-  capture       a point of it is "kept"; or "waits" for room, or "fails"
+  start_off     as a copy, how far its date is off when it starts
+  capture       a point of it is "kept"; or "waits" for room, "fails", or the
+                machine "ends" before it is kept
   start_takes, stop_takes, capture_takes    0.1 unless given
   service       what its service does by the machine's own clock:
                   [{"at": AGE, "does": "exits"}]
@@ -77,6 +83,7 @@ Of a machine:
 A rule of `check`:
   ask           only for commands that fit this pattern
   from          only from this age on
+  dated         only from this date on, by the machine's own, since 1970
   strode        only when a stride took the machine, or one that it is a copy
                 of, past this age
   says, errors  its output
@@ -138,6 +145,8 @@ FOREVER = 600
 EXITS = {"invalid": 2, "missing": 3, "conflict": 4, "exhausted": 5, "forbidden": 6, "unavailable": 7}
 # cli/src/inside.rs:28
 EXEC_FAILED, INTERRUPTED = 125, 130
+# worker/bin/src/work.rs:330
+MOST_LAYERS = 64
 SIGNALS = {"hup": 1, "int": 2, "quit": 3, "kill": 9, "term": 15}
 
 
@@ -229,6 +238,7 @@ def booted(now, age=0):
         "at": now,  # the host's time when age and date were these
         "ahead": 0,
         "strode": [],  # from which age to which it went by strides
+        "layers": 1,
         "copy": False,
     }
 
@@ -237,6 +247,8 @@ def holds(rule, guest, asked=""):
     """Whether a rule of the scenario fits a machine as it is, and what it is asked."""
     age = guest["age"]
     if "strode" in rule and not any(a < rule["strode"] * S <= b for a, b in guest["strode"]):
+        return False
+    if rule.get("dated", 0) * S > guest["date"]:
         return False
     return rule.get("from", 0) * S <= age and fnmatch.fnmatchcase(asked, rule.get("ask", "*"))
 
@@ -340,27 +352,45 @@ class Cluster:
         self.path, self.scenario, self.words = path, scenario, words
         self.entry = None
 
-    def __enter__(self):
+    def read(self):
+        """What the last command wrote, when no other has the file, or nothing."""
         self.lock = open(self.path + ".lock", "ab")
         while not taken(self.lock):
             time.sleep(0.002)
-        self.now = time.time_ns()
-        new = not os.path.exists(self.path)
+        if not os.path.exists(self.path):
+            return None
+        with open(self.path, encoding="utf-8") as file:
+            return file.read()
+
+    def write(self, text):
+        with open(self.path + ".new", "w", encoding="utf-8", newline="\n") as file:
+            file.write(text)
+        # Windows refuses it while someone reads the file.
+        for _ in range(500):
+            with contextlib.suppress(PermissionError):
+                return os.replace(self.path + ".new", self.path)
+            time.sleep(0.01)
+        raise TimeoutError(f"{self.path} is held open by another program")
+
+    def __enter__(self):
+        text = self.read()
+        self.now, new = time.time_ns(), text is None
         if new:
             self.all = {name: {} for name in (*THINGS, "guests", "used")} | {"due": [], "log": []}
         else:
-            with open(self.path, encoding="utf-8") as file:
-                self.all = json.load(file)
+            self.all = json.loads(text)
         self.networks, self.disks, self.points, self.machines = (self.all[things] for things in THINGS)
         # Of a machine as it is now, and of a point as its machine was then.
         self.guests = self.all["guests"]
         for original in self.scenario.get("originals", [{}]) if new else []:
             self.begin(**original)
+        lives = 0
         if self.entry is None:
+            lives = int(self.scenario.get("lives", 0) * S)
             self.entry = len(self.all["log"])
             session = os.getsid(0) if hasattr(os, "getsid") else 0
             self.all["log"].append({"words": self.words, "session": session})
-        self.settle()
+        self.settle(lives)
         return self
 
     def __exit__(self, _kind, error, _trace):
@@ -377,17 +407,10 @@ class Cluster:
                 disks=sum(not disk["frozen"] for disk in self.disks.values()),
                 networks=len(self.networks),
             )
-            with open(self.path + ".new", "w", encoding="utf-8", newline="\n") as file:
-                file.write(json.dumps(self.all, ensure_ascii=False))
-            # Windows refuses it while someone reads the file.
-            for _ in range(500):
-                with contextlib.suppress(PermissionError):
-                    return os.replace(self.path + ".new", self.path)
-                time.sleep(0.01)
-            raise TimeoutError(f"{self.path} is held open by another program")
+            self.write(json.dumps(self.all, ensure_ascii=False))
 
     def begin(self, name="web", age=60, phase="running", labels=None, tags=(), blocks=None, nets=("main",),
-              architecture="x86-64", kind="oci"):
+              architecture="x86-64", kind="oci", layers=1):
         """Adds a machine as `vx machine create` would have made it from an image."""
         env, image = {"NODE_VERSION": "10.8.0"}, "docker.io/library/node:10.8.0-alpine"
         network = next(iter(self.networks), None)
@@ -416,7 +439,7 @@ class Cluster:
             machine["inside"] = {**inside, "envFrom": [], "files": [], "services": []}
         if phase in ("running", "paused"):
             machine["on"] = "worker-0"
-        self.guests[machine["id"]] = booted(self.now, int(age * S))
+        self.guests[machine["id"]] = booted(self.now, int(age * S)) | {"layers": layers}
 
     def add(self, what, thing):
         """Gives a new thing its id, unless it has one, and the time it was made."""
@@ -478,8 +501,9 @@ class Cluster:
         """Has `what`, a method below, happen to the thing in `after` seconds."""
         self.all["due"].append([self.now + int(after * S), what, id])
 
-    def settle(self):
-        """Does what was due by now, and has the running machines' clocks go on."""
+    def settle(self, lives):
+        """Does what was due by now, and has the running machines' clocks go on:
+        those that are still, by `lives` ns."""
         due = [one for one in self.all["due"] if one[0] <= self.now]
         self.all["due"] = [one for one in self.all["due"] if one[0] > self.now]
         for _, what, id in sorted(due, key=lambda one: one[0]):
@@ -487,7 +511,7 @@ class Cluster:
                 getattr(self, what)(id)
         for id in self.machines:
             if self.alive(id):
-                self.live(id, 0 if self.scenario.get("still") else self.now - self.guests[id]["at"])
+                self.live(id, lives if self.scenario.get("still") else self.now - self.guests[id]["at"])
                 self.guests[id]["at"] = self.now
 
     def alive(self, id):
@@ -550,7 +574,8 @@ class Cluster:
         else:
             guest = self.guests[id]
             # One that was never skipped is given the host's time.
-            guest |= {"at": self.now, "date": guest["date"] if guest["ahead"] else self.now}
+            off = int(self.how(id).get("start_off", 0) * S)
+            guest |= {"at": self.now, "date": (guest["date"] if guest["ahead"] else self.now) + off}
             machine["phase"] = "running"
             del machine["from"]
             if self.how(id).get("start") == "ends":
@@ -917,9 +942,19 @@ def machine_capture(cluster, said, out):
         point = {**described(said, machine), "of": machine["id"], "disks": disks, "ready": ready}
         point |= {key: machine[key] for key in ("shape", "inside", "needs") if key in machine}
         id = cluster.add("point", point)["id"]
+        full = guest["layers"] >= MOST_LAYERS
+        guest["layers"] += 1
         cluster.guests[id] = json.loads(json.dumps(guest))
-        if how.get("capture") == "waits":
+        if full:  # worker/bin/src/work.rs:335, 11376
+            guest["layers"] -= 1
+            machine["waiting"] = (
+                f"its capture as point {id} has not gone through yet, and is tried again: its memory on this worker has"
+                f" {MOST_LAYERS} layers, as many as a region may have, and cannot be frozen once more"
+            )
+        elif how.get("capture") == "waits":
             machine["waiting"] = "the pool is full"
+        elif how.get("capture") == "ends":
+            cluster.soon(how.get("capture_takes", 0.1), "exits", machine["id"])
         elif not ready:
             cluster.soon(how.get("capture_takes", 0.1), "fails" if how.get("capture") == "fails" else "ready", id)
         return point
@@ -1195,6 +1230,8 @@ def machine_call(cluster, said, out):
     if said["method"] != "/later.Later/Skip":
         raise Failure("unavailable", "later knows /later.Later/Skip alone")
     asked = order(request)
+    with cluster:
+        cluster.all["log"][cluster.entry]["asked"] = asked
     bounded(asked)
     # Held for as long as the machine is on a trip, however the trip ends.
     with open(f"{cluster.path}.{id}.trip", "ab") as going:
@@ -1348,6 +1385,7 @@ def run(cluster, words, out):
         raise Failure("invalid", f"'{word}' is not one of the commands of {path}", nearest=[])
     does, places, options = COMMANDS[f"{group} {name}"]
     said = parse(words[2:], places, options)
+    wait(cluster.scenario.get("lives", 0))
     if "commands" in cluster.scenario:
         with cluster:
             out.rule = cluster.rule()
@@ -1368,17 +1406,17 @@ def run(cluster, words, out):
 
 
 KEYS = {
-    "scenario": "originals still node hostServices commands machines",
+    "scenario": "originals still lives node hostServices commands machines",
     "commands": "words times delay refuse linger cut without exit",
-    "machines": "patched lacks warns process listens connections start capture start_takes stop_takes capture_takes"
-    " service once_ended check trips",
+    "machines": "patched lacks warns process listens connections start start_off capture start_takes stop_takes"
+    " capture_takes service once_ended check trips",
     "service": "at does strode",
-    "check": "ask from strode times says errors size code signal takes hangs does unbegun looks",
+    "check": "ask from dated strode times says errors size code signal takes hangs does unbegun looks",
     "trips": "from strode times gets says every end why last does does_after date uptime",
 }
 WORDS = {
     "start": ("runs", "waits", "hangs", "ends", "called off"),
-    "capture": ("kept", "waits", "fails"),
+    "capture": ("kept", "waits", "fails", "ends"),
     "once_ended": ("stopped", "ending", "missing"),
     "does": ("exits", "restarts", "reboots", None),
 }

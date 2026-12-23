@@ -3,9 +3,10 @@
 asks it there whether all is well. The machine itself serves on.
 
 Exit codes: 0, every fork got to its time, and the check passed there. 1, the
-check failed in a fork, or its service ended or began again on the way. 2,
-refused, and nothing is left behind. 3, it cannot be told for every time that
-was asked for; this is never shown as a 0.
+check failed in a fork, or its service ended or began again on the way; `later
+find` says so only of what failed three times out of three. 2, refused, and
+nothing is left behind. 3, it cannot be told for every time that was asked for;
+this is never shown as a 0.
 """
 import argparse
 import base64
@@ -14,6 +15,7 @@ import concurrent.futures
 import contextlib
 import dataclasses
 import json
+import math
 import os
 import re
 import shlex
@@ -45,7 +47,12 @@ class Refusal(Exception):
 
 
 class Failed(Exception):
-    """The check failed, or the service ended or began again on the way: exit 1."""
+    """The check failed, or the service ended or began again on the way: exit 1.
+    `seen` is the look at the machine that came after it, if there was one."""
+
+    def __init__(self, why, seen=None):
+        super().__init__(why)
+        self.seen = seen
 
 
 class Unproven(Exception):
@@ -380,9 +387,9 @@ def is_ours(kind, thing):
     return thing["labels"].get("later.name") == f"{kind} {thing['name']}"
 
 
-def capture(vx, machine, marked):
+def capture(vx, machine, marked, name="point"):
     """A point of the machine, once it is kept."""
-    point = vx.ask("machine", "capture", machine["id"], *marked("point", "point"))["id"]
+    point = vx.ask("machine", "capture", machine["id"], *marked("point", name))["id"]
     try:
         return vx.ask_of_new("point", "wait", point, within=LIMITS["point"])
     except Late:
@@ -395,25 +402,30 @@ def copy(vx, point, name, marked):
     """Makes a machine that goes on from the point, and says its id. It has a
     network of its own that leads nowhere: it must not meet the machine it is
     a copy of, nor another copy, whose date is another."""
-    frozen = {disk["name"]: disk["disk"] for disk in point["disks"]}
-    network = vx.ask("network", "create", *marked("network", f"{name}-net"))["id"]
-    boot, devices = "", []
+    network, disks = vx.ask("network", "create", *marked("network", f"{name}-net"))["id"], {}
+    for frozen in point["disks"]:
+        own = frozen["name"]
+        disk = vx.ask("disk", "copy", frozen["disk"], *marked("disk", f"{name}-{own}"))
+        if not disk["ready"]:
+            vx.ask_of_new("disk", "wait", disk["id"], within=LIMITS["start"])
+        disks[own] = disk["id"]
+    # vx's own --wait has no end, and says the id only when it is over.
+    return vx.ask("machine", "create", *goes_on(point, disks, network), *marked("machine", name))["id"]
+
+
+def goes_on(point, disks, network):
+    """The words by which `vx machine create` makes a machine that goes on from
+    the point, with these disks and this network."""
+    words = [disks["boot"], "--point", point["id"]]
     for device in point["shape"]["devices"]:
         own = device["name"]
         if device["kind"] == "net":
-            devices += ["--net", f"{own}={network}", "--egress", f"{own}=none"]
-            continue
-        disk = vx.ask("disk", "copy", frozen[own], *marked("disk", f"{name}-{own}"))
-        if not disk["ready"]:
-            vx.ask_of_new("disk", "wait", disk["id"], within=LIMITS["start"])
-        if own == "boot":
-            boot = disk["id"]
-        else:
+            words += ["--net", f"{own}={network}", "--egress", f"{own}=none"]
+        elif own != "boot":
             # Init takes away a disk that comes back without its place.
             place = f":{device['mountAt']}" if "mountAt" in device else ""
-            devices += ["--block", f"{own}={disk['id']}{place}"]
-    # vx's own --wait has no end, and says the id only when it is over.
-    return vx.ask("machine", "create", boot, "--point", point["id"], *marked("machine", name), *devices)["id"]
+            words += ["--block", f"{own}={disks[own]}{place}"]
+    return words
 
 
 def wait_for(vx, fork):
@@ -482,7 +494,16 @@ STOPPED = "the fork stopped: its service ended, or the host ended its vmm, and v
 # start is when its service began, in hundredths of a second from its boot.
 # others and clients are how many TCP connections it holds to other machines
 # that it opened itself, and that were opened to it.
-Look = collections.namedtuple("Look", "boot uptime date start others clients")
+class Look(collections.namedtuple("Look", "boot uptime date start others clients")):
+    @property
+    def moment(self):
+        return Moment(round(self.uptime * S), self.date)
+
+
+# By the machine's own clocks: its uptime in ns, and its date in seconds.
+Moment = collections.namedtuple("Moment", "at date")
+# A machine shows its uptime cut to hundredths of a second.
+CUT = S // 100
 
 
 def look(vx, machine, if_stopped, new=False):
@@ -562,6 +583,7 @@ class Outcome:
     asked: bool
     name: str
     fork: str = ""
+    made: str = "on day 0"
     # None when nothing was proved, and then why says what is in the way.
     passed: bool | None = None
     why: str = ""
@@ -578,12 +600,32 @@ class Outcome:
     # How it went, when that was not exactly from timer to timer.
     how: str = ""
     notes: list = dataclasses.field(default_factory=list)
+    # The first look at it and the last, when that was asked for, and how far it had got then.
+    first: Look | None = None
+    last: Look | None = None
+    looked: int = 0
+    gone_then: int = 0
+    # A moment right before the check was begun, and one when it had failed.
+    began: Moment | None = None
+    over: Moment | None = None
 
     @property
     def verdict(self):
         if self.passed:
             return "passed" if self.asked else "not asked"
         return "UNPROVEN" if self.passed is None else "FAILED"
+
+    def look(self, vx, if_stopped, new=False):
+        asked = time.monotonic_ns()
+        self.last = look(vx, self.fork, if_stopped, new)
+        self.first = self.first or self.last
+        self.looked, self.gone_then = asked, self.gone
+        return self.last
+
+    def by_now(self):
+        """The latest that it can be in the machine, which may not be there to show it."""
+        since = self.gone - self.gone_then + time.monotonic_ns() - self.looked
+        return Moment(self.last.moment.at + since + CUT, self.last.date + math.ceil(since / S))
 
 
 def judged(outcome, way, *more):
@@ -592,7 +634,8 @@ def judged(outcome, way, *more):
         way(outcome, *more)
         outcome.passed = True
     except Failed as why:
-        outcome.why = str(why)
+        outcome.why, seen = str(why), why.seen
+        outcome.over = Moment(seen.moment.at + CUT, seen.date) if seen else outcome.by_now()
         if not outcome.others:
             outcome.passed = False
         else:
@@ -607,10 +650,22 @@ def judged(outcome, way, *more):
 
 def whole_way(outcome, vx, point, marked, ask, within, own_risk):
     """Makes a fork, sees that it is well on day 0, and takes it ahead."""
-    outcome.fork = copy(vx, point, outcome.to, marked)
+    begin(outcome, vx, point, outcome.to, marked, ask, within)
+    legs = by_strides(span(outcome.to), EXACTLY)
+    go_ahead(outcome, vx, lambda _: legs, ask, within, own_risk)
+
+
+def by_strides(distance, exactly):
+    """The legs of a way that is gone by strides, but for the end of it."""
+    return [(distance - exactly, STRIDE), (exactly, 0)] if distance > exactly else [(distance, 0)]
+
+
+def begin(outcome, vx, point, name, marked, ask, within):
+    """Makes a fork, and sees that it is well."""
+    outcome.fork = copy(vx, point, name, marked)
     wait_for(vx, outcome.fork)
     # At once: the fork's service still has the connections that the fork has lost.
-    first = look(vx, outcome.fork, Unproven("the fork stopped on day 0"), new=True)
+    first = outcome.look(vx, Unproven(f"the fork stopped {outcome.made}"), new=True)
     outcome.others, outcome.clients = first.others, first.clients
     if first.others:
         outcome.notes.append(
@@ -619,14 +674,11 @@ def whole_way(outcome, vx, point, marked, ask, within, own_risk):
         )
         # For `later skip`, by when they may have timed out and be gone.
         lost = ("--label", f"later.lost={first.others}")
-        vx.ask("machine", "update", outcome.fork, *marked("machine", outcome.to), *lost)
+        vx.ask("machine", "update", outcome.fork, *marked("machine", name), *lost)
     if first.clients:
         outcome.notes.append(f"Clients that were connected at the capture: {first.clients}. A fork does not have them.")
     if ask:
         day_0(outcome, vx, ask, within)
-    distance = span(outcome.to)
-    legs = [(distance - EXACTLY, STRIDE), (EXACTLY, 0)] if distance > EXACTLY else [(distance, 0)]
-    go_ahead(outcome, vx, legs, ask, within, own_risk, first)
 
 
 def day_0(outcome, vx, ask, within):
@@ -639,61 +691,69 @@ def day_0(outcome, vx, ask, within):
         if said.how == "exited" and said.code == 0:
             break
         if said.how == "stopped":
-            raise Unproven("the fork stopped on day 0")
+            raise Unproven(f"the fork stopped {outcome.made}")
         if time.monotonic() > until:
             if said.how == "lost":
-                raise Unproven(f"the check has no answer on day 0: {said.words}")
+                raise Unproven(f"the check has no answer {outcome.made}: {said.words}")
             outcome.said = said.words
             outcome.notes.append(
-                f"+{outcome.to}: on day 0 the check was asked {counted(outcome.tries, 'time')}. At last it"
+                f"+{outcome.to}: {outcome.made} the check was asked {counted(outcome.tries, 'time')}. At last it"
                 f" {ending(said, within)}, and said:\n{said.words.rstrip() or '(nothing)'}\n"
                 "Three things of a fork always differ from its machine's: it has no way out of its network, and it has"
                 " an address and a name of its own."
             )
-            raise Unproven("the check fails on day 0 already: that comes from being a copy, and not from time")
+            raise Unproven(f"the check fails {outcome.made} already: that comes from being a copy, and not from time")
         time.sleep(1)
     if outcome.tries > 1:
-        outcome.notes.append(f"+{outcome.to}: on day 0 the check passed at try {outcome.tries}.")
+        outcome.notes.append(f"+{outcome.to}: {outcome.made} the check passed at try {outcome.tries}.")
 
 
-def go_ahead(outcome, vx, legs, ask, within, own_risk, first=None):
-    """Takes a fork ahead, by legs of (how far, by which strides), and sees
-    what became of it there. `first` is how it looked when it was made."""
-    looked = time.monotonic()
-    before = look(vx, outcome.fork, Unproven("the fork stopped before it was skipped"))
-    if first and (before.boot, before.start) != (first.boot, first.start):
-        raise Unproven("the service started again on day 0 already: that comes from being a copy, and not from time")
+def go_ahead(outcome, vx, way, ask, within, own_risk):
+    """Takes a fork ahead, and sees what became of it there. `way` gives, for how
+    it looks now, its legs: how far each is, and by which strides it is gone."""
+    last, looked, began = outcome.last, outcome.looked, time.monotonic()
+    # One that has come somewhere already may have failed since it was last looked at.
+    stopped = Failed(STOPPED) if outcome.gone else Unproven("the fork stopped before it was skipped")
+    before, first = outcome.look(vx, stopped), outcome.first
+    if outcome.gone:
+        went_on(last, before, 0, (time.monotonic_ns() - looked) / S)
+    elif (before.boot, before.start) != (first.boot, first.start):
+        why = "that comes from being a copy, and not from time"
+        raise Unproven(f"the service started again {outcome.made} already: {why}")
     outcome.others = max(outcome.others, before.others)
-    if legs[0][1]:
+    outcome.took, legs, distance = None, way(before), 0
+    if legs and legs[0][1]:
         outcome.how = f"{spoken(legs[0][0])} in steps of {legs[0][1] / S:g} s (timers on the way fire late)"
-    if len(legs) > 1:
-        outcome.how += f", the last {spoken(legs[1][0])} exactly"
-    began = time.monotonic()
-    for far, stride in legs:
-        outcome.gone = travel(outcome, vx, SkipRequest(far, stride, own_risk=own_risk))
-    took = time.monotonic() - began
-    distance = sum(far for far, _ in legs) / S
+        if len(legs) > 1:
+            outcome.how += f", the last {spoken(legs[1][0])} exactly"
+    set_out = time.monotonic()
+    for leg in legs:
+        outcome.gone = travel(outcome, vx, SkipRequest(*leg, own_risk=own_risk))
+        distance += leg[0] / S
+    took = time.monotonic() - set_out
 
     def is_well():
-        now = look(vx, outcome.fork, Failed(STOPPED))
-        went_on(before, now, distance, time.monotonic() - looked)
+        now = outcome.look(vx, Failed(STOPPED))
+        went_on(before, now, distance, time.monotonic() - began)
         outcome.took, outcome.date, outcome.uptime = took, now.date, now.uptime
-        if now.start != before.start:
-            raise Failed("the service was started again on the way")
+        if now.start != first.start:
+            raise Failed("the service was started again on the way", now)
+        return now
 
-    is_well()
+    now = is_well()
     if not ask:
         return
+    outcome.began = now.moment
     said = vx.inside(outcome.fork, ask, within)
     if said.how in ("exited", "late"):
         outcome.said = said.words
     # The service may have ended or begun again meanwhile, whatever the check says.
-    is_well()
+    now = is_well()
     if said.how in ("lost", "stopped"):
         raise Unproven(f"the check has no answer: {said.words}")
     if said.how == "late" or said.code != 0:
         words = "" if said.how == "late" else last_line(said.words)
-        raise Failed(words or f"it {ending(said, within)}")
+        raise Failed(words or f"it {ending(said, within)}", now)
 
 
 def ending(said, within):
@@ -764,6 +824,8 @@ class Show:
 
     def __init__(self, as_json, times):
         self.json = as_json
+        # Where all goes that is for people.
+        self.aside = sys.stderr if as_json else sys.stdout
         self.table = not as_json and sys.stdout.isatty()
         self.width = max(14, *(len(to) + 3 for to in times))
         self.noted = set()
@@ -776,24 +838,31 @@ class Show:
         """Says what is no verdict, and that only once."""
         if text not in self.noted:
             self.noted.add(text)
-            self.print(text, sys.stderr if self.json else sys.stdout)
+            self.print(text, self.aside)
+
+    def captured(self, machine, services):
+        self.note(f"{title(machine)} is captured; it serves on.")
+        if services:
+            self.note(f"The cluster has host services, which a fork still reaches: {', '.join(services)}.")
 
     def head(self):
         if self.table:
             self.print(f"{'':{self.width}}reached in   {'date inside':<23}the check")
 
-    def row(self, outcome):
+    def row(self, outcome, whole=True):
+        """Shows what became of a fork: with JSON as an object, unless it is no
+        `whole` answer."""
         took, date, verdict = "-", "-", outcome.verdict
         words = f"{verdict}: {outcome.why}" if outcome.why else verdict
         if outcome.took is not None:
             took = f"{outcome.took:.0f} s"
-            date = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(outcome.date))
-        if self.json:
+            date = date_word(outcome.date).replace("T", " ").rstrip("Z")
+        if self.json and whole:
             document = {
                 "to": outcome.to, "fork": outcome.fork, "name": outcome.name, "verdict": verdict.lower(),
                 "why": outcome.why, "said": outcome.said, "how": outcome.how or "exactly",
                 "reached_in_s": outcome.took and round(outcome.took, 3), "uptime_s": outcome.uptime,
-                "date_inside": None if outcome.date is None else date.replace(" ", "T") + "Z",
+                "date_inside": outcome.date and date_word(outcome.date),
                 "asked_on_day_0": outcome.tries, "connections_lost": outcome.others, "clients_lost": outcome.clients,
             }
             print(json.dumps(document), flush=True)
@@ -803,7 +872,8 @@ class Show:
                 self.print(" " * (self.width + 13) + outcome.how)
         else:
             reached = [f"reached in {took}", f"date inside {date}"] if outcome.took is not None else []
-            self.print(f"+{outcome.to}: " + "; ".join([*reached, words, *([outcome.how] if outcome.how else [])]))
+            line = "; ".join([*reached, words, *([outcome.how] if outcome.how else [])])
+            self.print(f"+{outcome.to}: {line}", self.aside)
         for text in outcome.notes:
             self.note(text)
 
@@ -813,6 +883,261 @@ def exit_code(outcomes, asked_for):
     if any(outcome.passed is False for outcome in outcomes):
         return 1
     return 0 if sum(outcome.passed is True for outcome in outcomes) == asked_for else 3
+
+
+# When the check begins to fail.
+
+# virtax lays at most 64 layers of memory on one another. Each point adds one:
+# the first, one for each leg, and up to some 15 while the leg that failed is
+# halved. What is left is for the layers that the machine has already.
+LEGS = 40
+# A point is taken so long before the check that shows it to be good. Of one
+# taken after its check nobody could tell whether the machine had failed in
+# between; and a copy has time to start and be seen well before it fails.
+LEAD = 10 * S
+
+
+def search(good, bad, probe, exact_below_ns, stop_ns):
+    """Brings a try that passed and a later one that failed together, and gives
+    the two that are left. probe(at, exact) has a machine go from the last good
+    point to the uptime `at`, by strides unless `exact`, and gives a try: whether
+    it `passed`, the moment before the check `began`, if it came to that, and one
+    when it was `over`. What cannot be told it raises."""
+    start = good
+    while bad.over.at - good.began.at > exact_below_ns:
+        tried = probe((good.began.at + bad.over.at) // 2, False)
+        good, bad = (tried, bad) if tried.passed else (good, tried)
+    # What failed by now may have failed for a timer that fired late. So from
+    # here on nothing counts that was gone to by strides, not even a good end.
+    if good is not start:
+        good = probe(good.began.at, True)
+    if good.passed:
+        late, bad = bad, probe(bad.over.at, True)
+        if bad.passed:
+            raise Unproven(f"only when timers fire late: it failed at +{late.to}, and passes there by an exact way")
+    else:
+        good, bad = start, good
+    before = None
+    while True:
+        # What a check takes, no try can make shorter.
+        left = (bad.began or bad.over).at - good.began.at
+        # A machine lives on between two orders, and when that is as long as
+        # what is left, another try brings the ends no closer.
+        if left <= stop_ns or before and before - left < stop_ns // 2:
+            return good, bad
+        before = left
+        tried = probe(good.began.at + left // 2, True)
+        if not tried.passed:
+            bad = min(bad, tried, key=lambda one: one.over.at)
+        elif tried.began.at < bad.over.at:
+            good = tried
+
+
+# A point of a copy, the last look at the copy before it, and when that was asked for.
+Kept = collections.namedtuple("Kept", "point look when")
+
+
+class Finder:
+    """Finds when the check begins to fail, by copies of a machine, one after
+    another. Whatever it asks them comes from the last good point."""
+
+    def __init__(self, vx, asked, machine, run, show):
+        self.vx, self.asked, self.machine, self.run, self.show = vx, asked, machine, run, show
+        self.marked = marker(machine["id"], run)
+        # The last good point, and one of which nobody knows yet whether it is good.
+        self.good = self.next = None
+        # The copy that passed and can go on, and whether it went by strides since the good point.
+        self.live, self.strode = None, False
+        # Whether timers fired late on the way from day 0 to the good point.
+        self.late = False
+        # The uptime of all copies on day 0.
+        self.began = 0
+        self.copies = self.others = 0
+
+    def find(self, services):
+        asked, show = self.asked, self.show
+        self.good = Kept(capture(self.vx, self.machine, self.marked), None, 0)
+        show.captured(self.machine, services)
+        if asked.every > STRIDE:
+            show.note(
+                f"Each leg goes in steps of {STRIDE // S} s (timers on the way fire late), and its last"
+                f" {spoken(STRIDE)} exactly."
+            )
+        show.head()
+        good = self.attempt(None)
+        if not good.passed:
+            raise Unproven(f"it fails within a second already, and no point before that is good: {good.why}")
+        for far in range(asked.every, asked.until + asked.every, asked.every):
+            tried = self.attempt(self.began + min(far, asked.until), strides=True, keep=True)
+            if not tried.passed:
+                return self.repeated(*search(good, tried, self.probe, EXACTLY, S))
+            good = tried
+        self.good = None
+        return self.ended("passed", f"checked every {spoken(asked.every)}, all passed", good)
+
+    def repeated(self, good, bad):
+        """Has the last stretch gone twice more, and says what is known then."""
+        show, failed = self.show, 1
+        show.note("The last stretch twice more:")
+        for _ in range(2):
+            tried = self.attempt(bad.over.at, anew=True)
+            # One that ended before the stretch failed at another time.
+            failed += not tried.passed and tried.over.at > good.began.at
+        point, look, _ = self.good
+        at, to = self.ahead(good.began.at), self.ahead(bad.over.at + S // 10 - 1)
+        late = f" Up to the last good point timers fired up to {STRIDE // S} s late, which may have a part in it."
+        disks = {disk["name"]: disk["name"].upper() for disk in point["disks"]}
+        show.note("\n".join([
+            f"The check begins to fail between +{at} and +{to}, in {failed} of 3 tries:",
+            f"  passed at +{at}: {clocks(good.began)}",
+            f"  failed at +{to}: {clocks(bad.over)}: {bad.why}",
+            "This is when the check begins to fail: the fault itself may be older. What passed again by the end of a"
+            f" leg was not seen.{late if self.late else ''}",
+            f"The last good point is {point['name']}, {(good.began.at - look.moment.at) // S} s before the check that"
+            f" passed; {removes(self.asked)} removes it. These make a machine that goes on from it, each with the ids"
+            " that those before it say:",
+            *([] if netless(self.machine) else ["  vx network create  # NETWORK"]),
+            *(f"  vx disk copy {disk['disk']}  # {disks[disk['name']]}" for disk in point["disks"]),
+            f"  vx machine create {shlex.join(goes_on(point, disks, 'NETWORK'))}",
+        ]))
+        if failed == 3:
+            return self.ended("failed", bad.why, good, bad, failed)
+        why = f"it failed in {failed} of 3 tries, and so nothing is concluded"
+        return self.ended("unproven", why, good, bad, failed)
+
+    def ended(self, verdict, why, good=None, bad=None, failed=None):
+        """Leaves the last good point alone behind, if there is one, says how
+        all of it ended, and gives the exit code."""
+        self.live = None
+        try:
+            self.tidy()
+        except Unproven as stay:
+            self.show.note(str(stay))
+        self.show.note(why if verdict == "passed" else f"{verdict.upper()}: {why}")
+        self.tell(verdict, why, good, bad, failed)
+        return {"passed": 0, "failed": 1, "unproven": 3}[verdict]
+
+    def tell(self, verdict, why, good=None, bad=None, failed=None):
+        """With --json, prints the one object that there is of a find."""
+        if not self.show.json:
+            return
+
+        def end(moment):
+            return {"ahead": self.ahead(moment.at), "uptime_s": moment.at / S, "date_inside": date_word(moment.date)}
+
+        kept = self.good and bad and self.good.point
+        document = {
+            "verdict": verdict, "why": why, "said": bad.said if bad else "", "failed_of_3": failed,
+            "until": spoken(self.asked.until), "every": spoken(self.asked.every),
+            "passed_at": good and end(good.began), "failed_at": bad and end(bad.over),
+            "point": kept and {"id": kept["id"], "name": kept["name"], **end(self.good.look.moment)},
+            "timers_late_before_point": bool(kept) and self.late, "connections_lost": self.others,
+        }
+        print(json.dumps(document), flush=True)
+
+    def ahead(self, at, of=S // 10):
+        """How far ahead of day 0 an uptime is, in whole tenths of a second."""
+        return spoken((at - self.began) // of * of)
+
+    def probe(self, at, exact):
+        if exact:
+            self.show.note("From here on all the way is gone exactly, from timer to timer.")
+        return self.attempt(at, strides=not exact, keep=exact)
+
+    def attempt(self, at, strides=False, keep=False, anew=False):
+        """Has a copy go to the uptime `at`, or without one a second ahead of
+        day 0, and says what became of it there. With `keep` the last good point
+        is then one that it had on the way, if it passed. Nothing else stays but
+        the copy itself, which goes on next time, unless `anew`."""
+        set_out = time.monotonic()
+        if self.live and (anew or self.strode and not strides):
+            self.live = None
+            self.tidy()
+        if self.live:
+            outcome = dataclasses.replace(self.live, passed=None, said="", notes=[], took=None, began=None)
+        else:
+            self.copies, self.strode = self.copies + 1, False
+            made = "right after the copying" if self.good.look else "on day 0"
+            outcome = Outcome("", True, f"later-{self.run}-copy-{self.copies}", made=made)
+        outcome.to = "1s" if at is None else self.ahead(at)
+        self.live, self.strode = outcome, self.strode or strides
+        try:
+            judged(outcome, self.way, at, strides, keep)
+        except Refusal as why:
+            if self.good.look is None:
+                raise
+            outcome.why = f"refused: {why}"
+        self.others, outcome.how = outcome.others, ""
+        if outcome.took is not None:
+            outcome.took = time.monotonic() - set_out
+        self.show.row(outcome, whole=False)
+        if outcome.passed is None:
+            raise Unproven(outcome.why)
+        if not outcome.passed:
+            self.live = None
+        elif self.next:
+            self.good, self.late, self.strode = self.next, self.late or self.strode, False
+        self.next = None
+        self.tidy()
+        return outcome
+
+    def way(self, outcome, at, strides, keep):
+        vx, asked, good, alone = self.vx, self.asked, self.good, netless(self.machine)
+
+        def to(place):
+            def legs(now):
+                far = place - now.moment.at
+                if far <= 0:
+                    return []
+                if strides:
+                    return by_strides(far, STRIDE)
+                # A day of it takes minutes. This is time for a hundredth of that speed.
+                return [(far, 0, max(SkipRequest.within_ms, far // (100 * 10**6)))]
+
+            return legs
+
+        if not outcome.fork:
+            begin(outcome, vx, good.point, f"copy-{self.copies}", self.marked, asked.ask, asked.ask_within)
+            if good.look:
+                went_on(good.look, outcome.first, 0, (time.monotonic_ns() - good.when) / S)
+        if at is None:
+            # A machine that was never skipped is given the host's date when it
+            # is copied. This one keeps its own, and so do all that come from
+            # it: what fails by the date fails again too.
+            at = self.began = outcome.first.moment.at
+            go_ahead(outcome, vx, lambda _: [(S, 0)], None, 0, alone)
+            self.next = self.point(outcome)
+        elif keep and at - LEAD - good.look.moment.at > LEAD:
+            go_ahead(outcome, vx, to(at - LEAD), None, 0, alone)
+            self.next = self.point(outcome)
+        go_ahead(outcome, vx, to(at), asked.ask, asked.ask_within, alone)
+
+    def point(self, outcome):
+        """A point of a copy as it is now."""
+        copy, look, when = {"id": outcome.fork, "name": outcome.name}, outcome.last, outcome.looked
+        try:
+            return Kept(capture(self.vx, copy, self.marked, f"at-{self.ahead(look.moment.at, S)}"), look, when)
+        except Unproven:
+            if has_stopped(self.vx, outcome.fork):
+                raise Failed(STOPPED) from None
+            raise
+
+    def tidy(self):
+        """Removes all that this run made, but for the last good point and for
+        the copy that can go on."""
+        needed = [f"{name}-" for name in (self.good and self.good.point["name"], self.live and self.live.name) if name]
+        things = leftovers(self.vx, f"later.run={self.run}")
+        stay = remove(self.vx, [thing for thing in things if not f"{thing.name}-".startswith(tuple(needed))])
+        if stay:
+            raise Unproven("\n".join(stay))
+
+
+def date_word(date):
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(date))
+
+
+def clocks(moment):
+    return f"uptime {moment.at / S:.2f} s, date inside {date_word(moment.date)}"
 
 
 # The commands.
@@ -826,14 +1151,26 @@ def at_once(machine, members):
     return max(1, (there - cpus) // (cpus + 1))
 
 
+def host_services(vx):
+    return [service["name"] for service in vx.ask("host-service", "list")["hostServices"]]
+
+
 def fork(vx, asked):
     show, run = Show(asked.json, asked.to), os.urandom(4).hex()
-    services = [service["name"] for service in vx.ask("host-service", "list")["hostServices"]]
+    services = host_services(vx)
     members = vx.ask("node", "list")["members"]
     # Last, for its state as it is right before the capture.
     machine = source(vx, asked.machine)
-    try:
+    with tidied(vx, asked, run):
         return send_out(vx, asked, machine, run, at_once(machine, members), services, show)
+
+
+@contextlib.contextmanager
+def tidied(vx, asked, run):
+    """Removes what a run made when it comes to nothing. When it is called off
+    or later itself fails, all is let be, and it is said what that is."""
+    try:
+        yield
     except BaseException as why:
         # Every thread has ended, and virtax can be asked again.
         vx.called_off = False
@@ -865,9 +1202,7 @@ def send_out(vx, asked, machine, run, room, services, show):
     """Captures the machine, and has a fork go to each time that was asked for."""
     many, marked = asked.at_once or room, marker(machine["id"], run)
     point = capture(vx, machine, marked)
-    show.note(f"{title(machine)} is captured; it serves on.")
-    if services:
-        show.note(f"The cluster has host services, which a fork still reaches: {', '.join(services)}.")
+    show.captured(machine, services)
     if min(many, len(asked.to)) > room:
         show.note(f"warning: there are processors for {counted(room, 'fork')} at once: timers may fire late.")
     outcomes = [Outcome(to, bool(asked.ask), f"later-{run}-{to}") for to in asked.to]
@@ -904,6 +1239,24 @@ def removes(asked):
     return f"`later rm {shlex.quote(asked.machine)}`"
 
 
+def find(vx, asked):
+    if asked.until > LEGS * asked.every:
+        shortest = spoken(-(-asked.until // (LEGS * S)) * S)
+        raise Refusal(
+            f"that is more than {LEGS} legs: each adds a layer to the machine's memory, and virtax bears no more than"
+            f" 64: give --every {shortest} or longer"
+        )
+    # As wide as the longest time ahead that can be shown.
+    show, run, services = Show(asked.json, ["39d23h59m59.9s"]), os.urandom(4).hex(), host_services(vx)
+    finder = Finder(vx, asked, source(vx, asked.machine), run, show)
+    try:
+        with tidied(vx, asked, run):
+            return finder.find(services)
+    except Unproven as why:
+        finder.tell("unproven", str(why))
+        raise
+
+
 def skip(vx, asked):
     machine = only(found(vx, asked.machine), asked.machine)
     if not is_ours("machine", machine):
@@ -912,7 +1265,7 @@ def skip(vx, asked):
     to = spoken(asked.far)
     outcome, show = Outcome(to, False, machine["name"], machine["id"]), Show(asked.json, [to])
     outcome.others = int(machine["labels"].get("later.lost", 0))
-    judged(outcome, go_ahead, vx, [(asked.far, asked.steps)], None, 0, netless(machine))
+    judged(outcome, go_ahead, vx, lambda _: [(asked.far, asked.steps)], None, 0, netless(machine))
     show.head()
     show.row(outcome)
     return exit_code([outcome], 1)
@@ -990,8 +1343,15 @@ def parse(words):
     one = command(fork, "fork a machine, take a fork to each time, and ask the check there")
     one("machine", metavar="MACHINE", help="its id or its name")
     one("--to", required=True, type=times, metavar="TIME[,TIME...]", help="how far from now, such as 1h,24d21h12m")
-    one("--ask", type=check, metavar="CMD", help="the check, for sh in the fork: it passes when it ends with 0")
-    one("--ask-within", type=seconds, default=30, metavar="TIME", help="how long the check may take, 30s unless given")
+    four = command(find, "find when the check begins to fail, by copies of a machine that go ahead leg by leg")
+    four("machine", metavar="MACHINE", help="its id or its name")
+    four("--until", required=True, type=span, metavar="TIME", help="how far from now to look")
+    four("--every", type=span, default=UNITS["d"], metavar="TIME", help="how often to ask there, 1d unless given")
+    for add in (one, four):
+        add("--ask", type=check, required=add is four, metavar="CMD",
+            help="the check, for sh in the fork: it passes when it ends with 0")
+        add("--ask-within", type=seconds, default=30, metavar="TIME",
+            help="how long the check may take, 30s unless given")
     one("--at-once", type=count, metavar="N", help="how many forks go at once, as many as have processors unless given")
     two = command(skip, "take a fork that later made further ahead")
     two("machine", metavar="FORK", help="its id or its name")
@@ -999,6 +1359,7 @@ def parse(words):
     two("--steps", type=strides, default=0, metavar="TIME", help="go in steps of 400s at most, and past timers")
     for add in (one, two):
         add("--json", action="store_true", help="print one JSON object for each fork")
+    four("--json", action="store_true", help="print one JSON object at the end")
     three = command(rm, "remove all that later made from a machine")
     three("machine", metavar="MACHINE", help="its id or its name; its id when it is gone itself")
     return parser.parse_args(words)
