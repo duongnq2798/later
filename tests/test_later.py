@@ -1601,8 +1601,12 @@ class Find(Case):
 
     def test_a_service_that_ends_where_vx_is_slow(self):
         """The last copies come to the stretch without a trip then, and that they passed right before it counts."""
-        self.play(**fate(service=[{"at": 414.455, "does": "exits"}]), lives=3)
-        self.fails(self.find("--json", until="6m", every="30s"), 414.455, wide=30)
+        # The second ends between the last look at it and the order to skip.
+        for at, until, every in ((414.455, "6m", "30s"), (60 + 6 * 3600, "6h", "12h")):
+            with self.subTest(until):
+                self.cluster.unlink(missing_ok=True)
+                self.play(**fate(service=[{"at": at, "does": "exits"}]), lives=3)
+                self.fails(self.find("--json", until=until, every=every), at, wide=31)
 
     def test_a_service_that_ends_as_it_is_captured(self):
         """That no point comes of it is no riddle, but a failure like any other."""

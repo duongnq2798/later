@@ -664,6 +664,11 @@ class Outcome:
         return "UNPROVEN" if self.passed is None else "FAILED"
 
     @property
+    def been(self):
+        """Whether it was well somewhere already, and one that has stopped failed so."""
+        return self.gone > 0 or self.uptime is not None
+
+    @property
     def cause(self):
         """Why something is wrong in it before any time was skipped."""
         if self.made != ON_DAY_0:
@@ -787,11 +792,10 @@ def go_ahead(outcome, vx, way, ask, within, own_risk):
     """Takes a fork ahead, and sees what became of it there. `way` gives, for how
     it looks now, its legs: how far each is, and by which strides it is gone."""
     last, looked, began = outcome.last, outcome.looked, time.monotonic()
-    # One that was well somewhere already may have failed since it was last looked at.
-    there = outcome.uptime is not None
-    stopped = Failed(STOPPED) if there else Unproven("the fork stopped before it was skipped")
+    # It may have failed since it was last looked at.
+    stopped = Failed(STOPPED) if outcome.been else Unproven("the fork stopped before it was skipped")
     before, first = outcome.look(vx, stopped), outcome.first
-    if there:
+    if outcome.been:
         went_on(last, before, 0, (time.monotonic_ns() - looked) / S)
     elif (before.boot, before.start) != (first.boot, first.start):
         raise Unproven(f"the service started again {outcome.made} already: {outcome.cause}")
@@ -866,7 +870,7 @@ def travel(outcome, vx, request):
                 if told.end != "GOING":
                     break
     except Refused as no:
-        raise (refused(vx, outcome.fork, no, before) if told is None else no) from None
+        raise (refused(vx, outcome, no) if told is None else no) from None
     if told is None or told.end == "GOING":
         raise Unproven("the vmm's answers ended before the trip did")
     if told.end == "OFF":
@@ -885,16 +889,16 @@ def travel(outcome, vx, request):
     return outcome.gone
 
 
-def refused(vx, fork, no, gone):
+def refused(vx, outcome, no):
     """What it means that the order to skip was refused, by how far the fork had come."""
     kind, ended = no.failure.get("failure"), Failed(STOPPED)
     if no.failure.get("reason") == "the machine has no such guest service":
         return Refusal("the machine is not on the patched vmm, which alone can skip its time")
     # One that ended refuses it in these ways, whether virtax has it as stopped yet or not.
-    if kind in ("conflict", "missing") and has_stopped(vx, fork):
-        return ended if gone else Unproven("the fork stopped before it was skipped")
+    if kind in ("conflict", "missing") and has_stopped(vx, outcome.fork):
+        return ended if outcome.been else Unproven("the fork stopped before it was skipped")
     # The vmm's own refusals are of these two classes.
-    if gone or "phase" in no.failure or kind not in ("conflict", "invalid"):
+    if outcome.gone or "phase" in no.failure or kind not in ("conflict", "invalid"):
         return no
     return Refusal(str(no))
 
