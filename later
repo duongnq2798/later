@@ -711,7 +711,7 @@ def all_of_it(outcome, vx, legs, ask, within, own_risk):
             outcome.notes.append(f"{skip_on}` takes it on exactly, from timer to timer, which is slower.")
         else:
             # Only a first leg goes by strides.
-            strides = f" --steps {spoken(legs[0][1])}" if legs[0][1] and outcome.gone < legs[0][0] else ""
+            strides = f" --steps {legs[0][1] / S:g}s" if legs[0][1] and outcome.gone < legs[0][0] else ""
             outcome.notes.append(f"It got {spoken(outcome.gone // S * S)} ahead, and {skip_on}{strides}` takes it on.")
         raise
 
@@ -865,7 +865,7 @@ def travel(outcome, vx, request):
         raise ended
     if told.end != "THERE":
         # It ends so for other reasons too, by which an exact way would end as well.
-        kind = NoSteps if "only be skipped from timer to timer" in told.why else Unproven
+        kind = NoSteps if request.stride_ns and "only be skipped from timer to timer" in told.why else Unproven
         kind = OutOfTime if told.end == "OUT_OF_TIME" else kind
         raise kind(f"the trip ended with {told.end or 'no word of how'}: {told.why or 'the vmm does not say why'}")
     # The vmm counts in ticks of the TSC, and what it says may be a tick short.
