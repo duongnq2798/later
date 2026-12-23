@@ -150,7 +150,7 @@ def fate(**keys):
 AFTER = {"from": 3600}
 NO_MEMORY = "Cannot allocate memory (os error 12)"
 # What nobody can tell from the host ending the vmm.
-STOPPED = "the fork stopped: its service ended, or the host ended its vmm, and virtax does not say which"
+STOPPED = "the fork stopped: its service ended, or somebody or the host stopped it, and virtax does not say which"
 
 
 class Words(unittest.TestCase):
@@ -592,6 +592,9 @@ class Trips(Case):
              "22h in steps of 400 s (timers on the way fire late), the last 1m exactly", None),
             # Exactly it goes already.
             ("1h", [{"end": "NO_PROGRESS", "gets": 60}], "exactly", None),
+            # An exact way is held up by these too.
+            ("1d", [{"end": "NO_PROGRESS", "gets": 0, "why": "the machine sleeps, and yet could not be moved on for 10"
+                     " s: disk, at 991 looks"}], None, None),
         ):
             with self.subTest(trips):
                 self.cluster.unlink(missing_ok=True)
@@ -605,6 +608,19 @@ class Trips(Case):
                 else:
                     self.assertNotIn("later skip", ran.err)
         self.assertIn(name, [machine["name"] for machine in self.there()["machines"].values()])
+
+    def test_how_to_go_on_when_time_is_up(self):
+        for to, trips, got, rest in (
+            ("20d", [{"times": 1}, {"end": "OUT_OF_TIME", "gets": 3600}], "19d23h", "1h"),
+            ("1h", [{"end": "OUT_OF_TIME", "gets": 60.5}], "1m", "59m0s"),
+            ("3d", [{"end": "OUT_OF_TIME", "gets": 86400}], "1d", "2d --steps 400s"),
+        ):
+            with self.subTest(to):
+                self.cluster.unlink(missing_ok=True)
+                self.play(**fate(trips=trips))
+                ran = self.verdict(3, "unproven", "OUT_OF_TIME", to=to)
+                hint = f"It got {got} ahead, and `later skip {ran.row['name']} --for {rest}` takes it on.\n"
+                self.assertIn(hint.replace("59m0s", "59m"), ran.err)
 
     def test_no_timer(self):
         self.ends("NO_TIMER", 3, "unproven", "NO_TIMER: every processor sleeps")
@@ -1025,6 +1041,20 @@ class Skips(Case):
         self.play(commands=[{"words": "machine call *", "refuse": busy}])
         self.refused("skip", name, "--for", "1h", why="this machine is being skipped already")
         self.assertIn(name, [machine["name"] for machine in self.there()["machines"].values()])
+
+    def test_how_long_an_exact_way_may_take(self):
+        """A machine that has much to do gets on as little as ten times as fast as real time."""
+        name = self.forked()["name"]
+        self.play(**fate(trips=[{"times": 2}, {"end": "OUT_OF_TIME", "gets": 5 * DAY}]))
+        for more in ((), ("--steps", "400s")):
+            ran = self.later("skip", name, "--for", "20d", *more, "--json")
+            self.assertEqual(ran.code, 0, ran)
+        exactly, by_steps = [asked["within_ms"] for asked in [one["asked"] for one in self.there()["log"] if "asked" in one][-2:]]
+        self.assertGreaterEqual(exactly, 2 * DAY * 1000)
+        self.assertEqual(by_steps, 30 * 60 * 1000)
+        ran = self.later("skip", name, "--for", "20d", "--json")
+        self.assertEqual((ran.code, ran.rows[0]["verdict"]), (3, "unproven"), ran)
+        self.assertIn(f"It got 5d ahead, and `later skip {name} --for 15d` takes it on.\n", ran.err)
 
     def test_a_fork_that_does_not_run_is_refused(self):
         name = self.forked()["name"]
@@ -1782,6 +1812,18 @@ class Find(Case):
                 self.assertIn(answer["point"]["id"], self.there()["points"])
                 self.assertIn("it is not known what is left: no control node answers\n", ran.err)
                 self.assertIn("\n`later rm web` removes what is left.\n", ran.err)
+
+    def test_what_is_refused_before_anything_is_known(self):
+        """There is an answer in JSON each time that it cannot be told."""
+        away = {"failure": "unavailable", "reason": "no control node answers"}
+        for words in ("host-service list*", "machine get *"):
+            with self.subTest(words):
+                self.cluster.unlink(missing_ok=True)
+                self.play(commands=[{"words": words, "refuse": away}])
+                ran = self.find("--json")
+                self.assertEqual((ran.code, ran.answer and ran.answer["verdict"]), (3, "unproven"), ran)
+                self.assertIn(ran.answer["why"], ran.err)
+                self.assertEqual((ran.answer["point"], ran.answer["late_timers_ruled_out"]), (None, None))
 
     def test_a_pool_that_gets_full(self):
         """virtax keeps 8 of its 16 GiB, and a point with its copy may take 1.5."""

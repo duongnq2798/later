@@ -61,6 +61,10 @@ class Unproven(Exception):
     """It cannot be told from what was seen: exit 3."""
 
 
+class OutOfTime(Unproven):
+    """A trip took longer than it was given: another takes the machine on."""
+
+
 class NoSteps(Unproven):
     """What wakes the machine comes too often for steps."""
 
@@ -410,7 +414,8 @@ def free_in(pool, worker):
 
 def has_room(vx, machine, forks=1):
     """Refuses to make a point when the pool may then be too full: virtax holds
-    back what every machine writes, and those that are there would stand still."""
+    back what every machine writes, and those that are there would stand still.
+    A point of a copy holds what was written since the last, at most all of the memory."""
     needs = machine["shape"]["memory"] + forks * EACH + SPARE
     free = free_in(vx.ask("cluster", "pool"), machine.get("on"))
     if free < needs:
@@ -523,7 +528,7 @@ LOOK = (
     " cat /proc/net/tcp /proc/net/tcp6 2>/dev/null; true"
 )
 ENDED = "the service ended on the way, and virtax does not say with what code"
-STOPPED = "the fork stopped: its service ended, or the host ended its vmm, and virtax does not say which"
+STOPPED = "the fork stopped: its service ended, or somebody or the host stopped it, and virtax does not say which"
 
 # start is when its service began, in hundredths of a second from its boot.
 # others and clients are how many TCP connections it holds to other machines
@@ -692,15 +697,22 @@ def judged(outcome, way, *more):
 def whole_way(outcome, vx, point, marked, ask, within, own_risk):
     """Makes a fork, sees that it is well on day 0, and takes it ahead."""
     begin(outcome, vx, point, outcome.to, marked, ask, within)
-    far = span(outcome.to)
-    legs = by_strides(far, EXACTLY)
+    all_of_it(outcome, vx, by_strides(span(outcome.to), EXACTLY), ask, within, own_risk)
+
+
+def all_of_it(outcome, vx, legs, ask, within, own_risk):
+    """Has a fork go these legs, and says how it can go on when it does not come to their end."""
     try:
         go_ahead(outcome, vx, lambda _: legs, ask, within, own_risk)
-    except NoSteps:
-        rest = spoken((far - outcome.gone + S - 1) // S * S)
-        outcome.notes.append(
-            f"`later skip {outcome.name} --for {rest}` takes it on exactly, from timer to timer, which is slower."
-        )
+    except (NoSteps, OutOfTime) as short:
+        left = sum(far for far, _ in legs) - outcome.gone
+        skip_on = f"`later skip {outcome.name} --for {spoken((left + S - 1) // S * S)}"
+        if isinstance(short, NoSteps):
+            outcome.notes.append(f"{skip_on}` takes it on exactly, from timer to timer, which is slower.")
+        else:
+            # Only a first leg goes by strides.
+            strides = f" --steps {legs[0][1] / S:g}s" if legs[0][1] and outcome.gone < legs[0][0] else ""
+            outcome.notes.append(f"It got {spoken(outcome.gone // S * S)} ahead, and {skip_on}{strides}` takes it on.")
         raise
 
 
@@ -776,9 +788,12 @@ def go_ahead(outcome, vx, way, ask, within, own_risk):
     outcome.took, legs, distance = None, way(before), 0
     set_out, start = time.monotonic(), outcome.gone
     try:
-        for leg in legs:
-            outcome.gone = travel(outcome, vx, SkipRequest(*leg, own_risk=own_risk))
-            distance += leg[0] / S
+        for far, stride in legs:
+            # Exactly a machine with much to do gets on as little as ten times as
+            # fast as real time. One that does not get on at all the vmm gives up.
+            within_ms = SkipRequest.within_ms if stride else max(SkipRequest.within_ms, far // (10 * 10**6))
+            outcome.gone = travel(outcome, vx, SkipRequest(far, stride, within_ms, own_risk=own_risk))
+            distance += far / S
     finally:
         outcome.how = how_gone(legs, outcome.gone - start)
     took = time.monotonic() - set_out
@@ -849,7 +864,9 @@ def travel(outcome, vx, request):
             raise Unproven("its vmm says that the machine went off, and virtax that it runs")
         raise ended
     if told.end != "THERE":
-        kind = NoSteps if told.end == "NO_PROGRESS" and request.stride_ns else Unproven
+        # It ends so for other reasons too, by which an exact way would end as well.
+        kind = NoSteps if request.stride_ns and "only be skipped from timer to timer" in told.why else Unproven
+        kind = OutOfTime if told.end == "OUT_OF_TIME" else kind
         raise kind(f"the trip ended with {told.end or 'no word of how'}: {told.why or 'the vmm does not say why'}")
     # The vmm counts in ticks of the TSC, and what it says may be a tick short.
     if told.gone_ns < request.span_ns - 1000:
@@ -1092,7 +1109,7 @@ class Finder:
         start, strode = good, bad.strode
         if strode:
             good, bad = narrowed(good, bad, lambda at: self.attempt(at, strides=True), EXACTLY)
-        if good.began.at - self.began > ALL_THE_WAY:
+        if self.sure is not self.good and good.began.at - self.began > ALL_THE_WAY:
             self.sure = None
         if strode or self.sure is not self.good:
             if self.sure:
@@ -1237,8 +1254,7 @@ class Finder:
                 if strides and far > STRIDE:
                     outcome.strode = True
                     return by_strides(far, STRIDE)
-                # A day of it takes minutes. This is time for a hundredth of that speed.
-                return [(far, 0, max(SkipRequest.within_ms, far // (100 * 10**6)))]
+                return [(far, 0)]
 
             return legs
 
@@ -1408,9 +1424,12 @@ def find(vx, asked):
             f" 64: give --every {shortest} or longer"
         )
     # As wide as the longest time ahead that can be shown.
-    show, run, services = Show(asked.json, ["39d23h59m59.9s"]), os.urandom(4).hex(), host_services(vx)
-    finder = Finder(vx, asked, source(vx, asked.machine), run, show)
+    show, run = Show(asked.json, ["39d23h59m59.9s"]), os.urandom(4).hex()
+    # To answer with, until it is known which machine that is.
+    finder = Finder(vx, asked, {"id": ""}, run, show)
     try:
+        services = host_services(vx)
+        finder = Finder(vx, asked, source(vx, asked.machine), run, show)
         with tidied(vx, asked, run):
             return finder.find(services)
     except Unproven as why:
@@ -1426,7 +1445,7 @@ def skip(vx, asked):
     to = spoken(asked.far)
     outcome, show = Outcome(to, False, machine["name"], machine["id"]), Show(asked.json, [to])
     outcome.others = int(machine["labels"].get("later.lost", 0))
-    judged(outcome, go_ahead, vx, lambda _: [(asked.far, asked.steps)], None, 0, netless(machine))
+    judged(outcome, all_of_it, vx, [(asked.far, asked.steps)], None, 0, netless(machine))
     show.head()
     show.row(outcome)
     return exit_code([outcome], 1)
