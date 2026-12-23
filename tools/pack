@@ -1,0 +1,51 @@
+#!/bin/bash
+# Packs a built virtax-vmm for ./try to fetch, with the programs that look at a
+# machine's clocks and the license texts that virtax's own releases carry:
+#   tools/pack TREE PROGRAMS OUT
+# TREE is virtax's source with the patches, PROGRAMS where virtax-vmm, ticks and
+# reads are. Leaves OUT/later-vmm-x86_64.tar.gz, the same for the same files,
+# and OUT/vmm.lock, by which ./try knows it.
+set -euo pipefail
+here=$(cd "$(dirname "$0")/.." && pwd)
+tree=$(cd "${1:?where the source is}" && pwd)
+programs=$(cd "${2:?where the programs are}" && pwd)
+mkdir -p "${3:?where the archive goes}"
+out=$(cd "$3" && pwd)
+repo=${LATER_REPO:-https://github.com/duongnq2798/later}
+name=later-vmm-x86_64
+
+# virtax's own releases run wherever this one is there, and so must this.
+needed=$("$tree/release/glibc-needed" "$programs/virtax-vmm")
+[ "$(printf '%s\n' "$needed" 2.34 | sort -V | tail -1)" = 2.34 ] ||
+    { echo "this virtax-vmm needs glibc $needed, and virtax's own 2.34" >&2; exit 1; }
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir "$work/$name"
+install -m 755 "$programs"/{virtax-vmm,ticks,reads} "$work/$name"
+"$tree/release/license-files" "$work/$name"
+version=$(sed -n 's/^version=${VIRTAX_VERSION:-\(.*\)}$/\1/p' "$here/tools/build")
+version=${VIRTAX_VERSION:-$version}
+cat > "$work/$name/README" <<E2
+virtax-vmm of virtax v$version, changed by the patches of $repo
+at the commit ${GITHUB_SHA:-$(git -C "$here" rev-parse HEAD)}. Its source is
+https://github.com/boxd-sh/virtax/tree/v$version with those patches.
+
+It is under virtax's own terms: see LICENSE, NOTICE and LICENSES/.
+Required Notice: Copyright (c) 2026 Azin Tech Operating Company B.V.
+
+ticks and reads are built from prove/guest of the same repository, under the
+Apache License 2.0.
+E2
+tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$work" -cf - "$name" | gzip -n > "$out/$name.tar.gz"
+
+sum() { sha256sum "$1" | cut -c1-64; }
+vmm=$(sum "$programs/virtax-vmm")
+cat > "$out/vmm.lock" <<E2
+# The virtax-vmm that ./try puts in place, as tools/pack wrote it down.
+virtax=$version
+archive=$repo/releases/download/vmm-${vmm:0:8}/$name.tar.gz
+archive_sha256=$(sum "$out/$name.tar.gz")
+vmm_sha256=$vmm
+E2
+cat "$out/vmm.lock"

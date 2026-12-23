@@ -1,0 +1,39 @@
+name: release
+# Gives out the virtax-vmm of a run of `prove` that built it, for ./try to
+# fetch. What it prints as vmm.lock is then committed: from then on ./try and
+# every run of `prove` use that very file.
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: The run of prove.yml whose virtax-vmm it is.
+        required: true
+permissions:
+  contents: write
+  actions: read
+jobs:
+  release:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    env:
+      FROM: ${{ inputs.from }}
+      GH_TOKEN: ${{ github.token }}
+      LATER_REPO: ${{ github.server_url }}/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - name: The file was built from these very patches, and passed its tests
+        run: |
+          built=$(gh run view "$FROM" --json headSha --jq .headSha)
+          git diff --exit-code "$built" HEAD -- patches tools/build prove/guest
+          gh run view "$FROM" --json jobs --jq '.jobs[] | select(.name == "build") | .conclusion' | grep -x success
+      - run: gh run download "$FROM" --name virtax-vmm --dir ~/out
+      - run: |
+          git clone -q -c advice.detachedHead=false --depth 1 --branch v0.1.17 https://github.com/boxd-sh/virtax.git ~/virtax
+          tools/patches apply ~/virtax
+          tools/pack ~/virtax ~/out pack
+      - run: |
+          . pack/vmm.lock
+          tag=$(basename "$(dirname "$archive")")
+          gh release create "$tag" pack/later-vmm-x86_64.tar.gz pack/vmm.lock --target "$GITHUB_SHA" --title "$tag" \
+              --notes "virtax-vmm of virtax v$virtax with the patches of this repository, for ./try. Under virtax's own terms, which are in it."
