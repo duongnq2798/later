@@ -2,6 +2,7 @@ name: prove
 on:
   push:
     branches: [main]
+    paths-ignore: ["results/**", "*.md"]
   workflow_dispatch:
     inputs:
       from:
@@ -31,6 +32,7 @@ defaults:
 jobs:
   # All that needs no KVM and no machine: what a push is checked by.
   quick:
+    if: github.event_name == 'push'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
