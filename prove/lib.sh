@@ -97,17 +97,42 @@ stop() { timeout 40 vx machine stop "$1" --force --wait > /dev/null || true; }
 tidy() {
     set +e
     trap - ERR
-    sudo rm -f "$allow_faults"
-    local kind id
+    local me=$BASHPID latest=$((SECONDS + 120)) pass kind id found
     {
-        for id in $(made machine); do
-            stop "$id"
-            vx machine remove "$id" --disks all
-        done
-        for kind in point disk network; do
-            for id in $(made "$kind"); do vx "$kind" remove "$id"; done
+        # A script that is stopped comes here at once, and what it was waiting
+        # for would go on and make more.
+        end_children "$me"
+        while pgrep -P "$me" && [ $SECONDS -lt $latest ]; do sleep 0.2; done
+        sudo rm -f "$allow_faults"
+        # Twice at least: what virtax was asked for just before may be there
+        # only a moment later.
+        for pass in 1 2 3 4 5; do
+            found=
+            for kind in machine point disk network; do
+                for id in $(made "$kind"); do
+                    found=yes
+                    if [ "$kind" = machine ]; then
+                        stop "$id"
+                        vx machine remove "$id" --disks all
+                    else
+                        vx "$kind" remove "$id"
+                    fi
+                done
+            done
+            [ "$pass" = 1 ] || [ -n "$found" ] || break
+            sleep 1
         done
     } > /dev/null 2>&1
+}
+# end_children PID: and all that these have started. Each is held first, so
+# that it starts no more while its own are looked for.
+end_children() {
+    local child
+    for child in $(pgrep -P "$1"); do
+        kill -STOP "$child" && end_children "$child"
+        kill -TERM "$child"
+        kill -CONT "$child"
+    done
 }
 made() {
     vx "$1" list --label "$label" --json |
