@@ -1,0 +1,6 @@
+#!/bin/bash
+# Logs in once to the Vault that runs in the machine `vault`, and shows for how long.
+. "$(dirname "$0")/../prove/lib.sh"
+inside "$(id_of vault)" sh -c '
+    vault login -no-print "$(VAULT_TOKEN=root vault token create -policy=default -field=token)"
+    vault token lookup | grep -E "^(issue_time|expire_time|ttl)"'
