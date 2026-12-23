@@ -29,7 +29,7 @@ MAKERS = ["AMD", "Intel"]
 
 # The units of the figures, by how their names end. One in ns is shown in ms, and
 # a share in %.
-UNITS = {"_ns": " ms", "_ms": " ms", "_s": " s", "share": "%", "times": " times", "days_ahead": " days"}
+UNITS = {"_ns": " ms", "_ms": " ms", "_s": " s", "_gib": " GiB", "share": "%", "times": " times", "days_ahead": " days"}
 # The figures of the rows that are shown, in words. Some mean another thing in
 # some runs, and then have words for these.
 FIGURES = {
