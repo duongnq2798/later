@@ -3,23 +3,21 @@
 # gives the installed one back:
 #   prove/swap in VMM
 #   prove/swap out
+#   prove/swap check
 # A machine keeps the vmm it was started with. Only the spare ones, which the
 # worker keeps ready for the next machines, are ended, and it starts others
 # from the file then in place. Start no machine meanwhile: it could be given
-# one of those.
+# one of those. A check changes nothing, and ends as the other two would begin.
 # Ends with 2 when a file is not what it should be, and then leaves the one in
 # place alone; with 3 when it was given back and machines still run on ours.
 . "$(dirname "$0")/lib.sh"
-[ "${1:-}" = out ] || { [ "${1:-}" = in ] && [ -n "${2:-}" ]; } || { sed -n '4,5s/^# *//p' "$0" >&2; exit 1; }
+[[ ${1:-} = out || ${1:-} = check || ( ${1:-} = in && -n ${2:-} ) ]] || { sed -n '4,6s/^# *//p' "$0" >&2; exit 1; }
 
-# What virtax's installer wrote down of each program it put on this host.
-record=/var/lib/virtax/installed-server-version-worker
 kept=/var/lib/later/virtax-vmm.stock
 # The sum of every build that was ever put in place here: the next out may be
 # asked by a later version of these files, with another build.
 ours=/var/lib/later/ours
 
-refuse() { printf '%s\n' "$@" >&2; exit 2; }
 is_ours() { [ -n "$1" ] && sudo grep -qsx "$1" "$ours"; }
 
 # put FILE: written beside and moved over the one in place, as the installer
@@ -56,6 +54,10 @@ now=$(sum_of "$installed")
 [ "$now" = "$stock" ] || is_ours "$now" ||
     refuse "$installed is neither the one that virtax's installer put there nor one of ours: it is left alone"
 
+[ "$now" = "$stock" ] || [ "$(sum_of "$kept")" = "$stock" ] ||
+    refuse "the copy of the installed virtax-vmm, $kept, is missing or is another file." \
+        "Once no machine runs here, virtax-install up puts the release's own back."
+
 case $1 in
 in)
     new=$(sum_of "$2")
@@ -72,12 +74,7 @@ in)
     echo "in place: ${new:0:16}, for the machines started from now on"
     ;;
 out)
-    if [ "$now" != "$stock" ]; then
-        [ "$(sum_of "$kept")" = "$stock" ] ||
-            refuse "the copy of the installed virtax-vmm, $kept, is missing or is another file." \
-                "Once no machine runs here, virtax-install up puts the release's own back."
-        put "$kept"
-    fi
+    if [ "$now" != "$stock" ]; then put "$kept"; fi
     end_spares
     echo "in place: ${stock:0:16}, as virtax's installer put it there"
     left=

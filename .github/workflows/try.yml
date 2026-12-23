@@ -3,11 +3,82 @@ name: try
 on: workflow_dispatch
 permissions:
   contents: read
+defaults:
+  run:
+    shell: bash
 jobs:
+  # Each server that is not fit for it, by programs that stand in for one.
+  refusals:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -W error -m unittest -v tests.test_try tests.test_judge_try
+
   try:
     runs-on: ubuntu-26.04
     timeout-minutes: 45
+    env:
+      # ./try fetches the release with it while the repository is private.
+      GH_TOKEN: ${{ github.token }}
+      # Where ./try --install leaves vx, for the scripts of prove/ that look on.
+      LAB: /home/runner/later-virtax
     steps:
       - uses: actions/checkout@v4
+      # A plain server has none of what a runner has beside Ubuntu's own.
+      - name: From here on there is no jq and no gcc
+        run: |
+          lscpu | grep -E "Vendor|Model name"
+          mkdir ~/bare
+          ln -s /usr/bin/* /usr/sbin/* ~/bare/ 2> /dev/null || true
+          rm -f ~/bare/{jq,cc,c89,c99,gcc*,x86_64-linux-gnu-gcc*}
+          PATH=$HOME/bare
+          for gone in jq gcc cc; do ! command -v "$gone" || exit 1; done
+          echo "PATH=$PATH" >> "$GITHUB_ENV"
       - run: ./try --install
-        env: {GH_TOKEN: "${{ github.token }}"}
+      - &kept
+        name: Both machines ran on, and still do, in the process and by the program they were started with
+        run: |
+          grep '"run": "originals"' out/try/report | python3 -c '
+          import json, subprocess, sys
+          saw = json.load(sys.stdin)["saw"]
+          for name, before in saw["before"].items():
+              exe = "/proc/{process}/exe".format(**before)
+              now = subprocess.run(["sudo", "sha256sum", exe], capture_output=True, text=True).stdout[:64]
+              print(name, "before:", before, "after:", saw["after"][name], "now:", now, sep="\n  ")
+              if not now or before != saw["after"][name] or not now == before["program"] == saw["own"]:
+                  sys.exit("it did not run on as it was")'
+          df -h / /var/lib/virtax/storage
+          sudo du -h /var/lib/virtax/pool.img /var/lib/virtax-room.img
+      - run: ./try
+      - *kept
+      - name: Undone, and once more, when there is nothing to undo
+        run: |
+          ./try undo
+          ./try undo
+          prove/undone
+      # Killed, so that nothing of it can clean up, and while a fault may be planted.
+      - name: Stopped half way, it is put right by undo
+        run: |
+          setsid ./try > stopped 2>&1 &
+          its=$!
+          until sudo test -e /run/virtax/skip-faults; do
+            [ $SECONDS -lt 480 ] && kill -0 $its || { cat stopped; exit 1; }
+            sleep 0.1
+          done
+          kill -KILL -- -$its
+          sudo test -e /run/virtax/skip-faults
+          cat stopped
+          ./try undo
+          prove/undone
+      - if: always()
+        run: |
+          cat out/try/log || true
+          free -h; df -h / /var/lib/virtax/storage || true
+      - if: failure() || cancelled()
+        run: |
+          sudo journalctl --no-pager -n 200 -u virtax-worker -u virtax-storage || true
+          sudo dmesg | tail -50
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: try, path: out/try, retention-days: 30, if-no-files-found: ignore}

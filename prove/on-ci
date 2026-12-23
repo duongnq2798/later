@@ -24,10 +24,7 @@ busybox=$(image busybox:1.37)
 idle=(--cpus 1 --memory 256M -- sleep 1000000)
 witness=$(machine witness "$busybox" "${idle[@]}")
 # The one process that holds a machine, as only one runs.
-its=
-for pid in $(vmms); do
-    if holds_a_machine "$pid"; then its+=$pid; fi
-done
+its=$(holders)
 # Left alone, it runs in the same process and by the same program as before.
 left_alone() {
     [ "$(sum_of "/proc/$its/exe")" = "$own" ] && holds_a_machine "$its" ||

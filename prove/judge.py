@@ -4,6 +4,7 @@
     judge.py judge GROUP CPUS REPORT           the row of a group that ran
     judge.py skip GROUPS ROUND WHY             rows for groups that are not to run here
     judge.py collect GROUPS ROUNDS RESULT DIR  a row for each group and round asked for
+    judge.py summary ROWS                      what ./try showed, for a person
 
 A report has a line for each run: {"run": its name, "saw": what the program in
 the machine printed, "told": the last word of the trip}. Either can be
@@ -24,6 +25,7 @@ import hashlib
 import json
 import os
 import pathlib
+import re
 import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -42,6 +44,25 @@ ON_TWO = ON_ONE + "right-tscs-apart right-tscs-apart-kvm-clock fault-last-tsc fa
 RUNS = {
     "clocks": {1: ON_ONE, 2: ON_TWO},
     "speed": {1: ["postgres", "node"]},
+    "try": {1: ["node-10.8.0", "node-10.9.0", "originals"]},
+    # Those of clocks that ./try has the time for, by the bars of clocks.
+    "clocks-short": {1: "right fault-overshoot fault-kvm-clock fault-timers fault-disk".split()},
+}
+
+# What ./try showed when nothing is wrong with it.
+SHOWN = {
+    "node-10.8.0": "Node 10.8.0 is well an hour ahead, and not 24d21h12m ahead: its timer stopped after"
+    " {timer_stopped_s:.0f} s, which is 2^31 ms. That is a real fault of this version.",
+    "node-10.9.0": "Node 10.9.0, where it was mended, is well at both.",
+    "originals": "The two machines they were forked from ran on in the same processes and by virtax's own virtax-vmm."
+    " Asked {answers:.0f} times meanwhile, they answered each time.",
+    "right": "A machine's clocks went {hops:.0f} times ahead, {times:.0f} times as fast as real time: {missed} of its"
+    " timers were lost, {early} were early and {late_share:.1%} came 1 ms late or more.",
+    "fault-overshoot": "Four faults were planted in the skipping, and the same look at the clocks found each:\n"
+    "  a hop goes 20 ms too far: {late_share:.0%} of the timers were late",
+    "fault-kvm-clock": "  KVM's clock is left behind: the kernel's log clock lost {log_apart_share:.0%} of the time",
+    "fault-timers": "  timers are not set again: {late_share:.0%} of them were late or lost",
+    "fault-disk": "  the disk is not waited for: {disk_over_10ms} of its answers took over 10 ms",
 }
 
 
@@ -160,20 +181,73 @@ def speed(run, _cpus, _maker, bars):
         "apart_share": abs(went - told) / told,
         "hops": run["told"]["hops"],
     }
-    slow = [f"{what} is {measured[what]:.4g}, under {bar}" for what, bar in bars["at least"].items() if measured[what] < bar]
-    return measured, slow + over(measured, bars["at most"])
+    return measured, under(measured, bars["at least"]) + over(measured, bars["at most"])
+
+
+def under(measured, least):
+    return [f"{what} is {measured[what]:.4g}, under {bar}" for what, bar in least.items() if measured[what] < bar]
+
+
+def tried(run, _cpus, _maker, bars):
+    """What `later` said of the forks of a service of ./try. The one on Node
+    10.8.0 must fail, and by its own fault: its timer stops after 2^31 ms."""
+    name, saw = run["run"], run["saw"]
+    if not saw:
+        raise ProvesNothing("there is no report of it")
+    if name == "originals":
+        return originals(saw, bars)
+    forks = {fork["to"]: fork for fork in saw["forks"]}
+    measured, wrong = {"exit": saw["exit"]}, []
+    for to, right in bars["verdicts"][name].items():
+        if to not in forks:
+            raise ProvesNothing(f"later said nothing of the fork at +{to}")
+        fork = forks[to]
+        if fork["verdict"] not in ("passed", "failed"):
+            raise ProvesNothing(f"the fork at +{to} is {fork['verdict']}: {fork['why']}")
+        if fork["verdict"] != right:
+            wrong.append(f"the fork at +{to} {fork['verdict']}, and it should have {right}: {fork['why'] or 'all was well'}")
+            continue
+        if fork["uptime_s"] < bars["uptime at least"][to]:
+            raise ProvesNothing(f"the fork at +{to} was up for no more than {fork['uptime_s']} s")
+        if right == "failed":
+            stopped = re.search(r"its timer went off last at ([0-9]+) s", fork["why"])
+            if not stopped:
+                raise ProvesNothing(f"the fork at +{to} failed, and not by its timer: {fork['why']}")
+            measured["timer_stopped_s"] = int(stopped[1])
+            measured["timer_stopped_off_by_s"] = abs(int(stopped[1]) - bars["timer stops after"])
+    if saw["exit"] != bars["later ends with"][name]:
+        wrong.append(f"later ended with {saw['exit']}, and {bars['later ends with'][name]} is right")
+    return measured, wrong + over(measured, {what: bar for what, bar in bars["at most"].items() if what in measured})
+
+
+def originals(saw, bars):
+    """The machines that the forks were made from. Nothing may have happened to them."""
+    wrong = []
+    for name in bars["verdicts"]:
+        before, after = saw["before"][name], saw["after"][name]
+        if not before["started"] or before["program"] != saw["own"]:
+            raise ProvesNothing(f"{name} was not seen to run by virtax's own vmm at first: {before}")
+        if after != before:
+            wrong.append(f"{name} did not run on as it was: at first {before}, at last {after}")
+    measured = {"answers": saw["answers"], "unanswered": saw["unanswered"]}
+    return measured, wrong + under(measured, bars["at least"]) + over(measured, {"unanswered": bars["at most"]["unanswered"]})
+
+
+def bars_of(group, bars):
+    """A short group is judged by the bars of the whole one."""
+    return bars[group.removesuffix("-short")]
 
 
 def verdict(group, runs, cpus, maker, bars):
     """What each run measured, and all that is wrong with the group."""
-    judged = {"clocks": clocks, "speed": speed}[group]
+    judged = {"clocks": clocks, "clocks-short": clocks, "speed": speed, "try": tried}[group]
     named = {run["run"]: run for run in runs}
     figures, wrong = {}, []
     for name in RUNS[group][cpus]:
         try:
             if name not in named:
                 raise ProvesNothing("it is not in the report")
-            figures[name], faults = judged(named[name], cpus, maker, bars[group])
+            figures[name], faults = judged(named[name], cpus, maker, bars_of(group, bars))
             wrong += [f"{name}: {fault}" for fault in faults]
         except ProvesNothing as why:
             wrong.append(f"{name} proves nothing: {why}")
@@ -250,6 +324,20 @@ def always_skipped(rows):
     return sorted({one["group"] for one in rows} - {one["group"] for one in rows if one["pass"] is not None})
 
 
+def summary(rows):
+    """What ./try showed, line by line, and whether all of it is right."""
+    found = {one["group"]: one for one in rows}
+    said, well = [], True
+    for group in ("try", "clocks-short"):
+        one = found.get(group) or {"pass": False, "why": "it has no verdict", "figures": {}}
+        if one["pass"]:
+            said += [SHOWN[name].format(**measured) for name, measured in one["figures"].items()]
+        else:
+            well = False
+            said.append(f"NOT RIGHT, {group}: {one['why']}")
+    return said, well
+
+
 def main(words):
     unproved = []
     match words:
@@ -261,7 +349,7 @@ def main(words):
                 print(f"{name}:", ", ".join(f"{what} {value:.4g}" for what, value in measured.items()), file=sys.stderr)
             print("\n".join(wrong) or f"{group} on {cpus}: right", file=sys.stderr)
             why = list(wrong)
-            if unjudged := only_measured(bars[group], maker, cpus):
+            if unjudged := only_measured(bars_of(group, bars), maker, cpus):
                 why.append(f"only measured here: {', '.join(unjudged)}")
             round_ = int(os.environ.get("ROUND", 1))
             rows = [row(group, round_, int(cpus), not wrong, "; ".join(why), figures, cpu, os.cpu_count())]
@@ -277,8 +365,12 @@ def main(words):
             unproved = always_skipped(rows)
             for group in unproved:
                 print(f"{group} was skipped in every round: nothing is proved of it", file=sys.stderr)
+        case ["summary", judged]:
+            said, well = summary(lines(pathlib.Path(judged)))
+            print("\n".join(said))
+            return not well
         case _:
-            sys.exit("\n".join(__doc__.splitlines()[2:5]))
+            sys.exit("\n".join(__doc__.splitlines()[2:6]))
     for one in rows:
         print(json.dumps(one))
     return bool(unproved) or any(one["pass"] is False for one in rows)
