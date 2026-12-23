@@ -1798,15 +1798,16 @@ index 0000000000000000000000000000000000000000..4827e86c53de666ecc5302057bc0fc10
 +    }
 +}
 diff --git a/worker/vmm/src/vm/virtio/transport_tests.rs b/worker/vmm/src/vm/virtio/transport_tests.rs
-index 4cea7730165db7e6d62e17368aa585e8879f8f2d..2a9861bc7ee99a438d208dd9d0131fa9614f5023 100644
+index 4cea7730165db7e6d62e17368aa585e8879f8f2d..a73cf42117f8418b28f90a8069ef0f3c06746b62 100644
 --- a/worker/vmm/src/vm/virtio/transport_tests.rs
 +++ b/worker/vmm/src/vm/virtio/transport_tests.rs
-@@ -163,6 +163,39 @@ fn started(transport: &mut Transport, desc: u64) {
+@@ -163,6 +163,40 @@ fn started(transport: &mut Transport, desc: u64) {
      );
  }
  
 +/// The rings of queue 0 are where [`started`] puts them, of 16 entries.
 +#[test]
++#[ignore = "needs /dev/kvm"]
 +fn a_disk_owes_the_machine_an_answer_until_the_machine_took_it_and_no_other_device_does() {
 +    let (requests, taken, answers) = (0x2002, 0x2004 + 2 * 16, 0x3002);
 +    for (kind, owes) in [(saved::Kind::Block, true), (saved::Kind::Net, false)] {

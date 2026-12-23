@@ -49,16 +49,18 @@ export VIRTAX_RELEASE=$version VIRTAX_COMMIT=later
 # The vmm's own tests, and those of skipping that need KVM, which are left out
 # otherwise. Each of these must have run.
 tested() {
-    cargo test --release --locked --package virtax-vmm --lib
-    local tests=worker/vmm/src/vm/skip/kvm_tests.rs said=$tree/target/kvm-tests ran wanted
-    [ -e "$tests" ] || return 0
-    (
-        [ -w /dev/kvm ] || export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER=sudo
-        cargo test --release --locked --package virtax-vmm --lib vm::skip::kvm_tests -- --ignored
-    ) | tee "$said"
-    ran=$(grep -c '^test vm::skip::kvm_tests::.* ok$' "$said" || true)
-    wanted=$(grep -c '#\[ignore' "$tests")
-    [ "$ran" = "$wanted" ] || { echo "$ran of the $wanted tests with KVM ran" >&2; exit 1; }
+    local tests=worker/vmm/src/vm/skip/kvm_tests.rs said=$tree/target/kvm-tests bad=0 passed wanted
+    cargo test --release --locked --package virtax-vmm --lib || bad=1
+    if [ -e "$tests" ]; then
+        (
+            [ -w /dev/kvm ] || export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER=sudo
+            cargo test --release --locked --package virtax-vmm --lib -- --ignored skip::kvm_tests a_disk_owes
+        ) | tee "$said" || bad=1
+        passed=$(grep -c '^test .* ok$' "$said" || true)
+        wanted=$(($(grep -c '#\[ignore' "$tests") + 1))
+        [ "$passed" = "$wanted" ] || { echo "$passed of the $wanted tests with KVM passed" >&2; bad=1; }
+    fi
+    return "$bad"
 }
 
 # A file that a patch changed may be older than what was built from it before.
