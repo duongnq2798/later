@@ -1960,6 +1960,18 @@ class Find(Case):
                     r" at \+1h20m2\S+s already, before the stretch$"
                 ))
 
+    def test_a_service_that_ends_while_it_is_asked(self):
+        """In a last copy whose check takes longer than all before. That one began before the stretch says nothing: it is
+        known when the service ended."""
+        for does in ("exits", "restarts"):
+            keys = {"service": [{"at": self.AGE, "does": does}]}
+            slow = {"check": [{"ask": ASK, "takes": 5}]}
+            for copy in self.last_copies(**keys):
+                with self.subTest(does=does, copy=copy):
+                    self.cluster.unlink(missing_ok=True)
+                    self.play(machines={"later-*": keys, copy: slow})
+                    self.assertOnlyThePointLeft(self.fails(self.find("--json"), self.AGE))
+
     def test_what_passed_once_by_mistake(self):
         """Then all halving goes on behind the fault. Each of the last copies has to pass right before the stretch."""
         for takes in (0, 40):

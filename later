@@ -654,6 +654,8 @@ class Outcome:
     # A moment right before the check was begun, and one when it had failed.
     began: Moment | None = None
     over: Moment | None = None
+    # Whether it was the check that failed, and not its service that ended or began again.
+    ill: bool = False
     # For `later find`, whether it went by strides since the last good point.
     strode: bool = False
 
@@ -838,6 +840,7 @@ def go_ahead(outcome, vx, way, ask, within, own_risk):
         raise Unproven(f"the check has no answer: {said.words}")
     if said.how == "late" or said.code != 0:
         words = "" if said.how == "late" else last_line(said.words)
+        outcome.ill = True
         raise Failed(words or f"it {ending(said, within)}", now)
 
 
@@ -1198,7 +1201,8 @@ class Finder:
             tried = self.attempt(at)
             if tried.passed:
                 continue
-            when = (tried.began or tried.over).at
+            # When a service ended is known, and of a check only when it began.
+            when = (tried.began if tried.ill else tried.over).at
             if when <= good.began.at:
                 raise Unproven(f"one failed at +{self.ahead(when)} already, before the stretch")
             return True
