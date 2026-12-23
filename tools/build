@@ -1,12 +1,14 @@
 #!/bin/bash
-# Builds virtax-vmm of virtax v0.1.17 with patches/ on Linux x86-64, and with
-# --test runs its unit tests too. TREE is fetched when it is not there. Needs
-# git, curl, make, gcc, rustup's cargo and the headers of the running kernel:
-# virtax's host module is among what the vmm is built with, and so is Zig,
-# which is fetched into TREE/target when it is not on the PATH.
+# Builds virtax-vmm of virtax v0.1.17, or of VIRTAX_VERSION, with patches/ on
+# Linux x86-64, and with --test runs its unit tests too, some of which need
+# KVM. TREE is fetched when it is not there. Needs git, curl, make, gcc,
+# rustup's cargo and the headers of the running kernel: virtax's host module
+# is among what the vmm is built with, and so is Zig, which is fetched into
+# TREE/target when it is not on the PATH.
 #   tools/build TREE OUT [--test]
 set -euo pipefail
-version=0.1.17
+version=${VIRTAX_VERSION:-0.1.17}
+export VIRTAX_VERSION=$version
 zig=0.17.1
 zig_sum=3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
 here=$(cd "$(dirname "$0")/.." && pwd)
@@ -49,5 +51,10 @@ cargo build --release --locked --package virtax-vmm
 install -m 755 target/release/virtax-vmm "$out/virtax-vmm"
 if [ "${3:-}" = --test ]; then
     cargo test --release --locked --package virtax-vmm --lib
+    # Left out of the above, as all that need KVM are.
+    [ -w /dev/kvm ] || export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER=sudo
+    cargo test --release --locked --package virtax-vmm --lib vm::skip::kvm_tests -- --ignored | tee "$tree/target/kvm-tests"
+    ran=$(grep -c '^test vm::skip::kvm_tests::.* ok$' "$tree/target/kvm-tests" || true)
+    [ "$ran" = "$(grep -c '#\[ignore' worker/vmm/src/vm/skip/kvm_tests.rs)" ] || { echo "only $ran of the tests with KVM ran" >&2; exit 1; }
 fi
 sha256sum "$out/virtax-vmm"

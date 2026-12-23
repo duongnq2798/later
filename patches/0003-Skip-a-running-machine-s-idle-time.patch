@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: duongnq2798 <59973311+duongnq2798@users.noreply.github.com>
 Date: Wed, 23 Dec 2026 06:51:29 +0700
-Subject: [PATCH 3/3] Skip a running machine's idle time
+Subject: [PATCH 3/6] Skip a running machine's idle time
 
 Whenever all of a machine's processors sleep, no interrupt is on its way to
 them, no disk owes it anything and no timer is due, nothing happens in it
@@ -18,14 +18,14 @@ clocks moved in part ends the machine.
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 
 diff --git a/worker/vmm/src/vm/arch/aarch64/clocks.rs b/worker/vmm/src/vm/arch/aarch64/clocks.rs
-index b1dbd692e02885f3245e4f1c43944ed4cef62e22..d85a14cdb47db463d1814f9375b6b9f945cfaefa 100644
+index b1dbd692e02885f3245e4f1c43944ed4cef62e22..d89a0089294ea8f7e2395aeb8c60f3271ac46986 100644
 --- a/worker/vmm/src/vm/arch/aarch64/clocks.rs
 +++ b/worker/vmm/src/vm/arch/aarch64/clocks.rs
 @@ -38,6 +38,10 @@ impl Clocks {
          match *self {}
      }
  
-+    pub fn figures(&self) -> [(&'static str, u64); 2] {
++    pub fn figures(&self) -> [(&'static str, u64); 4] {
 +        match *self {}
 +    }
 +
@@ -33,10 +33,10 @@ index b1dbd692e02885f3245e4f1c43944ed4cef62e22..d85a14cdb47db463d1814f9375b6b9f9
          match *self {}
      }
 diff --git a/worker/vmm/src/vm/arch/x86_64/clocks.rs b/worker/vmm/src/vm/arch/x86_64/clocks.rs
-index d4661c9989cd01660058d254725964b068bdd0b0..bf7c52113a08d9aae7ac41b204b442ec6744339b 100644
+index d4661c9989cd01660058d254725964b068bdd0b0..a564073312e40f707ef410d925da038939155a70 100644
 --- a/worker/vmm/src/vm/arch/x86_64/clocks.rs
 +++ b/worker/vmm/src/vm/arch/x86_64/clocks.rs
-@@ -118,9 +118,9 @@ pub struct Clocks {
+@@ -118,9 +118,11 @@ pub struct Clocks {
      /// Each processor's offset and deadline when last seen.
      seen: Vec<(u64, u64)>,
      /// How far, in ns, KVM's clock was at most from where it was put, and how
@@ -46,16 +46,28 @@ index d4661c9989cd01660058d254725964b068bdd0b0..bf7c52113a08d9aae7ac41b204b442ec
 +    /// often at most it was put there.
 +    off_most: u64,
 +    tries_most: u64,
++    /// How often KVM's clock was moved without KVM tying it to the TSC.
++    untied: u64,
  }
  
  impl Clocks {
-@@ -224,6 +224,14 @@ impl Clocks {
+@@ -173,6 +175,7 @@ impl Clocks {
+             seen: Vec::new(),
+             off_most: 0,
+             tries_most: 0,
++            untied: 0,
+         };
+         // KVM ties its clock to the TSC as long as the host's runs by it and
+         // KVM gave all processors one offset itself; once they were given
+@@ -224,6 +227,16 @@ impl Clocks {
          self.rate.ns(now.wrapping_sub(self.began))
      }
  
 +    /// What a check of the moves goes by.
-+    pub fn figures(&self) -> [(&'static str, u64); 2] {
++    pub fn figures(&self) -> [(&'static str, u64); 4] {
 +        [
++            ("tsc_khz", self.rate.0),
++            ("clock_untied", self.untied),
 +            ("clock_off_ns_most", self.off_most),
 +            ("clock_tries_most", self.tries_most),
 +        ]
@@ -64,8 +76,28 @@ index d4661c9989cd01660058d254725964b068bdd0b0..bf7c52113a08d9aae7ac41b204b442ec
      /// What the held machine's processors do. `None` when they do not answer
      /// in time.
      pub fn see(&mut self, held: &Held<'_>) -> anyhow::Result<Option<Sight>> {
+@@ -239,8 +252,9 @@ impl Clocks {
+         let now = seen.iter().map(|seen| by_first(seen, seen.tsc)).max();
+         let cpus = seen
+             .iter()
+-            .map(|seen| Cpu {
+-                rest: seen.rest,
++            .zip(held.present())
++            .map(|(seen, present)| Cpu {
++                rest: if present { seen.rest } else { Rest::Absent },
+                 sent: seen.sent,
+                 timer: match seen.deadline {
+                     _ if seen.fixed => Timer::Fixed,
+@@ -302,6 +316,7 @@ impl Clocks {
+             }
+         })?
+         .context("the processors did not move their clocks in time")?;
++        self.untied += u64::from(!read.tied);
+         self.put(read)?;
+         held.whole();
+         Ok(())
 diff --git a/worker/vmm/src/vm/hold.rs b/worker/vmm/src/vm/hold.rs
-index 96485a09ebc4907c5dc7e7cfa3a97718fec2417a..f98672378fd7f86f1a2f70c5837e9f49003a3700 100644
+index 96485a09ebc4907c5dc7e7cfa3a97718fec2417a..2a3620c9360fa16bb455d7d749394b24a2d19f91 100644
 --- a/worker/vmm/src/vm/hold.rs
 +++ b/worker/vmm/src/vm/hold.rs
 @@ -52,6 +52,11 @@ impl Hold {
@@ -80,8 +112,20 @@ index 96485a09ebc4907c5dc7e7cfa3a97718fec2417a..f98672378fd7f86f1a2f70c5837e9f49
      /// Takes every processor out of the machine, within `budget` and unless it
      /// is called off meanwhile.
      pub fn stop(&self, budget: Duration, called_off: &AtomicBool) -> Stopped<'_> {
+@@ -81,6 +86,11 @@ pub struct Held<'a> {
+ }
+ 
+ impl Held<'_> {
++    /// Which processors the machine has.
++    pub fn present(&self) -> Vec<bool> {
++        self.hold.present()
++    }
++
+     /// Does `work` on every processor, each on its own thread. `None` when not
+     /// every thread did within `patience`.
+     pub fn each<T, F>(
 diff --git a/worker/vmm/src/vm/mod.rs b/worker/vmm/src/vm/mod.rs
-index 316c0370f24ed82a35d9bd52cc64b76274b5673c..726ab5ed959da41bc1eb230d0678285ae8c0bf0f 100644
+index 316c0370f24ed82a35d9bd52cc64b76274b5673c..ef47a8043e73fdce7ab8bd2365d042a0e326c6fd 100644
 --- a/worker/vmm/src/vm/mod.rs
 +++ b/worker/vmm/src/vm/mod.rs
 @@ -86,6 +86,9 @@ pub enum Unresizable {
@@ -127,7 +171,7 @@ index 316c0370f24ed82a35d9bd52cc64b76274b5673c..726ab5ed959da41bc1eb230d0678285a
          self.maker.joins.hold();
          self.processors.pause();
          self.paused_us.store(
-@@ -1375,6 +1387,10 @@ impl Vm {
+@@ -1375,9 +1387,17 @@ impl Vm {
          );
      }
  
@@ -138,6 +182,13 @@ index 316c0370f24ed82a35d9bd52cc64b76274b5673c..726ab5ed959da41bc1eb230d0678285a
      /// Lets the machine's processors run only `share` of the time; 1 lets
      /// them run freely again.
      pub fn throttle(&self, share: f64) {
++        if share < 1.0 {
++            let why = "the machine's processors are throttled";
++            self.skip.end(skip::End::Stopped, why);
++        }
+         self.processors.throttle(share);
+     }
+ 
 diff --git a/worker/vmm/src/vm/pci.rs b/worker/vmm/src/vm/pci.rs
 index 84ab0445c8b094fffc62b9a063ab5f30194621da..a1eb5ab3140a3a0785ecfe5924acafd113e4dcf2 100644
 --- a/worker/vmm/src/vm/pci.rs
@@ -281,11 +332,151 @@ index 0000000000000000000000000000000000000000..9b671fdc2eeb205df59dc305c0a3923d
 +    vm.enable_cap(&cap)
 +        .context("KVM does not take how long to poll for")
 +}
+diff --git a/worker/vmm/src/vm/skip/kvm_tests.rs b/worker/vmm/src/vm/skip/kvm_tests.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..6f303ab6ecdef445c53fecc1baaa5d12f3045bd0
+--- /dev/null
++++ b/worker/vmm/src/vm/skip/kvm_tests.rs
+@@ -0,0 +1,134 @@
++//! Trips of a machine that is a processor and a little memory.
++
++#![cfg(target_arch = "x86_64")]
++
++use std::sync::mpsc::{Receiver, channel};
++
++use kvm_bindings::kvm_userspace_memory_region;
++use vm_memory::{Bytes, GuestAddress, GuestMemoryBackend, GuestMemoryMmap};
++
++use super::*;
++use crate::vm::arch::{Psci, machine_for_tests};
++use crate::vm::vcpu::{Buses, Gate, Processors};
++
++const AT: u64 = 0x1000;
++/// Runs on for ever: jmp $.
++const AWAKE: &[u8] = &[0xeb, 0xfe];
++/// Sleeps, and takes no interrupt: cli; hlt; jmp back to the hlt.
++const DEAD: &[u8] = &[0xfa, 0xf4, 0xeb, 0xfd];
++
++const HOUR: Trip = Trip {
++    span: Duration::from_secs(3600),
++    stride: None,
++    within: Duration::from_secs(60),
++};
++
++/// Each part is dropped before what it needs.
++struct Machine {
++    skip: Skip,
++    processors: Processors,
++    _memory: GuestMemoryMmap,
++}
++
++fn machine(code: &[u8]) -> Machine {
++    let vm = Arc::new(machine_for_tests());
++    let memory = GuestMemoryMmap::from_ranges(&[(GuestAddress(0), 0x4000)]).unwrap();
++    memory.write_slice(code, GuestAddress(AT)).unwrap();
++    let region = kvm_userspace_memory_region {
++        memory_size: 0x4000,
++        userspace_addr: memory.get_host_address(GuestAddress(0)).unwrap() as u64,
++        ..Default::default()
++    };
++    // SAFETY: the memory outlives the machine's processors.
++    unsafe { vm.set_user_memory_region(region) }.unwrap();
++    let vcpu = vm.create_vcpu(0).unwrap();
++    let mut sregs = vcpu.get_sregs().unwrap();
++    (sregs.cs.base, sregs.cs.selector) = (0, 0);
++    vcpu.set_sregs(&sregs).unwrap();
++    let mut regs = vcpu.get_regs().unwrap();
++    (regs.rip, regs.rflags) = (AT, 2);
++    vcpu.set_regs(&regs).unwrap();
++    let gate = Arc::new(Gate::new(Wanted::Run, vec![true]));
++    let buses = Arc::new(Buses {
++        ports: Default::default(),
++        memory: Default::default(),
++        psci: Psci,
++    });
++    let (endings, _) = tokio::sync::mpsc::unbounded_channel();
++    let processors = Processors::start(gate, vec![vcpu], buses, endings.clone()).unwrap();
++    let root = Arc::new(Mutex::new(pci::Root::new()));
++    let skip = Skip::new(Hold::of(&processors), vm, root, endings, 0);
++    Machine {
++        skip,
++        processors,
++        _memory: memory,
++    }
++}
++
++fn begin(machine: &Machine) -> Receiver<Told> {
++    let (tell, told) = channel();
++    machine
++        .skip
++        .start(HOUR, Box::new(move |word| tell.send(word).is_ok()))
++        .unwrap();
++    told
++}
++
++fn last(told: &Receiver<Told>) -> Told {
++    loop {
++        let word = told.recv_timeout(Duration::from_secs(20)).unwrap();
++        if word.end != End::Going {
++            return word;
++        }
++    }
++}
++
++#[test]
++#[ignore = "needs /dev/kvm"]
++fn a_trip_that_is_called_off_says_why_and_ends_at_once() {
++    let machine = machine(AWAKE);
++    let told = begin(&machine);
++    assert!(machine.skip.is_going());
++    assert!(machine.skip.start(HOUR, Box::new(|_| true)).is_err());
++    let asked = Instant::now();
++    machine.skip.end(End::Stopped, "the machine is paused");
++    assert!(asked.elapsed() < Duration::from_secs(1));
++    let word = last(&told);
++    assert_eq!(
++        (word.end, word.why.as_str()),
++        (End::Stopped, "the machine is paused")
++    );
++    assert!(!machine.skip.is_going());
++    assert_eq!((word.hops, machine.skip.ahead()), (0, 0));
++}
++
++#[test]
++#[ignore = "needs /dev/kvm"]
++fn a_trip_that_nobody_listens_to_ends() {
++    let machine = machine(AWAKE);
++    drop(begin(&machine));
++    let began = Instant::now();
++    while machine.skip.is_going() {
++        assert!(began.elapsed() < Duration::from_secs(5));
++        std::thread::sleep(Duration::from_millis(10));
++    }
++}
++
++#[test]
++#[ignore = "needs /dev/kvm"]
++fn a_paused_machine_goes_on_no_trip() {
++    let machine = machine(AWAKE);
++    machine.processors.pause();
++    assert!(machine.skip.start(HOUR, Box::new(|_| true)).is_err());
++    assert!(!machine.skip.is_going());
++}
++
++/// And the next trip may begin as soon as the last word is out.
++#[test]
++#[ignore = "needs /dev/kvm"]
++fn a_machine_that_nothing_would_ever_wake_is_given_up_each_time_it_is_asked() {
++    let machine = machine(DEAD);
++    for _ in 0..3 {
++        assert_eq!(last(&begin(&machine)).end, End::NoTimer);
++    }
++}
 diff --git a/worker/vmm/src/vm/skip/mod.rs b/worker/vmm/src/vm/skip/mod.rs
-index 0526427860a99ceff033dc5c6eca01a590798866..157cf93f68ec0a15a5ee12abfce3d3ef7e75a4ca 100644
+index 0526427860a99ceff033dc5c6eca01a590798866..a2b1127f19eeb39578125f8a8a37644b92a5b2ec 100644
 --- a/worker/vmm/src/vm/skip/mod.rs
 +++ b/worker/vmm/src/vm/skip/mod.rs
-@@ -1,5 +1,541 @@
+@@ -1,5 +1,574 @@
  //! Skips a machine's idle time: whenever all its processors sleep and nothing
  //! is owed to it, its clocks are moved on together to its next timer, which
 -//! then goes off at once.
@@ -293,6 +484,8 @@ index 0526427860a99ceff033dc5c6eca01a590798866..157cf93f68ec0a15a5ee12abfce3d3ef
 +//! finds days gone by.
  
 +pub mod asleep;
++#[cfg(test)]
++mod kvm_tests;
 +pub mod patience;
  pub mod rules;
 +mod spread;
@@ -385,9 +578,23 @@ index 0526427860a99ceff033dc5c6eca01a590798866..157cf93f68ec0a15a5ee12abfce3d3ef
 +    pub hops: u64,
 +    /// How often the machine was found awake or not to be moved, by why.
 +    pub stayed: BTreeMap<&'static str, u64>,
-+    /// What a check of the skipping itself goes by.
++    /// What a check of the skipping itself goes by: each of [`FIGURES`].
 +    pub figures: BTreeMap<&'static str, u64>,
 +}
++
++/// Always all of them, so that none that is missing is taken for a nought.
++const FIGURES: [&str; 10] = [
++    "tsc_khz",
++    "looks",
++    "late",
++    "clock_untied",
++    "clock_tries_most",
++    "clock_off_ns_most",
++    "hop_held_ns_p50",
++    "hop_held_ns_p99",
++    "hop_held_ns_p100",
++    "hop_farthest_ns",
++];
 +
 +impl Told {
 +    fn idle(ahead_ns: u64) -> Self {
@@ -399,13 +606,14 @@ index 0526427860a99ceff033dc5c6eca01a590798866..157cf93f68ec0a15a5ee12abfce3d3ef
 +            real_ns: 0,
 +            hops: 0,
 +            stayed: BTreeMap::new(),
-+            figures: BTreeMap::new(),
++            figures: FIGURES.map(|name| (name, 0)).into(),
 +        }
 +    }
 +}
 +
 +/// Who is told, every second and at the end; `false` when none listens any
-+/// more, which ends the trip. It is called on the trip's own thread.
++/// more, which ends the trip. It is called on the trip's own thread, which a
++/// pause waits for: it must never wait itself.
 +pub type Tell = Box<dyn FnMut(Told) -> bool + Send>;
 +
 +/// What a trip needs of the machine.
@@ -421,11 +629,24 @@ index 0526427860a99ceff033dc5c6eca01a590798866..157cf93f68ec0a15a5ee12abfce3d3ef
 +struct Call {
 +    off: AtomicBool,
 +    why: Mutex<Option<(End, String)>>,
++    /// Set right before the last word: another trip may begin.
++    over: AtomicBool,
++}
++
++struct Going {
++    call: Arc<Call>,
++    thread: JoinHandle<()>,
++}
++
++impl Going {
++    fn is_over(&self) -> bool {
++        self.call.over.load(Ordering::Acquire) || self.thread.is_finished()
++    }
 +}
 +
 +pub struct Skip {
 +    reach: Arc<Reach>,
-+    going: Mutex<Option<(Arc<Call>, JoinHandle<()>)>>,
++    going: Mutex<Option<Going>>,
 +}
 +
 +impl Skip {
@@ -457,7 +678,7 @@ index 0526427860a99ceff033dc5c6eca01a590798866..157cf93f68ec0a15a5ee12abfce3d3ef
 +    pub fn is_going(&self) -> bool {
 +        lock(&self.going)
 +            .as_ref()
-+            .is_some_and(|(_, thread)| !thread.is_finished())
++            .is_some_and(|going| !going.is_over())
 +    }
 +
 +    /// What there is to say while no trip is under way, or of the one that is.
@@ -484,19 +705,21 @@ index 0526427860a99ceff033dc5c6eca01a590798866..157cf93f68ec0a15a5ee12abfce3d3ef
 +        anyhow::ensure!(
 +            trip.stride
 +                .is_none_or(|stride| (CLEAR..=LONGEST_STRIDE).contains(&stride)),
-+            "a stride is at most {} s: the machine's own clock does not bear a longer one",
++            "a stride is from {} ms to {} s: the machine's own clock does not bear a longer one",
++            CLEAR.as_millis(),
 +            LONGEST_STRIDE.as_secs()
 +        );
 +        let mut going = lock(&self.going);
 +        anyhow::ensure!(
-+            going
-+                .as_ref()
-+                .is_none_or(|(_, thread)| thread.is_finished()),
++            going.as_ref().is_none_or(Going::is_over),
 +            "this machine is being skipped already"
 +        );
++        if let Some(over) = going.take() {
++            let _ = over.thread.join();
++        }
 +        let call = Arc::<Call>::default();
-+        let unpolled = Unpolled::on(&self.reach.vm)?;
 +        let mut run = Run::new(self.reach.clone(), call.clone(), trip, tell);
++        run.unpolled = Some(Unpolled::on(&self.reach.vm)?);
 +        // A machine whose time cannot be skipped is refused here, unless it
 +        // is too busy to be asked.
 +        run.learn_soon()?;
@@ -505,22 +728,21 @@ index 0526427860a99ceff033dc5c6eca01a590798866..157cf93f68ec0a15a5ee12abfce3d3ef
 +            .spawn(move || {
 +                // SAFETY: sets this thread's own timer slack.
 +                unsafe { libc::prctl(libc::PR_SET_TIMERSLACK, 1) };
-+                let _unpolled = unpolled;
 +                run.run();
 +            })?;
-+        *going = Some((call, thread));
++        *going = Some(Going { call, thread });
 +        Ok(())
 +    }
 +
 +    /// Ends the trip that is under way, if one is, and waits for its last
 +    /// word, which is `end` and `why` unless it had one of its own already.
 +    pub fn end(&self, end: End, why: &str) {
-+        let Some((call, thread)) = lock(&self.going).take() else {
++        let Some(going) = lock(&self.going).take() else {
 +            return;
 +        };
-+        *lock(&call.why) = Some((end, why.into()));
-+        call.off.store(true, Ordering::Relaxed);
-+        let _ = thread.join();
++        *lock(&going.call.why) = Some((end, why.into()));
++        going.call.off.store(true, Ordering::Release);
++        let _ = going.thread.join();
 +    }
 +}
 +
@@ -543,6 +765,8 @@ index 0526427860a99ceff033dc5c6eca01a590798866..157cf93f68ec0a15a5ee12abfce3d3ef
 +    call: Arc<Call>,
 +    trip: Trip,
 +    tell: Tell,
++    /// Put back before the last word.
++    unpolled: Option<Unpolled>,
 +    began: Instant,
 +    /// How far ahead the machine was when the trip began.
 +    before: u64,
@@ -576,6 +800,7 @@ index 0526427860a99ceff033dc5c6eca01a590798866..157cf93f68ec0a15a5ee12abfce3d3ef
 +            call,
 +            trip,
 +            tell,
++            unpolled: None,
 +            began: Instant::now(),
 +            learnt: None,
 +            patience: Patience::default(),
@@ -629,6 +854,8 @@ index 0526427860a99ceff033dc5c6eca01a590798866..157cf93f68ec0a15a5ee12abfce3d3ef
 +            Err(error) => (End::Stopped, format!("{error:#}")),
 +        };
 +        tracing::info!(?end, why, hops = self.hops, "the machine's trip ended");
++        self.unpolled = None;
++        self.call.over.store(true, Ordering::Release);
 +        // The last word before the machine's end, which takes the caller's
 +        // way to hear it.
 +        let _ = self.say(end, &why);
@@ -640,18 +867,15 @@ index 0526427860a99ceff033dc5c6eca01a590798866..157cf93f68ec0a15a5ee12abfce3d3ef
 +    }
 +
 +    fn say(&mut self, end: End, why: &str) -> bool {
-+        let mut figures = BTreeMap::from([
++        let mut figures = BTreeMap::from(FIGURES.map(|name| (name, 0)));
++        figures.extend([
 +            ("looks", self.looks),
 +            ("late", self.late),
++            ("hop_held_ns_p50", self.held.at(50)),
++            ("hop_held_ns_p99", self.held.at(99)),
++            ("hop_held_ns_p100", self.held.at(100)),
 +            ("hop_farthest_ns", self.farthest),
 +        ]);
-+        for (name, part) in [
-+            ("hop_held_ns_p50", 50),
-+            ("hop_held_ns_p99", 99),
-+            ("hop_held_ns_p100", 100),
-+        ] {
-+            figures.insert(name, self.held.at(part));
-+        }
 +        let mut gone_ns = 0;
 +        if let Some(learnt) = &self.learnt {
 +            gone_ns = learnt.clocks.ns(self.now.saturating_sub(learnt.from));
@@ -673,7 +897,7 @@ index 0526427860a99ceff033dc5c6eca01a590798866..157cf93f68ec0a15a5ee12abfce3d3ef
 +        let reach = self.reach.clone();
 +        let (mut peek, mut wait, mut said) = (PEEK, PEEK, Instant::now());
 +        loop {
-+            if self.call.off.load(Ordering::Relaxed) {
++            if self.call.off.load(Ordering::Acquire) {
 +                let why = lock(&self.call.why).take();
 +                return Ok(why.unwrap_or((End::Stopped, String::new())));
 +            }

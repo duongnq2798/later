@@ -8,7 +8,7 @@ tree=${1:-$here/.virtax}
 mkdir -p "$here/.target"
 for file in rules patience; do
     source=$tree/worker/vmm/src/vm/skip/$file.rs
-    [ -e "$source" ] || { echo "$file.rs is not there yet"; continue; }
+    [ -e "$source" ] || { echo "$file.rs is missing" >&2; exit 1; }
     rustc --edition 2024 --test -D warnings -A dead_code -o "$here/.target/$file.exe" "$source"
     "$here/.target/$file.exe" -q
 done

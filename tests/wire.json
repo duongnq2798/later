@@ -1,0 +1,114 @@
+{
+ "SkipRequest": [
+  {
+   "name": "only asks",
+   "fields": {
+    "within_ms": 1000
+   },
+   "hex": "18e807"
+  },
+  {
+   "name": "nothing said",
+   "fields": {},
+   "hex": ""
+  },
+  {
+   "name": "an hour, timer by timer",
+   "fields": {
+    "span_ns": 3600000000000,
+    "within_ms": 1800000
+   },
+   "hex": "0880c0e285e36818c0ee6d"
+  },
+  {
+   "name": "24.8 days by strides of 400 s, at one's own risk",
+   "fields": {
+    "span_ns": 2142720000000000,
+    "stride_ns": 400000000000,
+    "within_ms": 1800000,
+    "own_risk": true
+   },
+   "hex": "088080d083ae99e7031080c0ee8ed20b18c0ee6d2801"
+  },
+  {
+   "name": "a fault",
+   "fields": {
+    "span_ns": 7200000000000,
+    "within_ms": 60000,
+    "fault": 6
+   },
+   "hex": "088080c58bc6d10118e0d4032006"
+  }
+ ],
+ "Skipping": [
+  {
+   "name": "idle",
+   "fields": {
+    "end": 1
+   },
+   "hex": "0801"
+  },
+  {
+   "name": "idle, and ahead",
+   "fields": {
+    "end": 1,
+    "ahead_ns": 2142720000000000
+   },
+   "hex": "0801188080d083ae99e703"
+  },
+  {
+   "name": "on its way",
+   "fields": {
+    "end": 2,
+    "ahead_ns": 3600000000000,
+    "gone_ns": 3601000000000,
+    "real_ns": 1000000123,
+    "hops": 812,
+    "stayed": {
+     "awake": 12,
+     "near": 3,
+     "disk": 0
+    },
+    "figures": {
+     "tsc_khz": 2595123,
+     "looks": 827,
+     "late": 0
+    }
+   },
+   "hex": "08021880c0e285e3682080d4cde2e66828fb94ebdc0330ac063a090a056177616b65100c3a080a046469736b10003a080a046e656172100342080a046c6174651000420a0a056c6f6f6b7310bb06420e0a077473635f6b687a10b3b29e01"
+  },
+  {
+   "name": "there",
+   "fields": {
+    "end": 3,
+    "ahead_ns": 3600000000000,
+    "gone_ns": 3600000000000,
+    "real_ns": 8000000000,
+    "hops": 24000,
+    "figures": {
+     "clock_untied": 0
+    }
+   },
+   "hex": "08031880c0e285e3682080c0e285e3682880a0d9e61d30c0bb0142100a0c636c6f636b5f756e746965641000"
+  },
+  {
+   "name": "cannot go on, and why",
+   "fields": {
+    "end": 5,
+    "why": "something in this machine wakes it all the time \u2013 it can only be skipped from timer to timer",
+    "stayed": {
+     "near": 10000
+    }
+   },
+   "hex": "0805125e736f6d657468696e6720696e2074686973206d616368696e652077616b657320697420616c6c207468652074696d6520e280932069742063616e206f6e6c7920626520736b69707065642066726f6d2074696d657220746f2074696d65723a090a046e65617210904e"
+  },
+  {
+   "name": "broken",
+   "fields": {
+    "end": 9,
+    "why": "KVM's clock is still 1200 ns off after 9 tries"
+   },
+   "hex": "0809122e4b564d277320636c6f636b206973207374696c6c2031323030206e73206f66662061667465722039207472696573"
+  }
+ ]
+}

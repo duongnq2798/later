@@ -1,10 +1,10 @@
 #!/bin/bash
 # The patches in patches/ and the tree they are written in.
-#   tools/patches apply DIR    puts them on a clean tree of virtax v0.1.17
+#   tools/patches apply DIR    puts them on a clean tree of virtax v0.1.17, or of VIRTAX_VERSION
 #   tools/patches export       writes them again from the commits on .virtax's branch `later`
 #   tools/patches same DIR     says whether what was applied to DIR writes the same patches
 set -euo pipefail
-base=v0.1.17
+base=v${VIRTAX_VERSION:-0.1.17}
 here=$(cd "$(dirname "$0")/.." && pwd)
 
 written() { # TREE FOLDER
