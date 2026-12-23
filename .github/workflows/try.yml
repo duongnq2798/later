@@ -62,12 +62,33 @@ jobs:
           ./try undo
           ./try undo
           prove/undone
-      # While a fault may be planted. After a KILL nothing of it can clear up.
-      - name: Stopped half way, by a signal and killed, it is put right by undo
+      - name: Machines of one's own are let be, and undo says so
         run: |
+          . prove/lib.sh
+          label=its=mine
+          trap tidy EXIT
+          prove/swap in .target/vmm-*/virtax-vmm
+          mine=$(machine mine "$(image busybox:1.37)" --cpus 1 --memory 256M --net "eth0=$(network mine)" -- sleep 1000000)
+          ./later fork mine --to 1h --ask true
+          code=0
+          ./try undo > said 2>&1 || code=$?
+          cat said
+          [ $code = 3 ]
+          grep "machines still run on a build of ours" said
+          grep "later rm removes the forks that it made: later-" said
+          [ "$(vx machine get "$mine" --json | field phase)" = running ]
+          ./later rm mine
+          (tidy)
+          ./try undo
+          prove/undone
+      # While a fault may be planted. After a KILL nothing of it can clear up.
+      - name: Stopped half way, by signals and killed, it is put right by undo
+        run: |
+          # Else what runs behind this script would not heed an INT.
+          set -m
           stopped_by() {
             local its until=$((SECONDS + 480))
-            setsid ./try > stopped 2>&1 &
+            ./try > stopped 2>&1 &
             its=$!
             until sudo test -e /run/virtax/skip-faults; do
               [ $SECONDS -lt $until ] && kill -0 $its || { cat stopped; echo "no fault was planted"; exit 1; }
@@ -77,11 +98,13 @@ jobs:
             wait $its || echo "stopped by $1, it ended with $?"
             cat stopped
           }
-          stopped_by TERM
-          grep "did not come to its end" stopped
-          sudo test ! -e /run/virtax/skip-faults
-          ./try undo
-          prove/undone
+          for signal in INT TERM; do
+            stopped_by $signal
+            grep "did not come to its end" stopped
+            sudo test ! -e /run/virtax/skip-faults
+            ./try undo
+            prove/undone
+          done
           stopped_by KILL
           sudo test -e /run/virtax/skip-faults
           prove/undone "/run/virtax/skip-faults is there" "a point of ours is there"

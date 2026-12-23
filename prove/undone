@@ -10,7 +10,7 @@
 wrong=()
 found() { echo "found: $*"; wrong+=("$*"); }
 
-stock=$(sudo awk -v file="$installed" '$2 == file { print $1 }' "$record")
+stock=$(stock_sum)
 [ -n "$stock" ] && [ "$stock" != "$vmm_sha256" ] || { echo "virtax's own virtax-vmm is not known here" >&2; exit 1; }
 
 [ "$(sum_of "$installed")" = "$stock" ] || found "$installed is not virtax's own"

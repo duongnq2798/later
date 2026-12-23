@@ -48,7 +48,7 @@ end_spares() {
     return 1
 }
 
-stock=$(sudo awk -v file="$installed" '$2 == file { print $1 }' "$record" 2> /dev/null || true)
+stock=$(stock_sum)
 [ -n "$stock" ] || refuse "virtax's installer has put no $installed on this host: $record does not name it"
 now=$(sum_of "$installed")
 [ "$now" = "$stock" ] || is_ours "$now" ||
@@ -81,6 +81,9 @@ out)
     for pid in $(vmms); do
         if is_ours "$(sum_of "/proc/$pid/exe")"; then left+=" $pid"; fi
     done
-    [ -z "$left" ] || { echo "machines still run on a build of ours, as the processes$left" >&2; exit 3; }
+    [ -z "$left" ] || {
+        echo "machines still run on a build of ours, until they are stopped and started again: the processes$left" >&2
+        exit 3
+    }
     ;;
 esac

@@ -6,8 +6,8 @@
 #   ./try undo       leaves the server as it was
 # With LATER_VMM=FOLDER it takes the patched virtax-vmm from there.
 # Exit codes: 0, all was as it should be, or all is undone. 1, something was
-# not, and it says what. 2, refused, and nothing was changed. 3, undone but for
-# what it names.
+# not, and it says what. 2, refused, and nothing was changed. 3, all is undone,
+# and machines that are not of ./try still run on the patched virtax-vmm.
 here=$(cd "$(dirname "$0")" && pwd)
 export LAB=${LAB:-$HOME/later-virtax}
 . "$here/prove/lib.sh"
@@ -165,15 +165,17 @@ build_vmm() {
 ## Taking it back
 
 # take_back: removes what ./try made in virtax, and gives virtax's own
-# virtax-vmm back. Ends as prove/swap does, and with 3 also when a thing stays.
+# virtax-vmm back. Ends as prove/swap does, and with 1 when a thing stays.
 take_back() {
-    local label=$label machines id kind left stay='' code=0
+    local label=$label machines id said kind left stay='' code=0
     sudo rm -f "$allow_faults" || return 1
     # Where there is no worker there is nothing of ours in it.
     sudo test -e "$record" || return 0
     machines=$(made machine) || { echo "vx does not reach virtax: nothing is taken back" >&2; return 1; }
     # What later made of a machine is found by the machine, which goes last.
-    for id in $machines; do "$here/later" rm "$id" > /dev/null || return 3; done
+    for id in $machines; do
+        said=$("$here/later" rm "$id") || { echo "$said" >&2; return 1; }
+    done
     # Those of prove/clocks are there when it was killed.
     for label in "$label" later.proof=clocks; do
         (tidy) || true
@@ -184,7 +186,7 @@ take_back() {
     done
     bash "$prove/swap" out || code=$?
     [ $code != 0 ] || sudo rm -rf /var/lib/later || return 1
-    [ -z "$stay" ] || { echo "virtax does not remove these:$stay" >&2; return 3; }
+    [ -z "$stay" ] || { echo "virtax does not remove these:$stay" >&2; return 1; }
     return $code
 }
 
@@ -290,11 +292,11 @@ body() {
 
     step "what is left of an earlier ./try is taken back"
     take_back || code=$?
-    # With 3 forks of yours are on a patched one, and are let be.
+    # With 3, machines of yours are on a patched one, and are let be.
     [[ $code = 0 || $code = 3 ]] || exit $code
 
     step "two machines start on virtax's own virtax-vmm, with the same service on Node ${versions[0]} and ${versions[1]}"
-    own=$(sum_of "$installed")
+    own=$(stock_sum)
     net=$(network try)
     for version in "${versions[@]}"; do
         image=$(image "node:$version-alpine")
@@ -329,10 +331,13 @@ print(*(one["address"] for one in json.load(sys.stdin)["shape"]["devices"] if on
     judge try 1 "$out/report" "$out" || true
 }
 
-# When it ends before its time, by a failure or a signal.
+# When it ends before its time, by a failure or a signal. It goes on whatever
+# fails: the signal may have ended the client too.
 ending() {
+    set +e
+    trap - ERR
     sudo -n rm -f "$allow_faults"
-    [ -z "$asker" ] || kill "$asker"
+    [ -z "$asker" ] || kill "$asker" 2> /dev/null
     {
         echo
         echo "./try did not come to its end. The last lines of $log:"
@@ -376,8 +381,10 @@ mkdir -p "$out"
 began=$SECONDS
 exec 3>&1
 trap ending EXIT
+# A program that ends well all the same would have it go on.
+trap 'exit 130' INT
 body >> "$log" 2>&1
-trap - EXIT
+trap - EXIT INT
 
 code=0
 echo

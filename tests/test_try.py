@@ -320,11 +320,11 @@ class Refusals(Server):
 class Runs(Server):
     def test_a_server_that_is_fit_is_told_what_will_be_changed(self):
         """Then the first change follows, which fails here, and it says so."""
-        for words, wrong in (((), {}), (("--install",), EMPTY)):
-            with self.subTest(words=words):
+        for words, wrong, installs in (((), {}, False), (("--install",), EMPTY, True), (("--install",), {}, False)):
+            with self.subTest(words=words, installs=installs):
                 ran = self.run_try(*words, **wrong)
                 self.assertEqual(ran.returncode, 1, ran.stderr)
-                self.assertEqual("  - install virtax 0.1.17" in ran.stdout, bool(words))
+                self.assertEqual("  - install virtax 0.1.17" in ran.stdout, installs)
                 for says in ("in the place of /usr/local/bin/virtax-vmm", "./try undo takes it back.", "did not come to its end"):
                     self.assertIn(says, ran.stdout)
                 self.assertTrue(self.changed.exists())

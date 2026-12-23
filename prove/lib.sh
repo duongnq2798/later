@@ -43,6 +43,9 @@ vmms() { pgrep -x virtax-vmm || true; }
 # sum_of FILE: nothing when it cannot be read, as the program of a process that ended.
 sum_of() { { sudo sha256sum "$1" 2> /dev/null || true; } | cut -c1-64; }
 
+# stock_sum: of virtax's own virtax-vmm, as its installer wrote it down.
+stock_sum() { sudo awk -v file="$installed" '$2 == file { print $1 }' "$record" 2> /dev/null || true; }
+
 # holds_a_machine PID: a spare one, kept ready for the next machine, does not.
 # grep reads to the end: were it to leave at the first match, ls would fail.
 holds_a_machine() { { sudo ls -l "/proc/$1/fd" 2> /dev/null || true; } | grep kvm-vm > /dev/null; }
