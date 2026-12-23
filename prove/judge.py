@@ -346,7 +346,8 @@ def of_postgres(name, saw):
         "checkpoints": saw["checkpoints"],
         "over_50ms": saw["over_50ms"],
         "over_50ms_before": saw["over_50ms_before"],
-        "took_most_ms": saw["took_us"]["p100"] / 1e3,
+        "took_median_ms": saw["took_us"]["p50"] / 1e3,
+        "took_most_ms": saw["most_us"] / 1e3,
     }
 
 

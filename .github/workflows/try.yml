@@ -27,7 +27,7 @@ jobs:
           T
           sudo chown -R asked /srv/later
           # sudo keeps a password for a terminal.
-          sudo -u asked env HOME=/home/asked script -qec "bash /srv/later/asks" /dev/null < /dev/null | tr -d '\r' | tee said
+          sudo -u asked env HOME=/home/asked script -qec "bash /srv/later/asks" /dev/null < /dev/null | tr -d '\r\0' | tee said
           [ "$(grep -c '^ended with 2$' said)" = 3 ]
           grep '^sudo asks for a password here: run sudo -v, and then ./try again$' said
           grep '^there is no virtax worker on this server' said
@@ -83,7 +83,7 @@ jobs:
               if not now or before != saw["after"][name] or not now == before["program"] == saw["own"]:
                   sys.exit("it did not run on as it was")'
           df -h / /var/lib/virtax/storage
-          sudo du -h /var/lib/virtax/pool.img /var/lib/virtax-room.img
+          sudo du -h /var/lib/virtax/pool.img
       # A machine, a fork of it, and what was made from a machine of ./try's and
       # so has its labels. All of them run on the patched virtax-vmm.
       - name: Somebody uses the server meanwhile

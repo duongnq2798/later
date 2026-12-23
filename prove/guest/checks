@@ -9,7 +9,8 @@
 #   --heapallindexed, it was seen to miss a row that an index lacks.
 # - How long the transactions in /work/told took is added up, and the slowest
 #   are shown. Those told before the first trip, which are in /work/before, are
-#   counted apart: the first ones in a copy take long, skipped or not.
+#   counted apart, and are not in "most_us": the first ones in a copy take
+#   long, skipped or not.
 # Prints one line of JSON, which judge.py reads.
 cd /work || exit 1
 rows=$(cut -d' ' -f1-3 told | psql -qAt -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres \
@@ -25,7 +26,8 @@ sort -k4,4nr told | head -5 >&2
 before=$(cat before 2> /dev/null | wc -l)
 over=$(awk -v before="$before" '
     $4 > 50000 { NR > before ? after++ : early++ }
-    END { printf "\"over_50ms\": %d, \"over_50ms_before\": %d", after, early }' told)
+    NR > before && $4 > most { most = $4 }
+    END { printf "\"over_50ms\": %d, \"over_50ms_before\": %d, \"most_us\": %d", after, early, most }' told)
 took=$(cut -d' ' -f4 told | sort -n | awk '
     { took[NR] = $1 }
     END { printf "\"took_us\": {\"p50\": %d, \"p99\": %d, \"p100\": %d}",

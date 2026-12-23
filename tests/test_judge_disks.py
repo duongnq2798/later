@@ -12,13 +12,14 @@ from tests.test_judge import AMD, BARS, TOLD, but, judge, run
 SCRIPT = (judge.HERE / "disks").read_text(encoding="utf-8")
 
 
-def postgres(told, lost=0, rows=None, amcheck=0, over_50ms=0, before=0, took=(1500, 9000, 21000), writer=0, errors=0,
-             checkpoints=1, recoveries=0, kernel=0):
+def postgres(told, lost=0, rows=None, amcheck=0, over_50ms=0, before=0, took=(1500, 9000, 21000), most=21000,
+             writer=0, errors=0, checkpoints=1, recoveries=0, kernel=0):
     """What `checks` and the logs said of a Postgres."""
     return {
         "told": told, "lost": lost, "rows": rows or told, "amcheck_ended": amcheck, "over_50ms": over_50ms,
-        "over_50ms_before": before, "took_us": dict(zip(("p50", "p99", "p100"), took)), "writer_ended": writer, "postgres_errors": errors,
-        "checkpoints": checkpoints, "recoveries": recoveries, "kernel_errors": kernel,
+        "over_50ms_before": before, "took_us": dict(zip(("p50", "p99", "p100"), took)), "most_us": most,
+        "writer_ended": writer, "postgres_errors": errors, "checkpoints": checkpoints, "recoveries": recoveries,
+        "kernel_errors": kernel,
     }
 
 
@@ -27,14 +28,15 @@ def trip(hops, disk, owed=0):
     return copy.deepcopy(TOLD | {"hops": hops, "stayed": TOLD["stayed"] | {"disk": disk}, "figures": figures})
 
 
-SPOILT = {"checkpoints": 1, "over_50ms": 5, "took": (3189, 10423, 264572)}
+SPOILT = {"checkpoints": 1, "over_50ms": 5, "took": (3189, 10423, 264572), "most": 264572}
 CRASHED = SPOILT | {"checkpoints": 2, "recoveries": 1}
 PLAYED = {"e2fsck_ended": 0, "passes": 5, "journal_played": 1}
 DISKS = [
     run("right", postgres(7140, checkpoints=57, before=2, took=(3966, 11104, 55855)),
         [trip(29154, 1371), trip(27056, 1049)]),
-    run("fault-disk", postgres(7140, checkpoints=58, over_50ms=17, before=2, took=(3409, 12243, 538524)),
-        [trip(57026, 0, owed=1188)]),
+    # On a fast host it has few transactions under way when the time jumps.
+    run("fault-disk", postgres(7200, checkpoints=60, over_50ms=2, took=(1009, 3882, 567412), most=567412),
+        [trip(57978, 0, owed=493)]),
     run("captured", postgres(4940, **SPOILT), None),
     run("fault-lost-row", postgres(4940, lost=1, rows=4939, **SPOILT), None),
     run("fault-postgres-error", postgres(4940, lost=1, rows=4939, errors=1, **SPOILT), None),
@@ -106,9 +108,10 @@ class Disks(unittest.TestCase):
                 self.fails(altered(name, {"journal_played": 0}), f"{name}: journal_unplayed is 1, at most 0")
 
     def test_slow_transactions_fail_where_time_was_skipped(self):
-        self.assertEqual(list(BARS["disks"]["at most"]["skipped"]), ["over_50ms"])
-        self.assertEqual(wrong_with(altered("right", {"over_50ms": 2})), [])
+        self.assertEqual(list(BARS["disks"]["at most"]["skipped"]), ["over_50ms", "took_most_ms"])
+        self.assertEqual(wrong_with(altered("right", {"over_50ms": 2, "most_us": 100000})), [])
         self.fails(altered("right", {"over_50ms": 3}), "right: over_50ms is 3, at most 2")
+        self.fails(altered("right", {"most_us": 101000}), "right: took_most_ms is 101, at most 100")
         # The first ones in a copy take long, skipped or not.
         self.assertEqual(wrong_with(altered("right", {"over_50ms_before": 9})), [])
 
@@ -119,7 +122,7 @@ class Disks(unittest.TestCase):
     def test_a_fault_that_leaves_no_sign_is_not_caught(self):
         signs = BARS["disks"]["caught when at least"]
         self.assertEqual(sorted(signs), sorted(name for name in judge.DISKS if name.startswith("fault-")))
-        clean = {"over_50ms": 2, "lost": 0, "amcheck_ended": 0, "postgres_errors": 0, "kernel_errors": 0}
+        clean = {"most_us": 99000, "lost": 0, "amcheck_ended": 0, "postgres_errors": 0, "kernel_errors": 0}
         for name in signs:
             saw = PLAYED if name in judge.FILES else clean | {"recoveries": int(name in judge.COLD)}
             with self.subTest(name):

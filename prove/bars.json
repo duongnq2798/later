@@ -80,13 +80,13 @@
         "kernel_errors": 0,
         "kernel_log_unread": 0
       },
-      "skipped": {"over_50ms": 2},
+      "skipped": {"over_50ms": 2, "took_most_ms": 100},
       "files": {"e2fsck_ended": 0, "journal_unplayed": 0}
     },
     "at least": {"told_rows": 6000, "checkpoints": 50},
     "disk seen owing at least": 20,
     "caught when at least": {
-      "fault-disk": {"over_50ms": 3, "hops_disk_owed": 1},
+      "fault-disk": {"took_most_ms": 100, "hops_disk_owed": 1},
       "fault-lost-row": {"lost_rows": 1},
       "fault-postgres-error": {"postgres_errors": 1},
       "fault-crash": {"crashes": 1},
