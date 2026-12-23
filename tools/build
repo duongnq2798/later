@@ -22,7 +22,7 @@ if [ ! -d "$tree/.git" ]; then
     # stopped has left is fetched anew.
     fetched=$tree.new
     rm -rf "$fetched"
-    git clone -q -c advice.detachedHead=false --depth 1 --branch "v$version" https://github.com/boxd-sh/virtax.git "$fetched/tree"
+    git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 clone -q -c advice.detachedHead=false --depth 1 --branch "v$version" https://github.com/boxd-sh/virtax.git "$fetched/tree"
     "$here/tools/patches" apply "$fetched/tree"
     # With .git last, by which the next call knows that all of it is there.
     mv "$fetched/tree/.git" "$fetched/git"
@@ -40,7 +40,13 @@ out=$(cd "$out" && pwd)
 
 if [ "$(zig version 2> /dev/null)" != "$zig" ]; then
     if [ ! -x "$tree/target/zig/zig" ]; then
-        curl -fsSL --retry 3 -o "$tree/target/zig.tar.xz" "https://ziglang.org/download/$zig/zig-x86_64-linux-$zig.tar.xz"
+        # ziglang.org is slow at times, or stands still, and names others that have
+        # the same. The sum says whether it is.
+        for place in "ziglang.org/download/$zig" pkg.hexops.org/zig zig.chainsafe.dev; do
+            curl -fsSL --connect-timeout 10 --speed-time 20 --speed-limit 50000 \
+                -o "$tree/target/zig.tar.xz" "https://$place/zig-x86_64-linux-$zig.tar.xz?source=later" || continue
+            echo "$zig_sum  $tree/target/zig.tar.xz" | sha256sum -c --quiet && break
+        done
         echo "$zig_sum  $tree/target/zig.tar.xz" | sha256sum -c --quiet
         mkdir -p "$tree/target/zig.new"
         tar -xJf "$tree/target/zig.tar.xz" -C "$tree/target/zig.new" --strip-components=1
