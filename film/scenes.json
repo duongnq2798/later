@@ -3,7 +3,7 @@
   {"say": "The check that we give to later: does the service, asked from inside its machine, say ok?", "run": "echo \"$check\"", "hold": 4, "within": 1},
   {"say": "later forks the running machine, and only the forks skip time: whenever one sleeps, the vmm moves its TSC, its timers and KVM's clock on together.", "run": "./later fork node-10.8.0 --to 1h,24d21h12m --ask \"$check\"", "hold": 9, "within": 14, "exit": 1},
   {"say": "Node 10.9.0 has that fault mended, and passes after the same steps. The guest's kernel, KVM and the service are as they were.", "run": "./later fork node-10.9.0 --to 1h,24d21h12m --ask \"$check\"", "hold": 6, "within": 8},
-  {"say": "When does it begin to fail? later goes on day by day, and halves the day in which it fails, always from the last good point.", "run": "./later find node-10.8.0 --until 26d --ask \"$check\"", "hold": 13, "within": 38, "exit": 1},
+  {"say": "And of today's Vault, with a login that nobody renews: when does it end? later find goes on leg by leg, and halves the one in which the check fails.", "run": "./later find vault --until 40d --every 5d --ask 'vault token lookup'", "hold": 13, "within": 38, "exit": 1},
   {"say": "Are the clocks right in there? A program inside looks at them, then at four faults planted in the skipping, and must find each. ./try does the same on your server.", "run": "film/faults", "hold": 10, "within": 22},
-  {"say": "later rm takes all of it away. The machine that it came from serves on.", "run": "./later rm node-10.8.0", "hold": 4, "within": 2}
+  {"say": "later rm takes all of it away. The machines that it came from serve on.", "run": "./later rm node-10.8.0; ./later rm vault", "hold": 4, "within": 2}
 ]

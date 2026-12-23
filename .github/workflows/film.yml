@@ -19,6 +19,15 @@ jobs:
       - uses: actions/checkout@v4
       - run: sudo apt-get install -y -q ffmpeg python3-pil fonts-dejavu-core > /dev/null
       - run: ./try --install
+      - name: Log in to Vault once
+        run: |
+          . prove/lib.sh
+          disk=$(vx disk from-image docker.io/hashicorp/vault:2.2 $(named disk image-vault) --json | field id)
+          timeout 400 vx disk wait "$disk" > /dev/null
+          made=$(machine vault "$disk" --cpus 1 --memory 512M --net "eth0=$(network vault)" \
+              --env VAULT_DEV_ROOT_TOKEN_ID=root --env VAULT_ADDR=http://127.0.0.1:8200)
+          soon 60 "vault" inside "$made" vault status
+          inside "$made" sh -c 'vault login -no-print "$(VAULT_TOKEN=root vault token create -policy=default -field=token)"'
       - name: Play the scenes
         run: |
           . "$LAB/env"
