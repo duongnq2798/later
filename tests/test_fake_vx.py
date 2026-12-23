@@ -682,6 +682,14 @@ class Copies(Fake):
         failure = self.refused(4, "disk", "copy", point["disks"][0]["disk"])
         self.assertEqual(failure["why"], f"its point {point['id']} failed: {why}")
 
+    def test_a_machine_that_ends_while_it_is_captured(self):
+        self.play(machines={"web": {"capture": "ends"}})
+        web = self.web()["id"]
+        point = self.did("machine", "capture", web)["id"]
+        failure = self.refused(4, "point", "wait", point)
+        self.assertEqual(failure["why"], "its machine stopped before the point's state was kept")
+        self.assertEqual(self.did("machine", "get", web)["phase"], "stopped")
+
     def test_a_machine_that_stops_too_early_takes_its_point_with_it(self):
         self.play(machines={"web": {"capture_takes": 3, "stop_takes": 0}})
         web = self.web()["id"]

@@ -31,7 +31,8 @@ in seconds, and may be fractions. An age is a machine's uptime.
                 machine that has 64 none is ever ready.
   still         true: machines' clocks go on by trips alone, so that no answer
                 hangs on how fast the tests run
-  lives         with still, how long a machine lives at each command besides
+  lives         with still, how long a machine lives at each command besides,
+                which then takes as long at the least
   node          what is different of the worker in `node list`: {"cpus": 1}
   hostServices  the names of the host services there are
   commands      rules for vx itself
@@ -64,7 +65,8 @@ Of a machine:
                 other, and the state when that is not 01
   start         as a copy it "runs"; or "waits" for room, "hangs", "ends" at
                 once, or is "called off"
-  capture       a point of it is "kept"; or "waits" for room, or "fails"
+  capture       a point of it is "kept"; or "waits" for room, "fails", or the
+                machine "ends" before it is kept
   start_takes, stop_takes, capture_takes    0.1 unless given
   service       what its service does by the machine's own clock:
                   [{"at": AGE, "does": "exits"}]
@@ -349,17 +351,33 @@ class Cluster:
         self.path, self.scenario, self.words = path, scenario, words
         self.entry = None
 
-    def __enter__(self):
+    def read(self):
+        """What the last command wrote, when no other has the file, or nothing."""
         self.lock = open(self.path + ".lock", "ab")
         while not taken(self.lock):
             time.sleep(0.002)
-        self.now = time.time_ns()
-        new = not os.path.exists(self.path)
+        if not os.path.exists(self.path):
+            return None
+        with open(self.path, encoding="utf-8") as file:
+            return file.read()
+
+    def write(self, text):
+        with open(self.path + ".new", "w", encoding="utf-8", newline="\n") as file:
+            file.write(text)
+        # Windows refuses it while someone reads the file.
+        for _ in range(500):
+            with contextlib.suppress(PermissionError):
+                return os.replace(self.path + ".new", self.path)
+            time.sleep(0.01)
+        raise TimeoutError(f"{self.path} is held open by another program")
+
+    def __enter__(self):
+        text = self.read()
+        self.now, new = time.time_ns(), text is None
         if new:
             self.all = {name: {} for name in (*THINGS, "guests", "used")} | {"due": [], "log": []}
         else:
-            with open(self.path, encoding="utf-8") as file:
-                self.all = json.load(file)
+            self.all = json.loads(text)
         self.networks, self.disks, self.points, self.machines = (self.all[things] for things in THINGS)
         # Of a machine as it is now, and of a point as its machine was then.
         self.guests = self.all["guests"]
@@ -388,14 +406,7 @@ class Cluster:
                 disks=sum(not disk["frozen"] for disk in self.disks.values()),
                 networks=len(self.networks),
             )
-            with open(self.path + ".new", "w", encoding="utf-8", newline="\n") as file:
-                file.write(json.dumps(self.all, ensure_ascii=False))
-            # Windows refuses it while someone reads the file.
-            for _ in range(500):
-                with contextlib.suppress(PermissionError):
-                    return os.replace(self.path + ".new", self.path)
-                time.sleep(0.01)
-            raise TimeoutError(f"{self.path} is held open by another program")
+            self.write(json.dumps(self.all, ensure_ascii=False))
 
     def begin(self, name="web", age=60, phase="running", labels=None, tags=(), blocks=None, nets=("main",),
               architecture="x86-64", kind="oci", layers=1):
@@ -940,6 +951,8 @@ def machine_capture(cluster, said, out):
             )
         elif how.get("capture") == "waits":
             machine["waiting"] = "the pool is full"
+        elif how.get("capture") == "ends":
+            cluster.soon(how.get("capture_takes", 0.1), "exits", machine["id"])
         elif not ready:
             cluster.soon(how.get("capture_takes", 0.1), "fails" if how.get("capture") == "fails" else "ready", id)
         return point
@@ -1370,6 +1383,7 @@ def run(cluster, words, out):
         raise Failure("invalid", f"'{word}' is not one of the commands of {path}", nearest=[])
     does, places, options = COMMANDS[f"{group} {name}"]
     said = parse(words[2:], places, options)
+    wait(cluster.scenario.get("lives", 0))
     if "commands" in cluster.scenario:
         with cluster:
             out.rule = cluster.rule()
@@ -1400,7 +1414,7 @@ KEYS = {
 }
 WORDS = {
     "start": ("runs", "waits", "hangs", "ends", "called off"),
-    "capture": ("kept", "waits", "fails"),
+    "capture": ("kept", "waits", "fails", "ends"),
     "once_ended": ("stopped", "ending", "missing"),
     "does": ("exits", "restarts", "reboots", None),
 }
