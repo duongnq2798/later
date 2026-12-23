@@ -138,13 +138,13 @@ print(json.dumps({"uptime_s": float(uptime), "free_kib": int(free), "log_read": 
 # further FORK FOR WORDS...: takes the copy on by `later skip`.
 further() {
     local code=0 from=$SECONDS told
-    told=$(timeout -k 10 900 "$prove/../later" skip "$1" --for "$2" "${@:3}" --json) || code=$?
+    told=$(timeout -k 10 1500 "$prove/../later" skip "$1" --for "$2" "${@:3}" --json) || code=$?
     object code:="$code" took_s:="$((SECONDS - from))" told:="${told:-null}"
 }
 # take NAME: 25 days ahead and 25 more, and asks it at each.
 take() {
     local name=$1 file=$out/$group-$1 code=0 from=$SECONDS told fork parts=()
-    told=$(timeout -k 10 900 "$prove/../later" fork "$name" --to 25d --ask "${asks[$name]}" --json 2> "$file.txt") || code=$?
+    told=$(timeout -k 10 1500 "$prove/../later" fork "$name" --to 25d --ask "${asks[$name]}" --json 2> "$file.txt") || code=$?
     parts=(fork:="$(object code:="$code" took_s:="$((SECONDS - from))" told:="${told:-null}")")
     fork=$(field fork <<< "$told")
     parts+=(at_first:="$(look "${id[$name]}")")
