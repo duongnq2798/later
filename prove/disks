@@ -14,9 +14,9 @@ work=$(mktemp -d)
 # within that second too.
 trouble='I/O error|blk_update|timed out|hung_task|blocked for more|\bstall|EXT4-fs.*(error|warning)|JBD2:|Aborting journal|Remounting filesystem|WARNING|BUG:|unstable|Oops|out of memory|segfault|general protection|traps:'
 of_processor='^\[ +0\.[0-9]+\] (Spectre|RETBleed|Speculative Return Stack Overflow|x86/split lock detection)'
-# The same of Postgres. While it is waited for it says that it is starting.
+# The same of Postgres, and what it says to one that asks before it is ready.
 complaint='PANIC|FATAL|ERROR|could not|terminated by signal'
-starting='the database system is starting up'
+starting='the database system is (starting up|not yet accepting connections)'
 
 # postgres NAME DISK COMMAND: a machine that runs it, once Postgres answers.
 # While it is set up it does not answer over the network.

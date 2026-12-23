@@ -27,25 +27,26 @@ def trip(hops, disk, owed=0):
     return copy.deepcopy(TOLD | {"hops": hops, "stayed": TOLD["stayed"] | {"disk": disk}, "figures": figures})
 
 
-SPOILT = {"checkpoints": 1, "over_50ms": 4, "took": (3090, 8548, 173135)}
+SPOILT = {"checkpoints": 1, "over_50ms": 5, "took": (3189, 10423, 264572)}
+CRASHED = SPOILT | {"checkpoints": 2, "recoveries": 1}
 PLAYED = {"e2fsck_ended": 0, "passes": 5, "journal_played": 1}
 DISKS = [
-    run("right", postgres(7140, checkpoints=57, before=2, took=(3945, 10547, 53281)),
-        [trip(29359, 1266), trip(27238, 1049)]),
-    run("fault-disk", postgres(7140, checkpoints=60, over_50ms=17, took=(3237, 14177, 567356)),
-        [trip(58287, 0, owed=1174)]),
-    run("captured", postgres(5380, **SPOILT), None),
-    run("fault-lost-row", postgres(5380, lost=1, rows=5379, **SPOILT), None),
-    run("fault-postgres-error", postgres(5380, lost=1, rows=5379, errors=1, **SPOILT), None),
-    run("fault-crash", postgres(5380, lost=1, rows=5379, errors=2, recoveries=1, **SPOILT), None),
-    run("fault-kernel-error", postgres(5380, lost=1, rows=5379, errors=2, recoveries=1, kernel=1, **SPOILT), None),
-    run("fault-kernel-log", postgres(5380, lost=1, rows=5379, errors=2, recoveries=1, kernel=None, **SPOILT), None),
-    run("fault-index", postgres(5380, lost=1, rows=5380, errors=4, recoveries=1, kernel=None, amcheck=2, **SPOILT),
-        None),
-    run("cold-right", postgres(3600, before=2, took=(4014, 10773, 53281), writer=None, recoveries=1), None),
-    run("cold-captured", postgres(3580, rows=3584, over_50ms=2, took=(2983, 8008, 54827), writer=None,
+    run("right", postgres(7140, checkpoints=57, before=2, took=(3966, 11104, 55855)),
+        [trip(29154, 1371), trip(27056, 1049)]),
+    run("fault-disk", postgres(7140, checkpoints=58, over_50ms=17, before=2, took=(3409, 12243, 538524)),
+        [trip(57026, 0, owed=1188)]),
+    run("captured", postgres(4940, **SPOILT), None),
+    run("fault-lost-row", postgres(4940, lost=1, rows=4939, **SPOILT), None),
+    run("fault-postgres-error", postgres(4940, lost=1, rows=4939, errors=1, **SPOILT), None),
+    run("fault-crash", postgres(4940, lost=1, rows=4939, errors=2, **CRASHED), None),
+    run("fault-kernel-error", postgres(4940, lost=1, rows=4939, errors=2, kernel=1, **CRASHED), None),
+    run("fault-kernel-log", postgres(4940, lost=1, rows=4939, errors=2, kernel=None, **CRASHED), None),
+    run("fault-index", postgres(4940, lost=1, rows=4940, errors=4, kernel=None, amcheck=2, **CRASHED), None),
+    run("cold-right", postgres(3600, before=2, took=(3974, 11379, 55855), writer=None, recoveries=1), None),
+    run("cold-captured", postgres(3440, rows=3460, over_50ms=2, took=(3011, 8331, 54610), writer=None,
                                   recoveries=1), None),
-    run("fault-mount", postgres(7140, over_50ms=17, took=(3237, 14177, 567356), recoveries=1, kernel=1), None),
+    run("fault-mount", postgres(7140, over_50ms=17, before=2, took=(3409, 12243, 538524), recoveries=1, kernel=1),
+        None),
     run("files-right", PLAYED, None),
     run("files-captured", PLAYED, None),
     run("fault-journal", PLAYED | {"journal_played": 0}, None),
@@ -244,11 +245,13 @@ class Logs(unittest.TestCase):
             "LOG:  could not fsync file \"base/5/16384\": Input/output error",
             "LOG:  checkpointer process (PID 27) was terminated by signal 11: Segmentation fault",
             "FATAL:  the database system is in recovery mode",
+            "FATAL:  terminating connection due to administrator command",
         ):
             with self.subTest(line):
                 self.assertTrue(counted("complaint", "starting", line))
         for line in (
             "FATAL:  the database system is starting up",
+            "FATAL:  the database system is not yet accepting connections",
             "LOG:  database system is ready to accept connections",
             "LOG:  database system was not properly shut down; automatic recovery in progress",
         ):
