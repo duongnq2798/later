@@ -21,7 +21,7 @@ jobs:
           sudo tee /srv/later/asks <<'T'
           cd /srv/later
           ./try; echo "ended with $?"
-          echo a-word | sudo -S -v
+          echo a-word | sudo -S -v; echo " ended with $?"
           ./try; echo "ended with $?"
           ./try --install; echo "ended with $?"
           T
