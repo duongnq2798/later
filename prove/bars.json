@@ -32,5 +32,19 @@
   "speed": {
     "at least": {"times": 300},
     "at most": {"apart_share": 0.01}
+  },
+  "days": {
+    "at most": {
+      "its own date": {"date_set_ms": 5},
+      "the host's date": {"off_host_ms": 500}
+    },
+    "at least": {"days_ahead": 24.7},
+    "set by at least, in ms": {"host-unskipped": 3500000, "host-original": 4000, "host-stock": 2000000000},
+    "caught when at least": {
+      "fault-paused": {"fell_back_s": 86000},
+      "fault-captured": {"fell_back_s": 86000},
+      "fault-copied": {"fell_back_s": 86000},
+      "fault-woken": {"fell_back_s": 86000}
+    }
   }
 }

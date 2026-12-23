@@ -39,9 +39,14 @@ ON_ONE = (
     "unskipped right right-disk right-kvm-clock fault-overshoot fault-kvm-clock fault-timers fault-disk".split()
 )
 ON_TWO = ON_ONE + "right-tscs-apart right-tscs-apart-kvm-clock fault-last-tsc fault-last-timers".split()
+DAYS = (
+    "right-ahead right-paused right-captured right-copied right-woken"
+    " fault-paused fault-captured fault-copied fault-woken host-unskipped host-original host-stock".split()
+)
 RUNS = {
     "clocks": {1: ON_ONE, 2: ON_TWO},
     "speed": {1: ["postgres", "node"]},
+    "days": {1: DAYS},
 }
 
 
@@ -122,9 +127,7 @@ def clocks(run, cpus, maker, bars):
     measured |= {"hops": told["hops"], "times": told["gone_ns"] / told["real_ns"]}
 
     if fault:
-        signs = bars["caught when at least"][name]
-        lacking = {sign: least for sign, least in signs.items() if measured[sign] < least}
-        return measured, [f"NOT CAUGHT: {sign} is {measured[sign]:.4g}, caught at {least}" for sign, least in lacking.items()]
+        return measured, not_caught(measured, bars["caught when at least"][name])
 
     owed = told["stayed"].get("disk", 0)
     if name == "right-disk" and owed < bars["disk seen owing at least"]:
@@ -139,6 +142,16 @@ def clocks(run, cpus, maker, bars):
 def only_measured(bars, maker, cpus):
     """The bars of a group that do not count on such a machine."""
     return bars.get("only measured", {}).get(f"{maker}, {cpus} processors", [])
+
+
+def not_caught(measured, signs):
+    """What a planted fault lacks of its own signs."""
+    lacking = {sign: least for sign, least in signs.items() if measured[sign] < least}
+    return [f"NOT CAUGHT: {sign} is {measured[sign]:.4g}, caught at {least}" for sign, least in lacking.items()]
+
+
+def under(measured, least):
+    return [f"{what} is {measured[what]:.4g}, under {bar}" for what, bar in least.items() if measured[what] < bar]
 
 
 def over(measured, most):
@@ -160,13 +173,57 @@ def speed(run, _cpus, _maker, bars):
         "apart_share": abs(went - told) / told,
         "hops": run["told"]["hops"],
     }
-    slow = [f"{what} is {measured[what]:.4g}, under {bar}" for what, bar in bars["at least"].items() if measured[what] < bar]
-    return measured, slow + over(measured, bars["at most"])
+    return measured, under(measured, bars["at least"]) + over(measured, bars["at most"])
+
+
+def own_date_ns(look):
+    """A machine's date less its uptime, which changes only when the date is
+    set: by themselves both go on together."""
+    if look["inside"]["read_within_ns"] > 1e6:
+        raise ProvesNothing("the machine's date and uptime were never read close together")
+    return look["inside"]["date_ns"] - look["inside"]["uptime_ns"]
+
+
+def off_host_ns(look):
+    """How far a machine's date is from this host's, which was looked at before
+    and after it."""
+    date, (before, after) = look["inside"]["date_ns"], look["host_ns"]
+    return min(date - before, 0) + max(date - after, 0)
+
+
+# How the order to skip must be refused, in the vmm's words or the installed one's.
+REFUSED = {"host-original": "is not a copy of another", "host-stock": "no such guest service"}
+
+
+def days(run, _cpus, _maker, bars):
+    """Whether the date in a machine is its own after it was skipped, however it
+    comes back, and else the host's."""
+    name, saw, told = run["run"], run["saw"], run["told"]
+    if not saw:
+        raise ProvesNothing("the machine's clocks could not be read")
+    set_by, off = own_date_ns(saw["after"]) - own_date_ns(saw["before"]), off_host_ns(saw["after"])
+    measured = {"date_set_ms": abs(set_by) / 1e6, "off_host_ms": abs(off) / 1e6, "days_ahead": off / 86400e9}
+
+    if name.startswith("fault-"):
+        trip(told, "THERE")
+        measured["fell_back_s"] = -set_by / 1e9
+        return measured, not_caught(measured, bars["caught when at least"][name])
+    if name.startswith("right-"):
+        trip(told, "THERE")
+        return measured, under(measured, bars["at least"]) + over(measured, bars["at most"]["its own date"])
+
+    # Else it would have had the host's date also if nobody had set it.
+    if measured["date_set_ms"] < bars["set by at least, in ms"][name]:
+        raise ProvesNothing(f"its date was set by {measured['date_set_ms']:.4g} ms only")
+    wrong = over(measured, bars["at most"]["the host's date"])
+    if name in REFUSED and REFUSED[name] not in (told or {}).get("failed", ""):
+        wrong.append(f"the order to skip it was not refused: {told}")
+    return measured, wrong
 
 
 def verdict(group, runs, cpus, maker, bars):
     """What each run measured, and all that is wrong with the group."""
-    judged = {"clocks": clocks, "speed": speed}[group]
+    judged = {"clocks": clocks, "speed": speed, "days": days}[group]
     named = {run["run"]: run for run in runs}
     figures, wrong = {}, []
     for name in RUNS[group][cpus]:
