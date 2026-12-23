@@ -1,0 +1,223 @@
+#!/bin/bash
+# Group disks: Postgres keeps every row that it said is committed, and its disk
+# is whole, when its idle time is skipped and when it is captured meanwhile.
+#   prove/disks OUT
+# The checks are tried first on what is right, and then on what was spoilt for
+# them: each has to find it.
+out=${1:?prove/disks OUT}
+. "$(dirname "$0")/lib.sh"
+
+report=$out/disks.jsonl
+work=$(mktemp -d)
+# What the kernel says when something went wrong, and the lines in which it says
+# so, in its first second, only of the processor it finds. A disk is mounted
+# within that second too.
+trouble='I/O error|blk_update|timed out|hung_task|blocked for more|\bstall|EXT4-fs.*(error|warning)|JBD2:|Aborting journal|Remounting filesystem|WARNING|BUG:|unstable|Oops|out of memory|segfault|general protection|traps:'
+of_processor='^\[ +0\.[0-9]+\] (Spectre|RETBleed|Speculative Return Stack Overflow|x86/split lock detection)'
+# The same of Postgres, and what it says to one that asks before it is ready.
+complaint='PANIC|FATAL|ERROR|could not|terminated by signal'
+starting='the database system is (starting up|not yet accepting connections)'
+
+# postgres NAME DISK COMMAND: a machine that runs it, once Postgres answers.
+# While it is set up it does not answer over the network.
+postgres() {
+    local id program
+    id=$(machine "$1" "$2" --cpus 1 --memory 1G --net "eth0=$net" --env POSTGRES_PASSWORD=idle -- sh -c "$3")
+    answers "$id"
+    for program in writes checks; do
+        vx machine fs write "$id" "/work/$program" --input "$prove/guest/$program" > /dev/null
+    done
+    echo "$id"
+}
+# answers MACHINE: waits until its Postgres does.
+answers() {
+    local latest=$((SECONDS + 90))
+    until inside "$1" pg_isready -q -h 127.0.0.1 -U postgres 2> /dev/null; do
+        [ $SECONDS -lt $latest ] || { vx machine logs "$1" --tail 20 >&2; return 1; }
+        sleep 1
+    done
+}
+sql() { inside "$1" psql -qAt -h 127.0.0.1 -U postgres -c "$2"; }
+
+# writes MACHINE PAUSE: from now on, see prove/guest/writes.
+writes() {
+    echo "$2" | vx machine fs write "$1" /work/next > /dev/null
+    inside "$1" mv /work/next /work/go
+}
+
+# enough MACHINE: it writes no more.
+enough() {
+    local latest=$((SECONDS + 40))
+    inside "$1" touch /work/enough
+    until inside "$1" test -e /work/ended; do
+        [ $SECONDS -lt $latest ] || { inside "$1" tail -5 /work/said >&2; return 1; }
+        sleep 1
+    done
+}
+
+# last_told MACHINE WHEN: shows the last row told by then, so that a slow one can
+# be laid to a trip, to the capture or to the start of the copy.
+last_told() { echo "last told before $2: $(inside "$1" tail -1 /work/told)"; }
+
+# count PATTERN BUT TEXT: how many lines have the one and not the other. Shows them.
+count() {
+    local lines
+    lines=$(grep -iE "$1" <<< "$3" | grep -vE "$2") || true
+    [ -z "$lines" ] || head -5 <<< "$lines" >&2
+    grep -c . <<< "$lines" || true
+}
+
+# look MACHINE: what its Postgres has lost, and what that and the kernel log.
+look() {
+    local saw mark log latest kernel complaints=null
+    saw=$(limit=90 inside "$1" sh /work/checks)
+    # The log is read once it has come as far as this mark.
+    mark="read up to $(date +%s%N)"
+    sql "$1" "do \$\$ begin raise log '$mark'; end \$\$"
+    latest=$((SECONDS + 20))
+    until log=$(timeout 15 vx machine logs "$1" 2>&1) && [[ $log = *"$mark"* ]]; do
+        [ $SECONDS -lt $latest ] || { echo "Postgres's log does not come" >&2; return 1; }
+        sleep 1
+    done
+    # Only one that goes back to the kernel's start was read whole.
+    if kernel=$(inside "$1" dmesg) && [[ $kernel = *"Linux version"* ]]; then
+        complaints=$(count "$trouble" "$of_processor" "$kernel")
+    fi
+    printf '%s, "postgres_errors": %s, "checkpoints": %s, "recoveries": %s, "kernel_errors": %s}\n' "${saw%\}}" \
+        "$(count "$complaint" "$starting" "$log")" \
+        "$(grep -c 'checkpoint complete' <<< "$log" || true)" \
+        "$(grep -c 'automatic recovery in progress' <<< "$log" || true)" "$complaints"
+}
+
+# note RUN SAW [TRIPS]
+note() {
+    printf 'told: %s\nsaw: %s\n' "${3:-}" "$2"
+    keep "$report" "$1" "$2" "${3:-}"
+}
+
+# disk_of POINT: a copy of the captured disk.
+disk_of() {
+    local id
+    id=$(vx point get "$1" --json | field disks.0.disk)
+    id=$(vx disk copy "$id" --name look --label "$label" --json | field id)
+    timeout 60 vx disk wait "$id" > /dev/null
+    echo "$id"
+}
+
+trap 'tidy; rm -rf "$work"' EXIT
+mkdir -p "$out"
+: > "$report"
+image=$(image postgres:17-alpine)
+net=$(network originals)
+apart=$(network copies)
+
+say "Postgres, a checkpoint every 30 s"
+serves='exec docker-entrypoint.sh postgres -c checkpoint_timeout=30s'
+original=$(postgres original "$image" "mkdir -p /work
+(until [ -e /work/go ]; do sleep 1; done; sh /work/writes \$(cat /work/go); echo \$? > /work/ended) &
+$serves")
+inside "$original" pgbench -q -i -s 2 -h 127.0.0.1 -U postgres postgres 2>&1 | tail -1
+sql "$original" 'create table kept (round int, client int, n int, primary key (round, client, n))'
+point=$(capture "$original")
+stop "$original"
+
+say "it writes all through two trips of 15 minutes, and is captured between them"
+copy=$(copy_of "$point" right "$apart")
+writes "$copy" 5
+sleep 8
+last_told "$copy" "the first trip"
+inside "$copy" cp /work/told /work/before
+first=$(skip "$copy" 0 --span 900 --within 150)
+timeout 15 vx machine fs read "$copy" /work/told > "$work/right"
+last_told "$copy" "the capture"
+right=$(capture "$copy")
+last_told "$copy" "the second trip"
+second=$(skip "$copy" 0 --span 900 --within 150)
+enough "$copy"
+note right "$(look "$copy")" "[$first, $second]"
+stop "$copy"
+
+say "the same, but what its disk owes is not minded"
+copy=$(copy_of "$point" fault "$apart")
+writes "$copy" 5
+sleep 8
+last_told "$copy" "the trip"
+inside "$copy" cp /work/told /work/before
+told=$(skip "$copy" 6 --span 1800 --within 300)
+enough "$copy"
+note fault-disk "$(look "$copy")" "[$told]"
+# Its kernel is made to find an error in its file system, which it notes there
+# for the next start.
+inside "$copy" sh -c 'echo planted > /sys/fs/ext4/vda/trigger_fs_error && sleep 1 && sync'
+timeout 15 vx machine fs read "$copy" /work/told > "$work/marked"
+marked=$(capture "$copy")
+stop "$copy"
+
+say "it writes without a pause, is not skipped, and is captured"
+copy=$(copy_of "$point" captured "$apart")
+writes "$copy" 0
+sleep 10
+timeout 15 vx machine fs read "$copy" /work/told > "$work/captured"
+last_told "$copy" "the capture"
+captured=$(capture "$copy")
+sleep 5
+enough "$copy"
+note captured "$(look "$copy")"
+
+say "that machine is spoilt, one thing after another"
+sql "$copy" 'delete from kept where (round, client, n) = (1, 0, 1)'
+note fault-lost-row "$(look "$copy")"
+sql "$copy" 'select 1/0' || true
+note fault-postgres-error "$(look "$copy")"
+# Postgres then starts all of its processes anew, and has lost nothing.
+inside "$copy" pkill -SEGV -f checkpointer
+sleep 1
+answers "$copy"
+note fault-crash "$(look "$copy")"
+inside "$copy" sh -c 'echo "blk_update_request: I/O error, planted" > /dev/kmsg'
+note fault-kernel-error "$(look "$copy")"
+inside "$copy" sh -c 'rm "$(command -v dmesg)"'
+note fault-kernel-log "$(look "$copy")"
+# A row that its index does not know.
+is_ready="update pg_index set indisready"
+sql "$copy" "$is_ready = false where indexrelid = 'kept_pkey'::regclass"
+sql "$copy" 'insert into kept values (0, 0, 0)'
+sql "$copy" "$is_ready = true where indexrelid = 'kept_pkey'::regclass"
+note fault-index "$(look "$copy")"
+stop "$copy"
+
+# cold RUN NAME: Postgres on the disk of the point that $NAME holds.
+cold() {
+    local id
+    say "Postgres started anew on the disk of the capture: $2"
+    id=$(postgres "$1" "$(vx point get "${!2}" --json | field disks.0.disk)" "$serves")
+    # What was committed before the capture, by what was read then: the list on
+    # the disk itself may be behind.
+    vx machine fs write "$id" /work/told --input "$work/$2" > /dev/null
+    inside "$id" dmesg | grep -E 'EXT4-fs|JBD2' || true
+    note "$1" "$(look "$id")"
+    stop "$id"
+}
+cold cold-right right
+cold cold-captured captured
+cold fault-mount marked
+
+say "the file systems of the captured disks"
+# This host's own e2fsck, with its libraries: it runs in a machine as it is.
+PATH=$PATH:/usr/sbin:/sbin
+tools=("$(command -v e2fsck)" "$(command -v debugfs)")
+mkdir "$work/tools"
+ldd "${tools[@]}" | grep -oE '/[^ ]+[.]so[^ ]*' | sort -u | xargs cp -L -t "$work/tools" "${tools[@]}"
+busybox=$(image busybox:1.37)
+looks=$(machine looks "$busybox" --cpus 1 --memory 512M --block "right=$(disk_of "$right")" \
+    --block "captured=$(disk_of "$captured")" --block "broken=$(disk_of "$right")" -- sleep 1000000)
+for file in "$prove/guest/whole" "$work"/tools/*; do
+    vx machine fs write "$looks" "/work/$(basename "$file")" --input "$file" --mode 755 > /dev/null
+done
+note files-right "$(limit=60 inside "$looks" sh /work/whole right)"
+note files-captured "$(limit=60 inside "$looks" sh /work/whole captured)"
+# The second time it has no journal that is still to be played back.
+note fault-journal "$(limit=60 inside "$looks" sh /work/whole captured)"
+note fault-files "$(limit=60 inside "$looks" sh /work/whole broken break)"
+
+judge disks 1 "$report" "$out"

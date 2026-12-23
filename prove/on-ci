@@ -3,7 +3,7 @@
 #   prove/on-ci GROUPS ROUND VMM
 # Installs virtax, puts VMM in the place of its own while a machine runs, runs
 # each group of GROUPS, as in clocks+speed, and gives virtax's own back. The
-# programs ticks and reads, built from prove/guest, are to be beside VMM.
+# programs of prove/guest are to be beside VMM, built.
 # Leaves the reports in out/, and the rows of the groups in out/rows.jsonl.
 groups=${1:?prove/on-ci GROUPS ROUND VMM}
 export ROUND=${2:?} VMM=${3:?}

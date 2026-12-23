@@ -1,0 +1,136 @@
+#!/bin/bash
+# Group days: a machine that was taken days ahead keeps its own date whatever
+# virtax does with it, and any other machine is given the host's.
+#   prove/days OUT PROGRAMS
+# PROGRAMS is where now is, built from prove/guest. virtax's own vmm is in
+# place for a while: start no machine meanwhile.
+out=${1:?prove/days OUT PROGRAMS}
+programs=${2:?prove/days OUT PROGRAMS}
+. "$(dirname "$0")/lib.sh"
+
+report=$out/days.jsonl
+found=$(sum_of "$installed")
+found_file=$(mktemp)
+
+# However it ends, the host is left with the vmm that it was found with.
+give_back() {
+    [ "$(sum_of "$installed")" = "$found" ] || bash "$prove/swap" in "$found_file"
+}
+leave() {
+    tidy
+    give_back
+    rm -f "$found_file"
+}
+
+# look MACHINE: its date and its uptime as it reads them, between two looks at
+# this host's date.
+look() {
+    local before inside after
+    # A machine that came back is given the date a moment later. It is its own
+    # timer that ends this wait: it runs, and does not only answer.
+    inside "$1" sleep 2
+    before=$(date +%s%N)
+    inside=$(inside "$1" /work/now)
+    after=$(date +%s%N)
+    echo "{\"inside\": $inside, \"host_ns\": [$before, $after]}"
+}
+
+# note RUN BEFORE AFTER [TOLD]: two looks, and what the vmm last said.
+note() {
+    printf 'before: %s\nafter: %s\ntold: %s\n' "$2" "$3" "${4:-}"
+    keep "$report" "$1" "{\"before\": $2, \"after\": $3}" "${4:-}"
+}
+
+# comes_back HOW: what virtax does with $copy after which it may be given a
+# date. Leaves the machine to look into in $back, and a capture in $taken.
+comes_back() {
+    back=$copy
+    case $1 in
+    paused)
+        timeout 60 vx machine pause "$copy" --wait
+        sleep 1
+        timeout 60 vx machine resume "$copy" --wait
+        ;;
+    captured) taken=$(capture "$copy") ;;
+    copied) back=$(copy_of "$taken" "$name-copied" "$apart") ;;
+    woken) sleeps "$copy" ;;
+    esac > /dev/null
+}
+
+# sleeps MACHINE: it hibernates for a while. Its clocks stand still meanwhile.
+sleeps() {
+    timeout 60 vx machine hibernate "$1" --wait
+    sleep 5
+    timeout 60 vx machine wake "$1" --wait
+} > /dev/null
+
+trap leave EXIT
+sudo cat "$installed" > "$found_file"
+mkdir -p "$out"
+: > "$report"
+busybox=$(image busybox:1.37)
+net=$(network originals)
+apart=$(network copies)
+original=$(machine original "$busybox" --cpus 1 --memory 256M --net "eth0=$net" -- \
+    sh -c 'mkdir -p /work; while :; do sleep 1000; done')
+vx machine fs write "$original" /work/now --input "$programs/now" --mode 755 > /dev/null
+point=$(capture "$original")
+
+name=right
+say "a copy, 24.8 days ahead"
+copy=$(copy_of "$point" "$name" "$apart")
+first=$(look "$copy")
+told=$(skip "$copy" 0 --span 2142720 --stride 400 --within 240)
+note right-ahead "$first" "$(look "$copy")" "$told"
+for how in paused captured copied woken; do
+    say "it is $how"
+    comes_back "$how"
+    # All against the first look: a little at each step would add up.
+    note "right-$how" "$first" "$(look "$back")" "$told"
+    [ "$back" = "$copy" ] || stop "$back"
+done
+right_taken=$taken
+right_last=$(look "$copy")
+inside "$copy" dmesg | grep -i clock | tail -4 || true
+stop "$copy"
+
+name=fault
+copy=$(copy_of "$point" "$name" "$apart")
+for how in paused captured copied woken; do
+    say "one that is a day ahead, and not known to be, is $how"
+    # What was captured is copied next, and is held against the same look.
+    if [ "$how" != copied ]; then
+        told=$(skip "$copy" 7 --span 86400 --stride 400 --within 60)
+        before=$(look "$copy")
+    fi
+    comes_back "$how"
+    note "fault-$how" "$before" "$(look "$back")" "$told"
+    [ "$back" = "$copy" ] || stop "$back"
+done
+stop "$copy"
+
+say "a copy that was never skipped, whose date is an hour behind, is paused"
+copy=$(copy_of "$point" unskipped "$apart")
+inside "$copy" date -s "@$(($(date +%s) - 3600))"
+before=$(look "$copy")
+comes_back paused
+note host-unskipped "$before" "$(look "$copy")"
+stop "$copy"
+
+say "the original is woken, and is then to be skipped"
+before=$(look "$original")
+sleeps "$original"
+after=$(look "$original")
+note host-original "$before" "$after" "$(skip "$original" 0 --span 60)"
+stop "$original"
+
+say "the captured copy, on virtax's own vmm"
+# Ends with 3 when a machine that was just stopped is not quite gone yet.
+bash "$prove/swap" out || [ $? = 3 ]
+copy=$(copy_of "$right_taken" stock "$apart")
+after=$(look "$copy")
+note host-stock "$right_last" "$after" "$(skip "$copy" 0 --span 0)"
+stop "$copy"
+give_back
+
+judge days 1 "$report" "$out"

@@ -50,6 +50,16 @@ LEAVE_NOTHING = (
 )
 CUT_OFF, BY_CLOCKS = ["called-off", "killed"], ["date-back", "ahead", "further"]
 ORIGINALS = ["originals", "fault-originals"]
+DAYS = (
+    "right-ahead right-paused right-captured right-copied right-woken"
+    " fault-paused fault-captured fault-copied fault-woken host-unskipped host-original host-stock".split()
+)
+# One machine, `captured`, is spoilt by one of these after another.
+SPOILT = "fault-lost-row fault-postgres-error fault-crash fault-kernel-error fault-kernel-log fault-index".split()
+# Postgres started anew on a disk that was captured under another.
+COLD = ["cold-right", "cold-captured", "fault-mount"]
+FILES = ["files-right", "files-captured", "fault-journal", "fault-files"]
+DISKS = ["right", "fault-disk", "captured", *SPOILT, *COLD, *FILES]
 RUNS = {
     "clocks": {1: ON_ONE, 2: ON_TWO},
     "speed": {1: ["postgres", "node"]},
@@ -58,6 +68,8 @@ RUNS = {
         2: ["two-cpus", "broken"],
     },
     "serving": {1: "captured copies-1 copies-2 copies-4 fault-stalled fault-dropped fault-date".split()},
+    "days": {1: DAYS},
+    "disks": {1: DISKS},
 }
 # A copy that is skipped wants a core, and its trip another. On a host of fewer
 # than these the run is not made, and the row says so.
@@ -169,6 +181,7 @@ def under(measured, least):
 
 
 def uncaught(measured, signs):
+    """What a planted fault lacks of its own signs."""
     lacking = {sign: least for sign, least in signs.items() if measured[sign] < least}
     return [f"NOT CAUGHT: {sign} is {measured[sign]:.4g}, caught at {least}" for sign, least in lacking.items()]
 
@@ -189,6 +202,108 @@ def speed(run, _cpus, _maker, bars):
         "hops": run["told"]["hops"],
     }
     return measured, under(measured, bars["at least"]) + over(measured, bars["at most"])
+
+
+def own_date_ns(look):
+    """A machine's date less its uptime, which changes only when the date is
+    set: by themselves both go on together."""
+    if look["inside"]["read_within_ns"] > 1e6:
+        raise ProvesNothing("the machine's date and uptime were never read close together")
+    return look["inside"]["date_ns"] - look["inside"]["uptime_ns"]
+
+
+def off_host_ns(look):
+    """How far a machine's date is from this host's, which was looked at before
+    and after it."""
+    date, (before, after) = look["inside"]["date_ns"], look["host_ns"]
+    return min(date - before, 0) + max(date - after, 0)
+
+
+# How the order to skip must be refused, in the vmm's words or the installed one's.
+NOT_SKIPPED = {"host-original": "is not a copy of another", "host-stock": "no such guest service"}
+
+
+def days(run, _cpus, _maker, bars):
+    """Whether the date in a machine is its own after it was skipped, however it
+    comes back, and else the host's."""
+    name, saw, told = run["run"], run["saw"], run["told"]
+    if not saw:
+        raise ProvesNothing("the machine's clocks could not be read")
+    set_by, off = own_date_ns(saw["after"]) - own_date_ns(saw["before"]), off_host_ns(saw["after"])
+    measured = {"date_set_ms": abs(set_by) / 1e6, "off_host_ms": abs(off) / 1e6, "days_ahead": off / 86400e9}
+
+    if name.startswith("fault-"):
+        trip(told, "THERE")
+        measured["fell_back_s"] = -set_by / 1e9
+        caught = uncaught(measured, bars["caught when at least"][name])
+        return measured, caught or over(measured, bars["at most"]["the host's date"])
+    if name.startswith("right-"):
+        trip(told, "THERE")
+        # Its date and its uptime go by one clock, which could be moved as a whole
+        # and neither would show it. It may lose what it stood still for.
+        measured["lost_s"] = (told["ahead_ns"] - off) / 1e9
+        return measured, under(measured, bars["at least"]) + over(measured, bars["at most"]["its own date"])
+
+    # Else it would have had the host's date also if nobody had set it.
+    if measured["date_set_ms"] < bars["set by at least, in ms"][name]:
+        raise ProvesNothing(f"its date was set by {measured['date_set_ms']:.4g} ms only")
+    wrong = over(measured, bars["at most"]["the host's date"])
+    if name in NOT_SKIPPED and NOT_SKIPPED[name] not in (told or {}).get("failed", ""):
+        wrong.append(f"the order to skip it was not refused: {told}")
+    return measured, wrong
+
+
+def of_postgres(name, saw):
+    """What `checks` and the logs said of a Postgres, as numbers."""
+    if not saw["told"]:
+        raise ProvesNothing("Postgres said of no row that it is committed")
+    if saw["amcheck_ended"] not in (0, 2):
+        raise ProvesNothing(f"pg_amcheck did not look: it ended with {saw['amcheck_ended']}")
+    if name in COLD:
+        if not saw["recoveries"]:
+            raise ProvesNothing("Postgres did not have to recover: its disk was not captured under it")
+    elif saw["writer_ended"] != 0:
+        raise ProvesNothing(f"what wrote to it ended with {saw['writer_ended']}")
+    return {
+        "told_rows": saw["told"],
+        "lost_rows": saw["lost"],
+        "tables_broken": int(saw["amcheck_ended"] == 2),
+        "postgres_errors": saw["postgres_errors"],
+        # Each ends in a recovery. The one of a cold start is right.
+        "crashes": saw["recoveries"] - (name in COLD),
+        "kernel_errors": saw["kernel_errors"] or 0,
+        "kernel_log_unread": int(saw["kernel_errors"] is None),
+        "checkpoints": saw["checkpoints"],
+        "over_50ms": saw["over_50ms"],
+        "over_50ms_before": saw["over_50ms_before"],
+        "took_most_ms": saw["took_us"]["p100"] / 1e3,
+    }
+
+
+def disks(run, _cpus, _maker, bars):
+    """Whether Postgres has what it said is committed, and whether its disk is whole."""
+    name, saw, told = run["run"], run["saw"], run["told"]
+    if not saw:
+        raise ProvesNothing("it was not looked at to the end")
+    if name in FILES:
+        if saw["passes"] != 5:
+            raise ProvesNothing(f"e2fsck went through {saw['passes']} of its 5 passes")
+        measured = {"e2fsck_ended": saw["e2fsck_ended"], "journal_unplayed": int(not saw["journal_played"])}
+        most = bars["at most"]["files"]
+    else:
+        measured, most = of_postgres(name, saw), bars["at most"]["postgres"]
+    if name in ("right", "fault-disk"):
+        trips = [trip(one, "THERE") for one in told or [None]]
+        measured["hops_disk_owed"] = sum(figures["hops_disk_owed"] for figures in trips)
+
+    if name.startswith("fault-"):
+        return measured, uncaught(measured, bars["caught when at least"][name])
+    if name != "right":
+        return measured, over(measured, most)
+    owed = sum(one["stayed"].get("disk", 0) for one in told)
+    if owed < bars["disk seen owing at least"]:
+        raise ProvesNothing(f"the disk was seen owing an answer only {owed} times")
+    return measured, under(measured, bars["at least"]) + over(measured, most | bars["at most"]["skipped"])
 
 
 def odd(run, _cpus, _maker, bars):
@@ -410,7 +525,8 @@ def due(group, cpus, cores):
 
 def verdict(group, runs, cpus, maker, bars, cores=4):
     """What each run measured, and all that is wrong with the group."""
-    judged = {"clocks": clocks, "speed": speed, "odd": odd, "serving": serving}[group]
+    judges = {"clocks": clocks, "speed": speed, "odd": odd, "serving": serving, "days": days, "disks": disks}
+    judged = judges[group]
     named = {run["run"]: run for run in runs}
     figures, wrong = {}, []
     for name in due(group, cpus, cores):
@@ -423,6 +539,12 @@ def verdict(group, runs, cpus, maker, bars, cores=4):
             wrong.append(f"{name} proves nothing: {why}")
         except KeyError as lacking:
             wrong.append(f"{name} proves nothing: its report lacks {lacking}")
+    # A sign that was there already does not show what was planted after it.
+    for before, name in zip(SPOILT, SPOILT[1:]):
+        if before in figures and name in figures:
+            signs = bars[group]["caught when at least"][name]
+            early = [sign for sign, least in signs.items() if figures[before][sign] >= least]
+            wrong += [f"{name} proves nothing: {sign} was so before it was planted" for sign in early]
     return figures, wrong
 
 

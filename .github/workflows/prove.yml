@@ -40,11 +40,12 @@ jobs:
       - run: python3 -m unittest discover -s tests -v
       - run: |
           for script in prove/lib.sh $(grep -lE '^#!/bin/bash' prove/* tools/* try 2> /dev/null); do bash -n "$script"; done
-          for program in ticks reads; do
-            gcc -O2 -Wall -Wextra -Werror -static -pthread -o "/tmp/$program" "prove/guest/$program.c"
+          for program in prove/guest/*.c; do
+            gcc -O2 -Wall -Wextra -Werror -static -pthread -o "/tmp/$(basename "$program" .c)" "$program"
           done
           # As far as they go without a machine that is skipped.
           /tmp/ticks 100 2 7 | python3 -m json.tool
+          /tmp/now | python3 -m json.tool
       - run: |
           git clone -q -c advice.detachedHead=false --depth 1 --branch v0.1.17 https://github.com/boxd-sh/virtax.git ~/virtax
           tools/patches apply ~/virtax && tools/patches same ~/virtax
@@ -98,6 +99,10 @@ jobs:
       - run: |
           lscpu | grep -E "Vendor|Model name"
           chmod +x ~/out/*
+          # A build of before may lack some of them.
+          for program in prove/guest/*.c; do
+            gcc -O2 -Wall -Wextra -Werror -static -pthread -o ~/out/"$(basename "$program" .c)" "$program"
+          done
           if lscpu | grep "Vendor.*$MAKER" > /dev/null; then
             bash prove/on-ci "$GROUP" "$ROUND" "$VMM"
           else
