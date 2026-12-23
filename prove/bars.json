@@ -29,6 +29,11 @@
       "fault-last-timers": {"late_share": 0.25}
     }
   },
+  "clocks-four": {
+    "caught when at least": {
+      "fault-last-timers": {"late_share": 0.125}
+    }
+  },
   "speed": {
     "at least": {"times": 300},
     "at most": {"apart_share": 0.01}

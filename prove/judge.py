@@ -365,9 +365,18 @@ def whole(group):
     return group.removesuffix("-short").removesuffix("-four")
 
 
+def signs(group, bars):
+    return bars.get(group, {}).get("caught when at least", {})
+
+
 def bars_of(group, bars):
-    """Such a group is judged by the bars of the whole one."""
-    return bars[whole(group)]
+    """Such a group is judged by the bars of the whole one, but for the signs
+    that it has of its own: the last of four processors has a quarter of the
+    timers, and the last of two has half of them."""
+    of = bars[whole(group)]
+    if group == whole(group) or not signs(group, bars):
+        return of
+    return of | {"caught when at least": signs(whole(group), bars) | signs(group, bars)}
 
 
 def own_date_ns(look):

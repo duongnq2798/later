@@ -124,7 +124,7 @@ class Table(unittest.TestCase):
         for group, sizes in judge.RUNS.items():
             signs = judge.bars_of(group, BARS).get("caught when at least", {})
             runs = [name for names in sizes.values() for name in names if name in signs or name.startswith("fault-")]
-            faults |= {(judge.whole(group), name) for name in runs}
+            faults |= {(table.judged_with(group, name, BARS), name) for name in runs}
         groups = {(group, cpus) for group, sizes in judge.RUNS.items() for cpus in sizes}
         self.assertEqual((set(table.GROUPS), set(table.FAULTS)), (groups, faults))
         self.assertEqual(len(re.findall(r"\*\*([2468]) of \1\*\* \|\n", said)), len(faults))

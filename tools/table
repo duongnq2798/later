@@ -191,6 +191,7 @@ FAULTS = {
     ("clocks", "fault-disk"): "It hops while the disk still owes an answer.",
     ("clocks", "fault-last-tsc"): "The TSC of the last processor is left behind.",
     ("clocks", "fault-last-timers"): "The timers of the last processor are not set again.",
+    ("clocks-four", "fault-last-timers"): "The timers of the last of four processors are not set again.",
     ("days", "fault-paused"): f"{FORGOTTEN}paused.",
     ("days", "fault-captured"): f"{FORGOTTEN}captured.",
     ("days", "fault-copied"): f"{FORGOTTEN}copied.",
@@ -323,10 +324,15 @@ def caught(row, name, signs):
     return shown and not re.search(rf"(^|; ){re.escape(name)}(:| proves nothing)", row["why"])
 
 
+def judged_with(group, name, bars):
+    """The group with whose rounds a fault is counted: one with a bar of its own is apart."""
+    return group if name in judge.signs(group, bars) else judge.whole(group)
+
+
 def fault_line(group, name, rows, counted, bars):
-    there = [row for row in rows if judge.whole(row["group"]) == group and name in runs_of(row)]
+    there = [row for row in rows if judged_with(row["group"], name, bars) == group and name in runs_of(row)]
     rows = [row for row in there if row in counted]
-    signs = bars[group].get("caught when at least", {}).get(name, {})
+    signs = judge.signs(group, bars).get(name, {})
     shown = [figure(rows, bars[group], name, sign, "caught when at least", name) for sign in signs]
     spoilt = FAULTS.get((group, name), f"`{name}`: tools/table has no words for this fault yet.")
     count = f"**{sum(caught(row, name, signs) for row in rows)} of {len(rows)}**" if rows else none(there)
@@ -371,7 +377,7 @@ def written(rows, vmms, bars):
     aside = [row for row in judged if not counts(row, vmms)]
     known = [(group, cpus) for group, sizes in judge.RUNS.items() for cpus in sizes]
     groups = dict.fromkeys([*GROUPS, *known, *((row["group"], row["cpus"]) for row in rows)])
-    planted = [(judge.whole(group), run) for group, cpus in known for run in judge.RUNS[group][cpus]]
+    planted = [(judged_with(group, run, bars), run) for group, cpus in known for run in judge.RUNS[group][cpus]]
     faults = dict.fromkeys([*FAULTS, *(fault for fault in planted if fault[1].startswith("fault-"))])
     names = " and ".join(f"`{vmm[:8]}` for virtax {release}" for vmm, release in vmms.items())
     out = [
