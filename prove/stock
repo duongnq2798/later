@@ -1,0 +1,106 @@
+#!/bin/bash
+# What services as they come do 25 and 50 days on: `later fork` takes a copy of
+# each there, and each time the copy is asked for more than a ping.
+#   prove/stock OUT NAME...
+# $LAB/env says where virtax is, with the patched virtax-vmm in place.
+out=${1:?prove/stock OUT NAME...}
+. "$(dirname "$0")/lib.sh"
+shift
+later=$prove/../later
+
+# Of each: the image, its memory, the words that start it, and what it is asked.
+# A check writes something and reads it again, where the service keeps things.
+of() {
+    image='' memory=512M words=() until=120
+    case $1 in
+        redis) image=library/redis:8-alpine
+            ask='n=$(redis-cli incr asked) && [ "$(redis-cli get asked)" = "$n" ] && echo "asked $n times"' ;;
+        valkey) image=valkey/valkey:9-alpine
+            ask='n=$(valkey-cli incr asked) && [ "$(valkey-cli get asked)" = "$n" ] && echo "asked $n times"' ;;
+        postgres) image=library/postgres:18-alpine memory=1G words=(--env POSTGRES_PASSWORD=idle)
+            ask='psql -h 127.0.0.1 -U postgres -qtAc "create table if not exists asked (at timestamptz default now()); insert into asked default values; select count(*), max(at) from asked"' ;;
+        mariadb) image=library/mariadb:12 memory=1G words=(--env MARIADB_ROOT_PASSWORD=idle)
+            ask='mariadb -h 127.0.0.1 -uroot -pidle -Ne "create database if not exists later; create table if not exists later.asked (at timestamp default now()); insert into later.asked values (); select count(*), max(at) from later.asked"' ;;
+        mysql) image=library/mysql:9 memory=2G words=(--env MYSQL_ROOT_PASSWORD=idle)
+            ask='mysql -h 127.0.0.1 -uroot -pidle -Ne "create database if not exists later; create table if not exists later.asked (at timestamp default now()); insert into later.asked values (); select count(*), max(at) from later.asked" 2>&1 | grep -v "Using a password"' ;;
+        mongo) image=library/mongo:8 memory=2G
+            ask='mongosh --quiet --eval "db.asked.insertOne({at: new Date()}); db.asked.countDocuments()"' ;;
+        rabbitmq) image=library/rabbitmq:4-alpine memory=1G
+            ask='rabbitmq-diagnostics -q check_running && rabbitmqctl -q eval "erlang:monotonic_time(second)."' ;;
+        nats) image=library/nats:2-alpine words=(-- nats-server --jetstream --http_port 8222)
+            ask='wget -qO- 127.0.0.1:8222/healthz' ;;
+        nginx) image=library/nginx:1-alpine
+            ask='wget -qO- 127.0.0.1 | grep "<title>"' ;;
+        httpd) image=library/httpd:2-alpine
+            ask='wget -qO- 127.0.0.1' ;;
+        memcached) image=library/memcached:1-alpine
+            ask='printf "set asked 0 0 2\r\nok\r\nget asked\r\nquit\r\n" | nc 127.0.0.1 11211 | tr -d "\r" | grep -x ok' ;;
+        traefik) image=library/traefik:v3 words=(-- traefik --ping --entrypoints.web.address=:80)
+            ask='wget -qO- 127.0.0.1:8080/ping' ;;
+        caddy) image=library/caddy:2-alpine
+            ask='wget -qO- 127.0.0.1 | grep "<title>"' ;;
+        # Its own authority gives it a certificate for 12 hours, by one for 7 days.
+        caddy-tls) image=library/caddy:2-alpine words=(-- caddy reverse-proxy --from localhost --to 127.0.0.1:2019 --internal-certs)
+            ask='wget --no-check-certificate -qO- https://localhost/config/ > /dev/null && now=$(date +%s) && made=$(stat -c %Y /data/caddy/certificates/local/localhost/localhost.crt) && old=$((now - made)) && echo "certificate made $old s ago" && [ $old -lt 43200 ]' ;;
+        # A client that has logged in once: its token lives as long as is the default.
+        vault) image=hashicorp/vault:latest words=(--env VAULT_DEV_ROOT_TOKEN_ID=root --env VAULT_ADDR=http://127.0.0.1:8200)
+            ask='[ -s /tmp/token ] || VAULT_TOKEN=root vault token create -field=token > /tmp/token; VAULT_TOKEN=$(cat /tmp/token) VAULT_ADDR=http://127.0.0.1:8200 vault token lookup 2>&1 | grep -E "^ttl|^expire_time|denied|invalid|rror"; VAULT_TOKEN=$(cat /tmp/token) VAULT_ADDR=http://127.0.0.1:8200 vault token lookup > /dev/null 2>&1' ;;
+        consul) image=hashicorp/consul:latest
+            ask='consul kv put asked "$(date +%s)" > /dev/null && consul kv get asked' ;;
+        prometheus) image=prom/prometheus:latest
+            ask='wget -qO- "127.0.0.1:9090/api/v1/query?query=up" | grep "\"1\""' ;;
+        grafana) image=grafana/grafana:latest memory=1G
+            ask='wget -qO- 127.0.0.1:3000/api/health' ;;
+        gitea) image=gitea/gitea:latest memory=1G words=(--env GITEA__security__INSTALL_LOCK=true)
+            ask='wget -qO- 127.0.0.1:3000/api/healthz | grep "\"status\": \"pass\""' ;;
+        registry) image=library/registry:3
+            ask='wget -qO- 127.0.0.1:5000/v2/' ;;
+        haproxy) image=library/haproxy:3-alpine words=(-- sh -c 'printf "defaults\n mode http\n timeout client 5s\n timeout server 5s\n timeout connect 5s\nfrontend a\n bind :8080\n http-request return status 200 content-type text/plain string ok\n" > /tmp/c && exec haproxy -W -db -f /tmp/c')
+            ask='wget -qO- 127.0.0.1:8080' ;;
+        node) image=library/node:24-alpine words=(-- node -e "$service")
+            ask=$check ;;
+        *) refuse "there is no service $1 here" ;;
+    esac
+}
+
+# What a machine holds: free memory in kB, processes, bytes on its disk, and
+# what its kernel complained of.
+holds='echo "$(sed -n "s/^MemAvailable: *\([0-9]*\).*/\1/p" /proc/meminfo) $(ls -d /proc/[0-9]* | wc -l) $(df -k / | tail -1 | tr -s " " | cut -d" " -f3) $(cut -d" " -f1 /proc/uptime) $(date +%s)"; dmesg 2>/dev/null | grep -iE "error|stall|lockup|oom|blocked|unstable" | tail -3'
+
+trap tidy EXIT
+mkdir -p "$out"
+net=$(network originals)
+for name; do
+    say "$name"
+    of "$name"
+    disk=$(vx disk from-image "docker.io/$image" $(named disk "image-$name") --json | field id)
+    timeout 400 vx disk wait "$disk" > /dev/null
+    made=$(machine "$name" "$disk" --cpus 1 --memory "$memory" --net "eth0=$net" "${words[@]}")
+    latest=$((SECONDS + until))
+    until said=$(inside "$made" sh -c "$ask" 2>&1); do
+        [ $SECONDS -lt $latest ] || { echo "$said"; vx machine logs "$made" --tail 30; exit 1; }
+        sleep 2
+    done
+    echo "at first: $said"
+    sleep 30
+    before=$SECONDS
+    code=0
+    timeout -k 10 1200 "$later" fork "$name" --to 25d --ask "$ask" || code=$?
+    echo "later fork ended with $code after $((SECONDS - before)) s"
+    fork=$(vx machine list --json | python3 -c '
+import json, sys
+print(*(one["id"] for one in json.load(sys.stdin)["machines"] if one["name"].startswith("later-") and one["name"].endswith("-25d")))')
+    echo "original holds: $(inside "$made" sh -c "$holds")"
+    [ -n "$fork" ] || continue
+    echo "+25d holds: $(inside "$fork" sh -c "$holds")"
+    before=$SECONDS
+    code=0
+    timeout -k 10 1200 "$later" skip "$fork" --for 25d --steps 400s || code=$?
+    echo "later skip ended with $code after $((SECONDS - before)) s"
+    code=0
+    said=$(limit=60 inside "$fork" sh -c "$ask" 2>&1) || code=$?
+    echo "+50d: the check ended with $code: $said"
+    echo "+50d holds: $(inside "$fork" sh -c "$holds")"
+    echo "original: $(inside "$made" sh -c "$ask" 2>&1 | tail -3)"
+    vx machine logs "$fork" --tail 15 2>&1 | cut -c1-300 || true
+done

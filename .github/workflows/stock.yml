@@ -1,0 +1,25 @@
+# Takes services as they come 25 and 50 days ahead.
+name: stock
+on:
+  push:
+    branches: [wip-stock]
+permissions:
+  contents: read
+jobs:
+  stock:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [redis, valkey, postgres, mariadb, mysql, mongo, rabbitmq, nats, nginx, httpd, memcached, traefik, caddy, caddy-tls, vault, consul, prometheus, grafana, gitea, registry, haproxy, node]
+    env:
+      GH_TOKEN: ${{ github.token }}
+      LAB: /home/runner/later-virtax
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./try --install > /tmp/try.txt 2>&1 || { tail -40 /tmp/try.txt; exit 1; }
+      - run: prove/stock out ${{ matrix.name }}
