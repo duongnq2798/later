@@ -53,7 +53,8 @@ def row(group, cpus, maker=AMD, round_=1, cores=4):
     figures, wrong = judge.verdict(group, copy.deepcopy(SAMPLES[group, cpus]), cpus, maker, BARS, cores)
     assert not wrong, wrong
     link = f"https://run/{round_}"
-    return judge.row(group, round_, cpus, True, "", figures, CPU[maker], cores) | {"vmm": PRESENT, "run": link}
+    made = judge.row(group, round_, cpus, True, "", figures, CPU[maker], cores)
+    return made | {"virtax": None, "vmm": PRESENT, "run": link}
 
 
 def failed(one, why, **figures):
@@ -112,6 +113,8 @@ class Table(unittest.TestCase):
         said = self.written(*rows)
         for one in ("no words", "not seen", ": none", "not known", "not right"):
             self.assertNotIn(one, said)
+        # The name of a figure that has no words.
+        self.assertNotRegex(said, r"`\w+`: ")
         self.assertEqual(said.count("<br>AMD: 1 of 1<br>Intel: 1 of 1 |"), len(SAMPLES))
         faults = {("odd", "broken")}
         for group, sizes in judge.RUNS.items():
@@ -126,6 +129,10 @@ class Table(unittest.TestCase):
         for line in self.written(row("clocks", 2)).splitlines():
             if line.startswith("|"):
                 self.assertEqual(line.count("|"), 5, line)
+        # What is to be read as one does not break in a narrow cell.
+        self.assertIn("**1&nbsp;of&nbsp;1**<br>AMD:&nbsp;1&nbsp;of&nbsp;1<br>", self.text())
+        self.assertIn("disk reads over 10 ms: **0** (max&nbsp;1)", self.text())
+        self.assertIn("half of the timers late by: **20.1&nbsp;ms** (min&nbsp;10&nbsp;ms)", self.text())
 
     def test_the_worst_round_is_shown_beside_the_bar(self):
         slow, fast = row("speed", 1), row("speed", 1, INTEL, 2)
@@ -152,6 +159,8 @@ class Table(unittest.TestCase):
         for (group, _), (_, figures) in table.GROUPS.items():
             for _, key, *path in figures:
                 bar = judge.bars_of(group, BARS)
+                if not path:
+                    continue
                 for name in (*path, key):
                     bar = bar[name]
                 for side in (ROUND_CEILING, ROUND_FLOOR):
@@ -165,12 +174,16 @@ class Table(unittest.TestCase):
         self.assertIn("\n- **disks**, 1 processor, [round 2](https://run/2), Intel: right: lost\\_rows is 3, ", said)
         self.assertIn(" is \\`right\\` \\| and more\n", said)
 
+    def test_no_reason_pushes_out_the_next(self):
+        why = f"stock: it does not say 'x': {'a' * 400}; originals: silent is 3, at most 0 is right"
+        self.assertIn(f"{why}\n", self.written(failed(row("odd", 1), why)))
+
     def test_a_round_whose_job_died_counts_also_when_it_does_not_know_its_vmm(self):
         lost = died(row("days", 1, round_=3)) | {"vmm": None}
         cells = self.line("**days**", row("days", 1), died(row("days", 1, round_=2)), lost)
         self.assertEqual(cells[1], "**1 of 3**<br>AMD: 1 of 1<br>Intel: none<br>processor not known: 0 of 2")
         self.assertIn("rounds that left no figures: 2", cells[2])
-        self.assertIn("**1 of 3**", self.line(PAUSED)[3])
+        self.assertEqual(self.line(PAUSED)[3], "**1 of 3**<br>2 without a result")
 
     def test_what_was_skipped_is_no_failure(self):
         skipped = died(row("days", 1, round_=2)) | {"pass": None, "why": "skipped: not a processor of GenuineIntel"}
@@ -178,6 +191,11 @@ class Table(unittest.TestCase):
         self.assertIn("**1 of 1**<br>AMD: 1 of 1<br>Intel: none", said)
         self.assertIn("another maker than was asked for: 1.", said)
         self.assertNotIn("not right", said)
+        # Its rows are there, and those of another group are not.
+        self.assertEqual(self.line("**days**", skipped)[1], "**none that counts**")
+        self.assertEqual(self.line("**speed**")[1], "**none in results/**")
+        sign = "its date fell back by: not seen (min 86,000 s)"
+        self.assertEqual(self.line(PAUSED)[2:], [sign, "**none that counts**"])
 
     def test_rounds_of_before_are_set_aside_and_counted(self):
         lacks_a_run = row("days", 1)
@@ -188,9 +206,8 @@ class Table(unittest.TestCase):
             row("days", 1) | {"vmm": None},
             lacks_a_run,
         )
-        self.assertIn("another virtax-vmm: 4, and 1 of them were not right.", said)
-        self.assertIn("Any other has the host's. | **none that counts** |  |  |", said)
-        self.assertIn("**none in results/**", self.line("**speed**")[1])
+        self.assertIn("another virtax: 4, and 1 of them were not right.", said)
+        self.assertIn("has the host's. | **none that counts** |  |  |", said)
         self.assertIn("**none that counts**", self.line(PAUSED)[3])
 
     def test_the_same_line_in_two_files_counts_once(self):
@@ -203,8 +220,31 @@ class Table(unittest.TestCase):
         there["why"] = "only measured here: late_share, sleepers_late_share"
         here["figures"]["right"]["late_share"], there["figures"]["right"]["late_share"] = 0.002, 0.03
         worst = self.line("**clocks**, 2", here, there)[2]
-        self.assertIn("timers lost, or 1 ms late or more: **0.2%** (max 1%); only measured on Intel: **3%**<br>", worst)
+        late = "timers lost, or 1 ms late or more"
+        self.assertIn(f"{late}: **0.2%** (max 1%); on Intel it has no bar, and was **3%**<br>", worst)
         self.assertIn("timers lost: **0** (max 0)<br>", worst)
+        worst = self.line("**clocks**, 2", there)[2]
+        self.assertIn(f"{late}: on Intel it has no bar, and was **3%**<br>", worst)
+
+    def test_what_the_capture_itself_costs_is_shown_without_a_bar(self):
+        slow, fast = row("serving", 1), row("serving", 1, INTEL, 2)
+        slow["figures"]["captured"] |= {"clock_moved_ms": 55.497, "late_most_ms": 168.329}
+        slow["figures"]["copies-4"]["clock_moved_ms"] = 4.927
+        worst = self.line("**serving**", slow, fast)[2]
+        self.assertIn("while copies are skipped, its clock moved by: **4.93 ms** (max 5 ms)<br>", worst)
+        self.assertIn("while it was captured, its clock moved by: **55.5 ms** (no bar)<br>", worst)
+        self.assertIn("while it was captured, the slowest answer took: **169 ms** (no bar)", worst)
+
+    def test_the_odd_cases_are_counted_and_not_the_looks_at_the_originals(self):
+        less = failed(row("odd", 1, round_=2), "stock proves nothing: x")
+        del less["figures"]["stock"]
+        self.assertTrue(self.line("**odd**, 1", row("odd", 1))[2].startswith("cases tried: **22**<br>"))
+        self.assertTrue(self.line("**odd**, 1", row("odd", 1), less)[2].startswith("cases tried: **21**<br>"))
+        lost = died(row("odd", 2, round_=2))
+        self.assertEqual(
+            self.line("**odd**, 2", row("odd", 2), lost)[2], "cases tried: **2**<br>rounds that left no figures: 1"
+        )
+        self.assertEqual(self.line("**odd**, 2", lost)[2], "rounds that left no figures: 1")
 
     def test_runs_that_were_not_made_for_lack_of_cores_are_named(self):
         few = row("serving", 1, cores=2) | {"why": "not run on 2 cores: copies-2, copies-4"}
@@ -223,6 +263,11 @@ class Table(unittest.TestCase):
         self.assertIn("timers lost, or 1 ms late or more: **10%** (min 90%)", missed[2])
         self.assertEqual(cell("fault-overshoot proves nothing: nothing was skipped")[3], "**1 of 2**")
         self.assertEqual(cell("right: early is 1, at most 0 is right")[3], "**2 of 2**")
+        # The judge need not have said it: the figure beside it does.
+        self.assertEqual(cell("", **{"fault-overshoot": {"late_median_ns": 9999999}})[3], "**1 of 2**")
+        lacks_it = row("clocks", 1)
+        del lacks_it["figures"]["fault-overshoot"]["late_share"]
+        self.assertEqual(self.line("clocks | Each hop goes", lacks_it)[3], "**0 of 1**")
 
     def test_a_group_that_the_program_does_not_know_is_shown_as_that(self):
         typo = died(row("days", 1)) | {"group": "dys", "cpus": None, "bars": None}
@@ -239,7 +284,7 @@ class Table(unittest.TestCase):
                 said = table.written([found], {PRESENT: "0.1.17"}, bars).replace("&nbsp;", " ")
         self.assertIn(f"| **find**, 1 processor<br>{NO_WORDS}. | **1 of 1**<br>", said)
         self.assertIn("| find | `fault-deaf`: tools/table has no words for this fault yet. |", said)
-        self.assertIn("| `heard_s`: **7.12** (min 5) | **1 of 1** |", said)
+        self.assertIn("| `heard_s`: **7.12 s** (min 5 s) | **1 of 1** |", said)
 
     def test_with_two_releases_of_virtax_each_has_its_count(self):
         self.lock("vmm/0.1.18.lock", NEXT, "0.1.18")
@@ -248,6 +293,18 @@ class Table(unittest.TestCase):
         rounds = self.line("**days**", row("days", 1), newer, lost)[1]
         self.assertTrue(rounds.startswith("**2 of 3**<br>"), rounds)
         self.assertTrue(rounds.endswith("<br>virtax 0.1.18: 1 of 2<br>virtax 0.1.17: 1 of 1"), rounds)
+
+    def test_a_vmm_counts_only_on_the_virtax_that_it_is_for(self):
+        there = row("days", 1) | {"virtax": "0.1.18"}
+        aside = "another virtax: 3, and 2 of them were not right."
+        for _ in range(2):
+            # Nor does what failed on a virtax that no lock is for.
+            lost = died(there) | {"virtax": "0.1.19", "vmm": None}
+            self.assertIn(aside, self.written(there, failed(there, "x"), lost))
+            self.assertEqual(self.line("**days**")[1], "**none that counts**")
+            self.lock("vmm/0.1.18.lock", NEXT, "0.1.18")
+        self.assertIn("**1 of 1**", self.line("**days**", there | {"vmm": NEXT})[1])
+        self.assertIn("**1 of 1**", self.line("**days**", there | {"virtax": "0.1.17"})[1])
 
     def test_a_round_on_a_server_of_one_s_own_leads_to_its_file(self):
         self.assertEqual(self.line("**days**", row("days", 1) | {"run": None})[3], "[1](results/7-1.jsonl)")
@@ -261,9 +318,10 @@ class Table(unittest.TestCase):
         self.assertEqual(self.text(), right)
 
         # A figure is made better, a failure is taken away, and the vmm is another.
-        better = right.replace("**1 of 2**", "**2 of 2**")
+        better = right.replace("**1&nbsp;of&nbsp;2**", "**2&nbsp;of&nbsp;2**")
+        self.assertNotEqual(better, right)
         self.put("README.md", better)
-        self.assertIn("**1 of 2**", self.refuses("tools/table writes it anew", args=["--check"]))
+        self.assertIn("**1&nbsp;of&nbsp;2**", self.refuses("tools/table writes it anew", args=["--check"]))
         self.assertEqual(self.text(), better)
         self.put("README.md", right)
         self.results(rows[0])
@@ -276,6 +334,11 @@ class Table(unittest.TestCase):
         self.refuses("there are no rows in results/", args=["--check"])
         self.put("results/7-1.jsonl", '{"group": "da')
         self.refuses("results/7-1.jsonl cannot be read")
+        fast = row("speed", 1)
+        for none in (float("nan"), float("inf")):
+            fast["figures"]["node"]["times"] = none
+            self.results(row("speed", 1), fast)
+            self.refuses("results/7-1.jsonl cannot be read", "is no figure")
         self.results(row("days", 1))
         self.refuses("tools/table --check", args=["--chek"])
         (self.root / "vmm.lock").unlink()
