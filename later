@@ -997,9 +997,9 @@ def exit_code(outcomes, asked_for):
 # halved. What is left is for the layers that the machine has already.
 LEGS = 40
 # A point is taken so long before the check that shows it to be good, and as much
-# longer as a check takes. Of one taken after its check nobody could tell whether
-# the machine had failed in between; and a copy has time to start and be seen
-# well before it fails.
+# longer as the two of them take. Of one taken after its check nobody could tell
+# whether the machine had failed in between; and a copy has time to start and be
+# seen well before it fails.
 LEAD = 10 * S
 # What late timers did on the way to a point, or did not do, is in all that goes on
 # from there, and moves what a service does by a timer of its own. So strides only
@@ -1102,8 +1102,10 @@ class Finder:
         show.head()
         good = self.attempt(None)
         if not good.passed:
-            raise Unproven(f"it fails in the first seconds already, before any point is known to be good: {good.why}")
-        self.lead += good.last.moment.at - good.began.at
+            raise Unproven(
+                f"it fails already by +{self.not_before(good.over.at)}, before any point is known to be good: {good.why}"
+            )
+        self.lead += good.last.moment.at - self.good.look.moment.at
         # A copy is so far on when its check has ended, and one that is to be asked
         # sooner would be asked too late, and not at the time that its row names.
         needs = ((good.last.moment.at - self.began) // S + 2) * S
