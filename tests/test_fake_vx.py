@@ -494,6 +494,22 @@ class Machines(Fake):
             ["0000000000000000FFFF00000200400A:1F90", "0000000000000000FFFF00000100007F:C738", "01"],
         ])
 
+    def test_machines_live_a_little_at_each_command(self):
+        """With it a test knows the clocks, and that they do not stand still."""
+        self.play(still=True, lives=0.25, machines={"web": {"service": [{"at": 61, "does": "exits"}]}})
+        web = self.web()["id"]
+        self.assertEqual([self.look(web)["uptime"] for _ in range(2)], [60.5, 60.75])
+        self.assertEqual(self.did("machine", "get", web)["phase"], "stopped")
+
+    def test_a_check_that_fails_from_a_date_on(self):
+        self.play(still=True)
+        fork = self.fork()
+        date = self.look(fork)["date"] + DAY
+        self.play(still=True, machines={"later-*": {"check": [{"dated": date, "code": 1}]}})
+        for span, code in ((DAY - 1, 0), (1, 1)):
+            self.assertEqual(self.last(fork, span)[0], "THERE")
+            self.assertEqual(self.ask(fork).code, code)
+
     def test_what_the_little_shell_knows(self):
         web = self.web()["id"]
         ran = self.ask(web, "sh", "-c", "echo a  'b c'\ncat /proc/none 2>/dev/null; cat /proc/no && true; frob /proc/1")
@@ -641,6 +657,18 @@ class Copies(Fake):
         self.assertNotIn("waiting", self.did("point", "get", point))
         self.did("point", "remove", point)
         self.assertNotIn("waiting", self.web())
+
+    def test_a_machine_whose_memory_has_as_many_layers_as_it_may(self):
+        """A point adds one, and a copy goes on with those of its point."""
+        self.play(originals=[{"layers": 62}])
+        fork = self.fork()
+        self.did("point", "wait", self.did("machine", "capture", fork)["id"])
+        point = self.did("machine", "capture", fork)["id"]
+        time.sleep(0.2)
+        waiting = self.did("machine", "get", fork)["waiting"]
+        self.assertTrue(waiting.startswith(f"its capture as point {point} has not gone through yet, and is tried again: "))
+        self.assertIn("has 64 layers, as many as a region may have", waiting)
+        self.assertFalse(self.did("point", "get", point)["ready"])
 
     def test_a_point_that_fails(self):
         self.play(machines={"web": {"capture": "fails"}})
@@ -902,6 +930,11 @@ class Scenarios(Fake):
         self.assertEqual(last["words"][:2], ["machine", "remove"])
         self.assertEqual({key: last[key] for key in last if key not in ("words", "session")},
                          {"machines": 1, "running": 1, "points": 1, "disks": 1, "networks": 2})
+
+    def test_the_log_has_what_was_asked_of_a_trip(self):
+        self.last(self.fork(), 1000, 400)
+        asked = self.all()["log"][-1]["asked"]
+        self.assertEqual((asked["span_ns"], asked["stride_ns"], asked["within_ms"]), (1000 * S, 400 * S, 60000))
 
     def test_nodes_and_host_services(self):
         self.play(node={"cpus": 64}, hostServices=["proxy"])
