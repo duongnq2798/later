@@ -300,6 +300,7 @@ def verdict(group, runs, cpus, maker, bars):
             wrong.append(f"{name} proves nothing: {why}")
         except KeyError as lacking:
             wrong.append(f"{name} proves nothing: its report lacks {lacking}")
+    # A sign that was there already does not show what was planted after it.
     for before, name in zip(SPOILT, SPOILT[1:]):
         if before in figures and name in figures:
             signs = bars[group]["caught when at least"][name]
