@@ -470,6 +470,8 @@ class Machines(Fake):
         self.assertEqual((fork["boot"], fork["start"], fork["name"]), (web["boot"], web["start"], "later-1"))
         self.assertGreaterEqual(fork["uptime"], web["uptime"])
         self.assertLess(abs(fork["date"] - time.time()), 30)
+        self.play(machines={"later-2": {"start_off": -DAY}})
+        self.assertLess(abs(self.look(self.fork("later-2"))["date"] + DAY - time.time()), 60)
 
     def test_the_first_process_may_have_spaces_in_its_name(self):
         self.play(machines={"web": {"process": "npm start"}})
@@ -666,7 +668,7 @@ class Copies(Fake):
         point = self.did("machine", "capture", fork)["id"]
         time.sleep(0.2)
         waiting = self.did("machine", "get", fork)["waiting"]
-        self.assertTrue(waiting.startswith(f"its capture as point {point} has not gone through yet, and is tried again: "))
+        self.assertIn(f"its capture as point {point} has not gone through yet, and is tried again: ", waiting)
         self.assertIn("has 64 layers, as many as a region may have", waiting)
         self.assertFalse(self.did("point", "get", point)["ready"])
 

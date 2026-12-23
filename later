@@ -914,7 +914,7 @@ def search(good, bad, probe, exact_below_ns, stop_ns):
     if good.passed:
         late, bad = bad, probe(bad.over.at, True)
         if bad.passed:
-            raise Unproven(f"only when timers fire late: it failed at +{late.to}, and passes when that is gone exactly")
+            raise Unproven(f"only when timers fire late: it failed at +{late.to}, and passes there by an exact way")
     else:
         good, bad = start, good
     before = None
@@ -948,7 +948,9 @@ class Finder:
         self.good = self.next = None
         # The copy that passed and can go on, and whether it went by strides since the good point.
         self.live, self.strode = None, False
-        # Their uptime on day 0.
+        # Whether timers fired late on the way from day 0 to the good point.
+        self.late = False
+        # The uptime of all copies on day 0.
         self.began = 0
         self.copies = self.others = 0
 
@@ -983,19 +985,18 @@ class Finder:
             failed += not tried.passed and tried.over.at > good.began.at
         point, look, _ = self.good
         at, to = self.ahead(good.began.at), self.ahead(bad.over.at + S // 10 - 1)
-        show.note(
-            f"The check begins to fail between +{at} and +{to}, in {failed} of 3 tries:\n"
-            f"  passed at +{at}: {clocks(good.began)}\n"
-            f"  failed at +{to}: {clocks(bad.over)}: {bad.why}\n"
-            "This is when the check begins to fail: the fault itself may be older. What had passed again by the end of a"
-            " leg was not seen, and on the way to the first of these ends timers may have fired late."
-        )
+        late = f" Up to the last good point timers fired up to {STRIDE // S} s late, which may have a part in it."
         disks = {disk["name"]: disk["name"].upper() for disk in point["disks"]}
         show.note("\n".join([
-            f"The last good point is {point['name']}, {(good.began.at - look.moment.at) // S} s before that:"
-            f" {removes(self.asked)} removes it. A machine goes on from it by these, each with the ids of what those"
-            " before it made:",
-            "  vx network create  # NETWORK",
+            f"The check begins to fail between +{at} and +{to}, in {failed} of 3 tries:",
+            f"  passed at +{at}: {clocks(good.began)}",
+            f"  failed at +{to}: {clocks(bad.over)}: {bad.why}",
+            "This is when the check begins to fail: the fault itself may be older. What passed again by the end of a"
+            f" leg was not seen.{late if self.late else ''}",
+            f"The last good point is {point['name']}, {(good.began.at - look.moment.at) // S} s before the check that"
+            f" passed; {removes(self.asked)} removes it. These make a machine that goes on from it, each with the ids"
+            " that those before it say:",
+            *([] if netless(self.machine) else ["  vx network create  # NETWORK"]),
             *(f"  vx disk copy {disk['disk']}  # {disks[disk['name']]}" for disk in point["disks"]),
             f"  vx machine create {shlex.join(goes_on(point, disks, 'NETWORK'))}",
         ]))
@@ -1017,7 +1018,9 @@ class Finder:
         return {"passed": 0, "failed": 1, "unproven": 3}[verdict]
 
     def tell(self, verdict, why, good=None, bad=None, failed=None):
-        """Gives the one JSON object that there is of a find."""
+        """With --json, prints the one object that there is of a find."""
+        if not self.show.json:
+            return
 
         def end(moment):
             return {"ahead": self.ahead(moment.at), "uptime_s": moment.at / S, "date_inside": date_word(moment.date)}
@@ -1028,10 +1031,9 @@ class Finder:
             "until": spoken(self.asked.until), "every": spoken(self.asked.every),
             "passed_at": good and end(good.began), "failed_at": bad and end(bad.over),
             "point": kept and {"id": kept["id"], "name": kept["name"], **end(self.good.look.moment)},
-            "connections_lost": self.others,
+            "timers_late_before_point": bool(kept) and self.late, "connections_lost": self.others,
         }
-        if self.show.json:
-            print(json.dumps(document), flush=True)
+        print(json.dumps(document), flush=True)
 
     def ahead(self, at, of=S // 10):
         """How far ahead of day 0 an uptime is, in whole tenths of a second."""
@@ -1074,7 +1076,7 @@ class Finder:
         if not outcome.passed:
             self.live = None
         elif self.next:
-            self.good, self.strode = self.next, False
+            self.good, self.late, self.strode = self.next, self.late or self.strode, False
         self.next = None
         self.tidy()
         return outcome

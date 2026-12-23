@@ -65,6 +65,7 @@ Of a machine:
                 other, and the state when that is not 01
   start         as a copy it "runs"; or "waits" for room, "hangs", "ends" at
                 once, or is "called off"
+  start_off     as a copy, how far its date is off when it starts
   capture       a point of it is "kept"; or "waits" for room, "fails", or the
                 machine "ends" before it is kept
   start_takes, stop_takes, capture_takes    0.1 unless given
@@ -573,7 +574,8 @@ class Cluster:
         else:
             guest = self.guests[id]
             # One that was never skipped is given the host's time.
-            guest |= {"at": self.now, "date": guest["date"] if guest["ahead"] else self.now}
+            off = int(self.how(id).get("start_off", 0) * S)
+            guest |= {"at": self.now, "date": (guest["date"] if guest["ahead"] else self.now) + off}
             machine["phase"] = "running"
             del machine["from"]
             if self.how(id).get("start") == "ends":
@@ -1406,8 +1408,8 @@ def run(cluster, words, out):
 KEYS = {
     "scenario": "originals still lives node hostServices commands machines",
     "commands": "words times delay refuse linger cut without exit",
-    "machines": "patched lacks warns process listens connections start capture start_takes stop_takes capture_takes"
-    " service once_ended check trips",
+    "machines": "patched lacks warns process listens connections start start_off capture start_takes stop_takes"
+    " capture_takes service once_ended check trips",
     "service": "at does strode",
     "check": "ask from dated strode times says errors size code signal takes hangs does unbegun looks",
     "trips": "from strode times gets says every end why last does does_after date uptime",
