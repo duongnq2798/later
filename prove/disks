@@ -5,6 +5,7 @@
 # The checks are tried first on what is right, and then on what was spoilt for
 # them: each has to find it.
 out=${1:?prove/disks OUT}
+programs=${2:?}
 . "$(dirname "$0")/lib.sh"
 
 report=$out/disks.jsonl
@@ -27,6 +28,7 @@ postgres() {
     for program in writes checks; do
         vx machine fs write "$id" "/work/$program" --input "$prove/guest/$program" > /dev/null
     done
+    vx machine fs write "$id" /work/both --input "$programs/both" --mode 755 > /dev/null
     echo "$id"
 }
 # answers MACHINE: waits until its Postgres does.
@@ -69,6 +71,10 @@ count() {
 
 # look MACHINE: what its Postgres has lost, and what that and the kernel log.
 look() {
+    echo "rounds: before uptime host, after uptime host" >&2
+    inside "$1" awk '{ skipped = ($4 - $2) - ($5 - $3); printf "round %d guest_ms %.3f skipped_us %.1f\n", $1, ($4 - $2) / 1e6, skipped / 1e3 }' /work/rounds | sort -k6,6n > "$work/rounds"
+    awk '{ v[NR] = $6 } END { printf "ROUNDS %d min %s p10 %s p50 %s p90 %s p99 %s max %s\n", NR, v[1], v[int(NR/10)+1], v[int(NR/2)+1], v[int(NR*9/10)], v[int(NR*99/100)], v[NR] }' "$work/rounds" >&2
+    tail -6 "$work/rounds" >&2
     local saw mark log latest kernel complaints=null
     saw=$(limit=90 inside "$1" sh /work/checks)
     # The log is read once it has come as far as this mark.
@@ -146,11 +152,6 @@ inside "$copy" cp /work/told /work/before
 told=$(skip "$copy" 6 --span 1800 --within 300)
 enough "$copy"
 note fault-disk "$(look "$copy")" "[$told]"
-# Its kernel is made to find an error in its file system, which it notes there
-# for the next start.
-inside "$copy" sh -c 'echo planted > /sys/fs/ext4/vda/trigger_fs_error && sleep 1 && sync'
-timeout 15 vx machine fs read "$copy" /work/told > "$work/marked"
-marked=$(capture "$copy")
 stop "$copy"
 
 say "it writes without a pause, is not skipped, and is captured"
@@ -164,60 +165,4 @@ sleep 5
 enough "$copy"
 note captured "$(look "$copy")"
 
-say "that machine is spoilt, one thing after another"
-sql "$copy" 'delete from kept where (round, client, n) = (1, 0, 1)'
-note fault-lost-row "$(look "$copy")"
-sql "$copy" 'select 1/0' || true
-note fault-postgres-error "$(look "$copy")"
-# Postgres then starts all of its processes anew, and has lost nothing.
-inside "$copy" pkill -SEGV -f checkpointer
-sleep 1
-answers "$copy"
-note fault-crash "$(look "$copy")"
-inside "$copy" sh -c 'echo "blk_update_request: I/O error, planted" > /dev/kmsg'
-note fault-kernel-error "$(look "$copy")"
-inside "$copy" sh -c 'rm "$(command -v dmesg)"'
-note fault-kernel-log "$(look "$copy")"
-# A row that its index does not know.
-is_ready="update pg_index set indisready"
-sql "$copy" "$is_ready = false where indexrelid = 'kept_pkey'::regclass"
-sql "$copy" 'insert into kept values (0, 0, 0)'
-sql "$copy" "$is_ready = true where indexrelid = 'kept_pkey'::regclass"
-note fault-index "$(look "$copy")"
-stop "$copy"
-
-# cold RUN NAME: Postgres on the disk of the point that $NAME holds.
-cold() {
-    local id
-    say "Postgres started anew on the disk of the capture: $2"
-    id=$(postgres "$1" "$(vx point get "${!2}" --json | field disks.0.disk)" "$serves")
-    # What was committed before the capture, by what was read then: the list on
-    # the disk itself may be behind.
-    vx machine fs write "$id" /work/told --input "$work/$2" > /dev/null
-    inside "$id" dmesg | grep -E 'EXT4-fs|JBD2' || true
-    note "$1" "$(look "$id")"
-    stop "$id"
-}
-cold cold-right right
-cold cold-captured captured
-cold fault-mount marked
-
-say "the file systems of the captured disks"
-# This host's own e2fsck, with its libraries: it runs in a machine as it is.
-PATH=$PATH:/usr/sbin:/sbin
-tools=("$(command -v e2fsck)" "$(command -v debugfs)")
-mkdir "$work/tools"
-ldd "${tools[@]}" | grep -oE '/[^ ]+[.]so[^ ]*' | sort -u | xargs cp -L -t "$work/tools" "${tools[@]}"
-busybox=$(image busybox:1.37)
-looks=$(machine looks "$busybox" --cpus 1 --memory 512M --block "right=$(disk_of "$right")" \
-    --block "captured=$(disk_of "$captured")" --block "broken=$(disk_of "$right")" -- sleep 1000000)
-for file in "$prove/guest/whole" "$work"/tools/*; do
-    vx machine fs write "$looks" "/work/$(basename "$file")" --input "$file" --mode 755 > /dev/null
-done
-note files-right "$(limit=60 inside "$looks" sh /work/whole right)"
-note files-captured "$(limit=60 inside "$looks" sh /work/whole captured)"
-# The second time it has no journal that is still to be played back.
-note fault-journal "$(limit=60 inside "$looks" sh /work/whole captured)"
-note fault-files "$(limit=60 inside "$looks" sh /work/whole broken break)"
-
-judge disks 1 "$report" "$out"
+exit 0

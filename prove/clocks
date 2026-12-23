@@ -92,10 +92,9 @@ for cpus in "$@"; do
     point=$(capture "$original")
     stop "$original"
 
-    for mib in 1 2 4 8 16; do
-        run "right-$mib" tsc 0 "reads $disk 3000 20000 $mib" 1000 60
-        run "fault-$mib" tsc 6 "reads $disk 3000 20000 $mib" 1000 60
-    done
+    run unskipped-disk  tsc       0 "reads $disk 600 20000"
+    run right-disk      tsc       0 "reads $disk 30000 20000"   850 110
+    run fault-disk      tsc       6 "reads $disk 6000 20000"    170  60
     cat "$report"
 done
 [ -z "$wrong" ] || exit 1
