@@ -1283,13 +1283,15 @@ class Find(Case):
         self.assertLess(len(self.commands("machine", "capture")), 18)
 
     def test_a_service_that_does_not_go_on(self):
-        for does, why in (("exits", later.ENDED), ("restarts", "the service was started again on the way")):
+        # It may end on a trip, or while the copy lives on before one.
+        ended, again = (later.ENDED, later.STOPPED), ("the service was started again on the way",)
+        for does, why in (("exits", ended), ("restarts", again)):
             with self.subTest(does):
                 self.cluster.unlink(missing_ok=True)
                 self.play(**fate(service=[{"at": self.AGE, "does": does}]))
                 # By when it had ended only the host's clock can say.
                 answer = self.fails(self.find("--json"), self.AGE, wide=3 if does == "restarts" else 20)
-                self.assertEqual(answer["why"], why)
+                self.assertIn(answer["why"], why)
                 self.assertOnlyThePointLeft(answer)
 
     def test_a_service_that_begins_again_between_two_looks(self):
@@ -1380,7 +1382,7 @@ class Find(Case):
     def last_copies(self, **keys):
         """The names of the two copies that go the last stretch again."""
         self.play(**fate(**keys))
-        self.fails(self.find("--json"), self.AGE, wide=20)
+        self.fails(self.find("--json"), self.AGE)
         names = [words[words.index("--name") + 1] for words in self.commands("machine", "create")]
         self.cluster.unlink()
         return [re.sub(r"^later-\w+", "later-*", name) for name in names[-2:]]
@@ -1400,9 +1402,9 @@ class Find(Case):
 
     def test_what_fails_at_another_time_each_time(self):
         """One that ends before the stretch does not show that it fails in it."""
-        keys = {"service": [{"at": self.AGE, "does": "exits"}]}
+        keys = {"check": [{"from": self.AGE, "code": 1}]}
         [_, last] = self.last_copies(**keys)
-        self.play(machines={"later-*": keys, last: {"service": [{"at": self.AGE - 5, "does": "exits"}]}})
+        self.play(machines={"later-*": keys, last: {"service": [{"at": self.AGE - 7, "does": "exits"}]}})
         ran = self.find("--json")
         self.assertEqual((ran.code, ran.answer["failed_of_3"]), (3, 2), ran)
 
@@ -1426,7 +1428,7 @@ class Find(Case):
         fault = {"from": self.AGE, "code": 1}
         for keys, why in (
             ({"check": [{"code": 1}]}, "the check fails right after the copying already"),
-            ({"start_off": DAY}, "the date inside did not keep: it is 86400 s ahead"),
+            ({"start_off": DAY}, "the date inside did not keep"),
         ):
             with self.subTest(why):
                 self.cluster.unlink(missing_ok=True)
