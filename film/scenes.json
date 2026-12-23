@@ -4,7 +4,7 @@
   {"say": "later forks the running machine, and only the forks skip time: whenever one sleeps, the vmm moves its TSC, its timers and KVM's clock on together.", "run": "./later fork node-10.8.0 --to 1h,24d21h12m --ask \"$check\"", "hold": 9, "within": 14, "exit": 1},
   {"say": "Node 10.9.0 has that fault mended, and passes after the same steps. The guest's kernel, KVM and the service are as they were.", "run": "./later fork node-10.9.0 --to 1h,24d21h12m --ask \"$check\"", "hold": 6, "within": 8},
   {"say": "It need not be a bug. Vault keeps the passwords of other services. Somebody logs in to today's Vault once: by its defaults that is good for 32 days.", "run": "film/login", "hold": 4, "within": 1},
-  {"say": "later find is not told that. A copy goes on by 5 days at a time until the check fails. Then those 5 days are halved, until a second is left.", "run": "./later find vault --until 40d --every 5d --ask 'vault token lookup'", "hold": 13, "within": 38, "exit": 1},
+  {"say": "later find is not told that. It sends copies 5 days farther each time, until the check fails. Then those 5 days are halved, until a second is left.", "run": "./later find vault --until 40d --every 5d --ask 'vault token lookup'", "hold": 13, "within": 38, "exit": 1, "days": 40},
   {"say": "Are the clocks right in there? A program inside looks at them, then at four faults planted in the skipping, and must find each. ./try does the same on your server.", "run": "film/faults", "hold": 10, "within": 22},
   {"say": "later rm takes all of it away. The machines that it came from serve on.", "run": "./later rm node-10.8.0; ./later rm vault", "hold": 4, "within": 2}
 ]

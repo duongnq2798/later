@@ -23,6 +23,8 @@ BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf"
 PLAIN = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 BACK, BAR, TEXT, DIM, GOOD, BAD, SPEED = "#101216", "#1b1f27", "#e6e6e6", "#98a0ad", "#7fd18b", "#ff8a80", "#ffd479"
 LEFT, LINE, TOP = 52, 34, 238
+# Of the line of time, and how many rows of the terminal stand above it.
+AXIS, ABOVE = 966, 18
 # How many seconds the last picture stands.
 LAST = 9
 
@@ -57,14 +59,75 @@ def real(at):
     return stretches[-1][1], 1.0
 
 
+class Track:
+    """The line of time under a find: where it has asked, and between which two of these it goes on."""
+    ROW = re.compile(r"\+(\S+) +\d+ s +\d{4}-\d\d-\d\d \d\d:\d\d:\d\d +(passed|FAILED)")
+    SECONDS = {"d": 86400, "h": 3600, "m": 60, "s": 1}
+
+    def __init__(self, days):
+        self.end, self.passed, self.failed, self.seen = days * 86400, {0.0: "0"}, {}, 0
+        self.window = (0.0, self.end)
+
+    def take(self, lines):
+        """Only the last line may still be on its way."""
+        for line in lines[self.seen:-1]:
+            if told := self.ROW.match(line):
+                at = sum(float(many) * self.SECONDS[unit] for many, unit in re.findall(r"([\d.]+)([dhms])", told[1]))
+                (self.passed if told[2] == "passed" else self.failed)[at] = told[1]
+        self.seen = max(self.seen, len(lines) - 1)
+
+    def ends(self):
+        """The last that passed before the first that failed, and that one, if there is one."""
+        bad = min(self.failed, default=None)
+        return max(at for at in self.passed if bad is None or at < bad), bad
+
+    def move(self):
+        """A picture nearer to where the two ends are."""
+        good, bad = self.ends()
+        aside = (bad - good) * 0.6 if bad is not None else 0
+        to = (good - aside, bad + aside) if bad is not None else (0.0, self.end)
+        self.window = tuple(now + (then - now) * 0.12 for now, then in zip(self.window, to))
+
+    def draw(self, draw):
+        (begin, end), (good, bad) = self.window, self.ends()
+        begins, ends = LEFT + 20, WIDE - LEFT - 20
+
+        def x(at):
+            return min(ends, max(begins, begins + (at - begin) / (end - begin) * (ends - begins)))
+
+        draw.rectangle((0, AXIS - 104, WIDE, HIGH), fill=BAR)
+        draw.line((begins, AXIS, ends, AXIS), fill=DIM, width=6)
+        draw.line((begins, AXIS, x(good), AXIS), fill=GOOD, width=6)
+        if bad is not None:
+            draw.line((x(bad), AXIS, ends, AXIS), fill=BAD, width=6)
+        for ats, colour in ((self.passed, GOOD), (self.failed, BAD)):
+            for at in ats:
+                if begin <= at <= end:
+                    draw.ellipse((x(at) - 11, AXIS - 11, x(at) + 11, AXIS + 11), fill=colour)
+        if bad is None:
+            draw.text((begins, AXIS - 82), f"{self.end // 86400} days ahead: does it ever fail?", font=plain, fill=TEXT)
+        else:
+            draw.text((begins, AXIS - 82), f"it begins to fail within these {wide(bad - good)}", font=plain, fill=SPEED)
+            draw.text((x(good), AXIS + 34), f"+{self.passed[good]}", font=small, fill=GOOD, anchor="mt")
+            draw.text((x(bad), AXIS + 34), f"+{self.failed[bad]}", font=small, fill=BAD, anchor="mt")
+
+
+def wide(seconds):
+    for unit, long in (("days", 86400), ("hours", 3600), ("minutes", 60)):
+        if seconds >= 2 * long:
+            return f"{seconds / long:.0f} {unit}"
+    return f"{seconds:.0f} seconds" if seconds >= 9.5 else f"{seconds:.1f} seconds"
+
+
 class Screen:
     def __init__(self):
-        self.lines, self.say, self.version = [""], "", 0
+        self.lines, self.say, self.version, self.track = [""], "", 0, None
 
     def take(self, row):
         self.version += 1
         if row["kind"] == "scene":
             self.say, self.lines = row["say"], ["$ "]
+            self.track = Track(row["days"]) if row.get("days") else None
         elif row["kind"] == "typed":
             self.lines[-1] += row["text"]
         elif row["kind"] == "run":
@@ -78,6 +141,8 @@ class Screen:
                     self.lines[-1] = ""
                 else:
                     self.lines[-1] += part
+            if self.track:
+                self.track.take(self.lines)
 
     def shown(self):
         """The lines that are to be seen, folded between words, and of each whether it is a command."""
@@ -85,7 +150,7 @@ class Screen:
         for line in self.lines[-ROWS * 2:]:
             folds += [(part, line.startswith("$ ")) for part in
                       textwrap.wrap(line, COLUMNS, subsequent_indent="    ", drop_whitespace=False, replace_whitespace=False) or [""]]
-        return folds[-ROWS:]
+        return folds[-(ABOVE if self.track else ROWS):]
 
 
 mono, bold = ImageFont.truetype(MONO, 27), ImageFont.truetype(BOLD, 27)
@@ -122,9 +187,12 @@ def drawn(screen):
     return image
 
 
-def frame(base, at, fast):
+def frame(base, at, fast, track):
     image = base.copy()
     draw = ImageDraw.Draw(image)
+    if track:
+        track.move()
+        track.draw(draw)
     many, none = bisect.bisect_right(asked_at, at), bisect.bisect_right(failed_at, at)
     draw.text((LEFT, 22), "the original, node-10.8.0:", font=small, fill=DIM)
     draw.text((LEFT + 372, 22), f"asked {many:,} times, answered {many - none:,}", font=small, fill=BAD if none else GOOD)
@@ -174,7 +242,7 @@ for number in range(int(long * A_SECOND)):
         next_row += 1
     if had != screen.version:
         had, base = screen.version, drawn(screen)
-    picture = frame(base, at, fast)
+    picture = frame(base, at, fast, screen.track)
     coder.stdin.write(picture)
     if number % A_SECOND == 0 and number // A_SECOND in stills:
         Image.frombytes("RGB", (WIDE, HIGH), picture).save(out / f"still-{number // A_SECOND:03d}.png")

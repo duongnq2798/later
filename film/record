@@ -52,7 +52,7 @@ def keep_asking(over):
 
 
 def play(scene, note):
-    note(kind="scene", say=scene["say"], within=scene["within"])
+    note(kind="scene", say=scene["say"], within=scene["within"], days=scene.get("days"))
     for letter in scene["run"]:
         note(kind="typed", text=letter)
         time.sleep(TYPED_IN / len(scene["run"]))
