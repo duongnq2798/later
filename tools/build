@@ -22,7 +22,8 @@ if [ ! -d "$tree/.git" ]; then
     # stopped has left is fetched anew.
     fetched=$tree.new
     rm -rf "$fetched"
-    git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 clone -q -c advice.detachedHead=false --depth 1 --branch "v$version" https://github.com/boxd-sh/virtax.git "$fetched/tree"
+    git clone -q -c advice.detachedHead=false -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 \
+        --depth 1 --branch "v$version" https://github.com/boxd-sh/virtax.git "$fetched/tree"
     "$here/tools/patches" apply "$fetched/tree"
     # With .git last, by which the next call knows that all of it is there.
     mv "$fetched/tree/.git" "$fetched/git"
