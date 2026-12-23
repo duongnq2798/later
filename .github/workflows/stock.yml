@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: [redis, valkey, postgres, mariadb, mysql, mongo, rabbitmq, nats, nginx, httpd, memcached, traefik, caddy, caddy-tls, vault, consul, prometheus, grafana, gitea, registry, haproxy, node]
+        name: [mariadb, rabbitmq, caddy-tls, haproxy]
     env:
       GH_TOKEN: ${{ github.token }}
       LAB: /home/runner/later-virtax

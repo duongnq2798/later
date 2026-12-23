@@ -19,13 +19,13 @@ of() {
             ask='n=$(valkey-cli incr asked) && [ "$(valkey-cli get asked)" = "$n" ] && echo "asked $n times"' ;;
         postgres) image=library/postgres:18-alpine memory=1G words=(--env POSTGRES_PASSWORD=idle)
             ask='psql -h 127.0.0.1 -U postgres -qtAc "create table if not exists asked (at timestamptz default now()); insert into asked default values; select count(*), max(at) from asked"' ;;
-        mariadb) image=library/mariadb:12 memory=1G words=(--env MARIADB_ROOT_PASSWORD=idle)
+        mariadb) image=library/mariadb:12 memory=2G words=(--env MARIADB_ROOT_PASSWORD=idle -- sh -c 'docker-entrypoint.sh mariadbd 2>&1 | tee /tmp/log; echo "it ended"; sleep 600')
             ask='mariadb -h 127.0.0.1 -uroot -pidle -Ne "create database if not exists later; create table if not exists later.asked (at timestamp default now()); insert into later.asked values (); select count(*), max(at) from later.asked"' ;;
         mysql) image=library/mysql:9 memory=2G words=(--env MYSQL_ROOT_PASSWORD=idle)
             ask='mysql -h 127.0.0.1 -uroot -pidle -Ne "create database if not exists later; create table if not exists later.asked (at timestamp default now()); insert into later.asked values (); select count(*), max(at) from later.asked" 2>&1 | grep -v "Using a password"' ;;
         mongo) image=library/mongo:8 memory=2G
             ask='mongosh --quiet --eval "db.asked.insertOne({at: new Date()}); db.asked.countDocuments()"' ;;
-        rabbitmq) image=library/rabbitmq:4-alpine memory=1G
+        rabbitmq) image=library/rabbitmq:4-alpine memory=1G words=(--env RABBITMQ_NODENAME=rabbit@localhost)
             ask='rabbitmq-diagnostics -q check_running && rabbitmqctl -q eval "erlang:monotonic_time(second)."' ;;
         nats) image=library/nats:2-alpine words=(-- nats-server --jetstream --http_port 8222)
             ask='wget -qO- 127.0.0.1:8222/healthz' ;;
@@ -40,8 +40,8 @@ of() {
         caddy) image=library/caddy:2-alpine
             ask='wget -qO- 127.0.0.1 | grep "<title>"' ;;
         # Its own authority gives it a certificate for 12 hours, by one for 7 days.
-        caddy-tls) image=library/caddy:2-alpine words=(-- caddy reverse-proxy --from localhost --to 127.0.0.1:2019 --internal-certs)
-            ask='wget --no-check-certificate -qO- https://localhost/config/ > /dev/null && now=$(date +%s) && made=$(stat -c %Y /data/caddy/certificates/local/localhost/localhost.crt) && old=$((now - made)) && echo "certificate made $old s ago" && [ $old -lt 43200 ]' ;;
+        caddy-tls) image=library/caddy:2-alpine words=(-- sh -c 'printf "localhost {\n tls internal\n respond ok\n}\n" > /tmp/c && exec caddy run --adapter caddyfile --config /tmp/c')
+            ask='wget --no-check-certificate -qO- https://localhost/ > /dev/null && now=$(date +%s) && made=$(stat -c %Y /data/caddy/certificates/local/localhost/localhost.crt) && old=$((now - made)) && echo "certificate made $old s ago" && [ $old -lt 43200 ]' ;;
         # A client that has logged in once: its token lives as long as is the default.
         vault) image=hashicorp/vault:latest words=(--env VAULT_DEV_ROOT_TOKEN_ID=root --env VAULT_ADDR=http://127.0.0.1:8200)
             ask='[ -s /tmp/token ] || VAULT_TOKEN=root vault token create -field=token > /tmp/token; VAULT_TOKEN=$(cat /tmp/token) VAULT_ADDR=http://127.0.0.1:8200 vault token lookup 2>&1 | grep -E "^ttl|^expire_time|denied|invalid|rror"; VAULT_TOKEN=$(cat /tmp/token) VAULT_ADDR=http://127.0.0.1:8200 vault token lookup > /dev/null 2>&1' ;;
@@ -55,7 +55,7 @@ of() {
             ask='wget -qO- 127.0.0.1:3000/api/healthz | grep "\"status\": \"pass\""' ;;
         registry) image=library/registry:3
             ask='wget -qO- 127.0.0.1:5000/v2/' ;;
-        haproxy) image=library/haproxy:3-alpine words=(-- sh -c 'printf "defaults\n mode http\n timeout client 5s\n timeout server 5s\n timeout connect 5s\nfrontend a\n bind :8080\n http-request return status 200 content-type text/plain string ok\n" > /tmp/c && exec haproxy -W -db -f /tmp/c')
+        haproxy) image=library/haproxy:lts-alpine words=(-- sh -c 'printf "defaults\n mode http\n timeout client 5s\n timeout server 5s\n timeout connect 5s\nfrontend a\n bind :8080\n http-request return status 200 content-type text/plain string ok\n" > /tmp/c && exec haproxy -W -db -f /tmp/c')
             ask='wget -qO- 127.0.0.1:8080' ;;
         node) image=library/node:24-alpine words=(-- node -e "$service")
             ask=$check ;;
