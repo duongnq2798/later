@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Writes what the groups of prove/ showed as a table into README.md, from the
-rows in results/.
+"""Writes what the groups of prove/ showed as a table into results/README.md, from
+the rows beside it.
 
-    tools/table          puts it between the two marks in README.md
+    tools/table          puts it between the two marks in results/README.md
     tools/table --check  only looks, and fails when another stands there
 
 A row counts when its group was judged by the bars and made the runs that it has
@@ -283,7 +283,7 @@ def group_line(group, cpus, rows, counted, vmms, bars):
     if silent := sum(not row["figures"] for row in rows):
         worst.append(f"rounds that left no figures: {silent}")
     runs = [f"[{at}]({run})" for at, run in enumerate(dict.fromkeys(row["run"] for row in rows), 1)]
-    figures = "<br>".join(worst) or "its figures are in [results/](results)"
+    figures = "<br>".join(worst) or "its figures are in the rows beside this file"
     return what, whole("<br>".join(right)), figures, " ".join(runs)
 
 
@@ -352,8 +352,8 @@ def written(rows, vmms, bars):
         " one. virtax-vmm is the program of virtax that runs a machine. A machine keeps the time by the TSC, a counter"
         " of the processor, and by KVM's clock, which its host gives it.",
         "",
-        f"A round is one run of a group of [prove/](prove). Those below had the present virtax-vmm ({names}) and"
-        " were judged by the present [bars](prove/bars.json). A figure is the worst of all of them, rounded to its"
+        f"A round is one run of a group of [prove/](../prove). Those below had the present virtax-vmm ({names}) and"
+        " were judged by the present [bars](../prove/bars.json). A figure is the worst of all of them, rounded to its"
         " bad side.",
         "",
         *table(
@@ -376,7 +376,7 @@ def written(rows, vmms, bars):
     if aside:
         said = f"{len(aside)}, and {sum(not row['pass'] for row in aside)} of them were not right"
         why = "for other bars, other runs, another virtax-vmm or another virtax"
-        out += ["", f"[Rounds](results) set aside, {why}: {said}."]
+        out += ["", f"Rounds set aside, {why}: {said}."]
     if skipped := len(rows) - len(judged):
         out += ["", f"Rounds not made, as the processor was of another maker than was asked for: {skipped}."]
     return "\n".join(out)
@@ -413,21 +413,21 @@ def locked(root):
 def main(words, root=ROOT):
     if words not in ([], ["--check"]):
         sys.exit("\n".join(__doc__.splitlines()[3:5]))
-    readme = root / "README.md"
+    readme = root / "results" / "README.md"
     if not readme.exists():
-        sys.exit("there is no README.md for the table to stand in")
+        sys.exit("there is no results/README.md for the table to stand in")
     before, begin, rest = readme.read_text(encoding="utf-8").partition(BEGIN)
     there, end, after = rest.partition(END)
     if not end:
-        sys.exit(f"README.md lacks the marks that the table stands between:\n{BEGIN}\n{END}")
+        sys.exit(f"results/README.md lacks the marks that the table stands between:\n{BEGIN}\n{END}")
     bars = json.loads((ROOT / "prove" / "bars.json").read_text(encoding="utf-8"))
     right = f"\n{written(rows_in(root / 'results'), locked(root), bars)}\n"
     if not words:
         readme.write_text(before + begin + right + end + after, encoding="utf-8", newline="\n")
     elif there != right:
         lines = there.split("\n"), right.split("\n")
-        print("\n".join(difflib.unified_diff(*lines, "README.md", "results/", lineterm="")))
-        sys.exit("README.md does not say what results/ does: tools/table writes it anew")
+        print("\n".join(difflib.unified_diff(*lines, "results/README.md", "results/*.jsonl", lineterm="")))
+        sys.exit("results/README.md does not say what the rows beside it do: tools/table writes it anew")
 
 
 if __name__ == "__main__":

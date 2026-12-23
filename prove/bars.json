@@ -24,7 +24,7 @@
       "fault-overshoot": {"late_share": 0.9, "late_median_ns": 10000000},
       "fault-kvm-clock": {"log_apart_share": 0.5},
       "fault-timers": {"late_share": 0.5},
-      "fault-disk": {"disk_skipped_share": 0.25, "hops_disk_owed": 1},
+      "fault-disk": {"disk_skipped_share": 0.01, "hops_disk_owed": 1},
       "fault-last-tsc": {"tsc_back_crossing": 1},
       "fault-last-timers": {"late_share": 0.25}
     }

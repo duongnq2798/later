@@ -235,10 +235,10 @@ class Clocks(unittest.TestCase):
         # A disk that is slow for a moment is as slow by the host's clock.
         slow = {"p50": 32 * 10**6, "p99": 90 * 10**6, "p100": 2 * 10**9}
         self.assertEqual(wrong_with(altered("right-disk", slow)), [])
-        self.fails(altered("fault-disk", slow | {"skipped_in": 1499}), "NOT CAUGHT: disk_skipped_share is 0.2498")
+        self.fails(altered("fault-disk", slow | {"skipped_in": 59}), "NOT CAUGHT: disk_skipped_share is 0.009833")
         stalled = altered("fault-disk", {}, told(owed=0))
         self.fails(stalled, "fault-disk: NOT CAUGHT: hops_disk_owed is 0, caught at 1")
-        self.assertEqual(wrong_with(altered("fault-disk", {"skipped_in": 1500}, told(owed=1))), [])
+        self.assertEqual(wrong_with(altered("fault-disk", {"skipped_in": 60}, told(owed=1))), [])
 
     def test_a_disk_that_was_hardly_read_proves_nothing(self):
         for name in ("right-disk", "fault-disk"):

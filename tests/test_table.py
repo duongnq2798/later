@@ -1,5 +1,5 @@
 """tools/table must count every round that is to count and no other, show the
-worst of them beside its bar, and find a README.md that says anything else.
+worst of them beside its bar, and find a results/README.md that says anything else.
 
 The rows are what prove/judge.py makes of the samples that its own tests have."""
 
@@ -73,7 +73,7 @@ class Table(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.root = pathlib.Path(folder.name)
         self.lock("vmm.lock", PRESENT, "0.1.17")
-        self.put("README.md", README)
+        self.put("results/README.md", README)
 
     def put(self, name, text):
         path = self.root / name
@@ -87,10 +87,10 @@ class Table(unittest.TestCase):
         self.put(f"results/{file}.jsonl", "".join(json.dumps(one) + "\n" for one in rows))
 
     def text(self):
-        return (self.root / "README.md").read_text(encoding="utf-8")
+        return (self.root / "results/README.md").read_text(encoding="utf-8")
 
     def written(self, *rows):
-        """What stands in README.md for these rows, with plain spaces."""
+        """What stands in results/README.md for these rows, with plain spaces."""
         if rows:
             self.results(*rows)
         table.main([], self.root)
@@ -320,10 +320,10 @@ class Table(unittest.TestCase):
         # A figure is made better, a failure is taken away, and the vmm is another.
         better = right.replace("**1&nbsp;of&nbsp;2**", "**2&nbsp;of&nbsp;2**")
         self.assertNotEqual(better, right)
-        self.put("README.md", better)
+        self.put("results/README.md", better)
         self.assertIn("**1&nbsp;of&nbsp;2**", self.refuses("tools/table writes it anew", args=["--check"]))
         self.assertEqual(self.text(), better)
-        self.put("README.md", right)
+        self.put("results/README.md", right)
         self.results(rows[0])
         self.refuses("tools/table writes it anew", args=["--check"])
         self.results(*rows)
@@ -344,10 +344,10 @@ class Table(unittest.TestCase):
         (self.root / "vmm.lock").unlink()
         self.refuses("no lock says")
         for text in ("# later\n", f"{table.END}\n{table.BEGIN}\n"):
-            self.put("README.md", text)
-            self.refuses("README.md lacks the marks", table.BEGIN, table.END)
-        (self.root / "README.md").unlink()
-        self.refuses("there is no README.md")
+            self.put("results/README.md", text)
+            self.refuses("results/README.md lacks the marks", table.BEGIN, table.END)
+        (self.root / "results/README.md").unlink()
+        self.refuses("there is no results/README.md")
 
 
 if __name__ == "__main__":
