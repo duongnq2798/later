@@ -64,7 +64,7 @@ COLD = ["cold-right", "cold-captured", "fault-mount"]
 FILES = ["files-right", "files-captured", "fault-journal", "fault-files"]
 DISKS = ["right", "fault-disk", "captured", *SPOILT, *COLD, *FILES]
 # The machines of the group find that begin to fail.
-FOUND = ["by-uptime", "by-date", "by-its-end", "node-10.8.0"]
+FOUND = ["by-uptime", "by-date", "by-its-end", "node-10.8.0", "vault-token"]
 # The services as they come. The last of each is known to fail after 24.8 days.
 STOCK = {
     "stock-data": "redis valkey postgres mariadb mongo rabbitmq nats memcached mysql fault-old-node".split(),
@@ -331,7 +331,7 @@ def find(run, _cpus, _maker, bars):
         wrong.append(f"of whether late timers have a part in it, late_timers_ruled_out says {says}, and {must} is right")
     passed, failed = told["passed_at"], told["failed_at"]
     first, last = saw["truth"]
-    if name == "by-date":
+    if name in ("by-date", "vault-token"):
         # Whole seconds are told of the date, and so the last look that was well
         # may have been a second later than it says.
         ends = [datetime.datetime.fromisoformat(end["date_inside"].replace("Z", "+00:00")).timestamp() for end in (passed, failed)]

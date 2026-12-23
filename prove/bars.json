@@ -107,11 +107,12 @@
   },
   "find": {
     "ends with": {
-      "by-uptime": 1, "by-date": 1, "by-its-end": 1, "node-10.8.0": 1,
+      "by-uptime": 1, "by-date": 1, "by-its-end": 1, "node-10.8.0": 1, "vault-token": 1,
       "node-10.9.0": 0, "heals": 0, "nervous": 3
     },
     "says that late timers have no part in it": {
-      "by-uptime": true, "by-date": true, "by-its-end": true, "node-10.8.0": false
+      "by-uptime": true, "by-date": true, "by-its-end": true, "node-10.8.0": false,
+      "vault-token": false
     },
     "at most": {
       "the stretch": {"outside_s": 0, "wide_s": 3},

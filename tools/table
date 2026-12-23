@@ -83,6 +83,7 @@ FIGURES = {
     ("typed", "failed_after_s"): "a machine from that point came to fail after",
     ("by-.*", "took_s"): "to find it took",
     ("node-.*", "took_s"): "to look through 26 days of Node took",
+    ("vault-.*", "took_s"): "to find that of Vault took",
     "took_gib": "taken of virtax's pool at the most",
     ("(?!fault|originals).*", "uptime_days"): "uptime when it was asked at last",
     ("(?!fault|originals).*", "took_s"): "to go there took",
@@ -90,7 +91,7 @@ FIGURES = {
     "memory_less_mib": "free memory less than at first by",
     "hour_took_s": "an hour of MySQL 9 from timer to timer took",
     "timer_stopped_s": "its timer went off last at",
-    "captures_keep_gib": "kept of it by virtax for the seven machines that were captured",
+    "captures_keep_gib": "kept of it by virtax for the eight machines that were captured",
 }
 
 TIMERS = [
@@ -168,17 +169,19 @@ GROUPS = {
     ),
     ("find", 1): (
         "`later find` names the seconds in which a machine begins to fail: by its uptime, by its date, by the end of its"
-        " service, all at a time hidden from it, and by the timer of Node 10.8.0 that stops after 2^31 ms. Of Node"
+        " service, all at a time hidden from it, by the timer of Node 10.8.0 that stops after 2^31 ms, and by a token of"
+        " Vault 2.2 that nobody renews and that is good for 32 days. Of Node"
         " 10.9.0 it says that all is well, also of a machine that was ill for half an hour between two looks. Of a"
         " service that cannot bear a late timer it says that this is all.",
         [
-            ("by-.*|node-.*", "outside_s", "at most", "the stretch"),
-            ("by-.*|node-.*", "wide_s", "at most", "the stretch"),
-            ("by-.*|node-.*", "failed_of_3", "at least"),
-            ("by-.*|node-.*", "lead_s", "at least"),
+            ("by-.*|node-.*|vault-.*", "outside_s", "at most", "the stretch"),
+            ("by-.*|node-.*|vault-.*", "wide_s", "at most", "the stretch"),
+            ("by-.*|node-.*|vault-.*", "failed_of_3", "at least"),
+            ("by-.*|node-.*|vault-.*", "lead_s", "at least"),
             ("typed", "failed_after_s"),
             ("by-.*", "took_s"),
             ("node-.*", "took_s"),
+            ("vault-.*", "took_s"),
             ("left", "took_gib"),
             ("left", "captures_keep_gib"),
             ("originals", "silent", "at most", "the originals"),
