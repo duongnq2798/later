@@ -223,6 +223,9 @@ for kind in ("machine", "point", "disk", "network"):
 print(json.dumps(found))'
 }
 
+# taken: how much of virtax's pool is in use, in GiB.
+taken() { vx cluster pool --json | python3 -c 'import json, sys; print(sum(one["used"] for one in json.load(sys.stdin)["volumes"]) / 2**30)'; }
+
 # lives MACHINE...: the uptime of each, and this host's then. One that does not
 # answer has none.
 lives() {
@@ -372,7 +375,7 @@ name = "worker-0"
 
 [worker.storage.pools.local]
 file = "/var/lib/virtax/pool.img"
-size = "16GiB"
+size = "${POOL:-16GiB}"
 
 [[ingress]]
 name = "ingress-0"

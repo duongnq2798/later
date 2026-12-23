@@ -48,7 +48,7 @@ SAW = {
     "typed": {"at_first": 0, "failed_after_s": 13},
     "left": {
         "before": USERS, "found": USERS | POINTS | {"dsk_7": ""}, "frozen": ["dsk_7"], "after": USERS,
-        "removed": [0] * 7,
+        "removed": [0] * 7, "taken": {"before": 1.5, "most": 6.25, "after": 1.625},
     },
     "originals": {"before": {"mch_1": [10.0, 100.0]}, "after": {"mch_1": [910.2, 1000.0]}},
 }
@@ -129,6 +129,12 @@ class Find(unittest.TestCase):
     def test_a_machine_from_the_last_good_point(self):
         self.wrong("typed", lambda saw: saw | {"at_first": 1}, "ended with 1 at first")
         self.wrong("typed", lambda saw: saw | {"failed_after_s": None}, "never came to fail")
+        self.wrong("typed", lambda _: {"at_first": None, "failed_after_s": None}, "printed no words")
+
+    def test_room_that_is_not_given_back(self):
+        figures, _ = self.judged()
+        self.assertEqual(figures["left"], {"took_gib": 4.75, "stays_gib": 0.125})
+        self.wrong("left", lambda saw: saw | {"taken": saw["taken"] | {"after": 2.25}}, "stays_gib is 0.75")
 
     def test_what_is_left(self):
         found, after = SAW["left"]["found"], SAW["left"]["after"]

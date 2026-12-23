@@ -77,7 +77,10 @@ truth[heals]="[$at, $((at + 1800))]"
 put_back
 all=(node-10.8.0 node-10.9.0 by-uptime by-date by-its-end heals nervous)
 lived=$(lives "${id[@]}")
-before=$(things)
+before=$(things) had=$(taken)
+watched=$out/find-pool.txt
+while taken; do sleep 2; done > "$watched" 2> /dev/null &
+watch=$!
 
 # seek NAME: has `later` find it, and puts down what it says and how it ends.
 seek() {
@@ -89,11 +92,15 @@ seek() {
     cat "$files.txt" "$files.json"
 }
 say "later find, two at a time"
+seeks=()
 for name in "${all[@]}"; do
-    while [ "$(jobs -rp | wc -l)" -ge 2 ]; do wait -n || true; done
+    while [ "$(jobs -rp | wc -l)" -ge 3 ]; do wait -n || true; done
     seek "$name" &
+    seeks+=($!)
 done
-wait
+wait "${seeks[@]}" || true
+kill "$watch"
+most=$(sort -g "$watched" | tail -1)
 found=$(things)
 # A point keeps its machine's disk as it was, and that is on the list too.
 frozen=$(vx disk list --frozen --json | python3 -c '
@@ -108,7 +115,7 @@ done
 say "a machine from the last good point, by the words that later find printed"
 # Each line has its own command, and after a # the name that later lines give
 # to what it makes.
-typed=()
+typed=() made='' at_first=null failed_after=null
 while read -r line; do
     name=${line##*# } line=${line%%  # *}
     for word in "${typed[@]}"; do line=${line//${word%%=*}/${word#*=}}; done
@@ -118,15 +125,16 @@ while read -r line; do
     typed+=("$name=$made")
 done < <(sed -n 's/^  \(vx .*\)/\1/p' "$out/find-by-uptime.txt")
 asks() { inside "$made" sh -c "${ask[by-uptime]}"; }
-at_first=0 failed_after=null
-soon 30 "the machine" inside "$made" true
-from=$SECONDS
-asks || at_first=$?
 fails() { ! asks; }
-if soon 90 "its fault" fails; then failed_after=$((SECONDS - from)); fi
-echo "the check ended with $at_first at first, and failed after $failed_after s"
-stop "$made"
-timeout 60 vx machine remove "$made" --disks all > /dev/null
+if [ -n "$made" ]; then
+    soon 30 "the machine" inside "$made" true
+    from=$SECONDS at_first=0
+    asks || at_first=$?
+    if soon 90 "its fault" fails; then failed_after=$((SECONDS - from)); fi
+    echo "the check ended with $at_first at first, and failed after $failed_after s"
+    stop "$made"
+    timeout 60 vx machine remove "$made" --disks all > /dev/null
+fi
 for word in "${typed[@]}"; do
     [[ $word != NETWORK=* ]] || timeout 60 vx network remove "${word#*=}" > /dev/null
 done
@@ -139,7 +147,11 @@ for name in "${all[@]}"; do
     timeout -k 10 120 "$prove/../later" rm "$name" || code=$?
     removed+=("$code")
 done
+# virtax gives the room back a moment later.
+given_back() { python3 -c 'import sys; sys.exit(float(sys.argv[1]) - float(sys.argv[2]) > 0.25)' "$(taken)" "$had"; }
+soon 60 "the room in the pool" given_back || true
 keep "$report" left "$(object before:="$before" found:="$found" frozen:="$frozen" after:="$(things)" \
+    taken:="$(object before:="$had" most:="$most" after:="$(taken)")" \
     removed:="[$(IFS=, && echo "${removed[*]}")]")" ''
 row=$(object before:="$lived" after:="$(lives "${id[@]}")")
 echo "$row"

@@ -82,6 +82,8 @@ FIGURES = {
     ("typed", "failed_after_s"): "a machine from that point came to fail after",
     ("by-.*", "took_s"): "to find it took",
     ("node-.*", "took_s"): "to look through 26 days of Node took",
+    "took_gib": "taken of virtax's pool at the most",
+    "stays_gib": "taken of it still when all was removed",
 }
 
 TIMERS = [
@@ -162,6 +164,8 @@ GROUPS = {
             ("typed", "failed_after_s"),
             ("by-.*", "took_s"),
             ("node-.*", "took_s"),
+            ("left", "took_gib"),
+            ("left", "stays_gib", "at most", "the pool"),
             ("originals", "silent", "at most", "the originals"),
         ],
     ),

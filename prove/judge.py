@@ -293,13 +293,17 @@ def find(run, _cpus, _maker, bars):
         measured = lived_on(saw["before"], saw["after"])
         return measured, over(measured, bars["at most"]["the originals"])
     if name == "typed":
+        if saw["at_first"] is None:
+            return {}, ["later find printed no words that make a machine from the last good point"]
         if saw["at_first"]:
             return {}, [f"the check ended with {saw['at_first']} at first on the machine from the last good point"]
         if saw["failed_after_s"] is None:
             return {}, ["the machine from the last good point never came to fail"]
         return {"failed_after_s": saw["failed_after_s"]}, []
     if name == "left":
-        return {}, only_points(saw)
+        taken = saw["taken"]
+        measured = {"took_gib": taken["most"] - taken["before"], "stays_gib": taken["after"] - taken["before"]}
+        return measured, only_points(saw) + over(measured, bars["at most"]["the pool"])
     told, must = saw["told"], bars["ends with"][name]
     if not told:
         raise ProvesNothing(f"later ended with {saw['code']}, and said nothing in JSON")

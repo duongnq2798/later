@@ -105,6 +105,7 @@
     },
     "at most": {
       "the stretch": {"outside_s": 0, "wide_s": 3},
+      "the pool": {"stays_gib": 0.5},
       "the originals": {"silent": 0, "lives_apart_s": 1}
     },
     "at least": {"failed_of_3": 3, "lead_s": 8}
