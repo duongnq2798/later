@@ -47,7 +47,7 @@ SAW = {
     "node-10.9.0": nothing(0, f"checked every 1d, all passed{LATE}"),
     "by-uptime": found(5000, 5000, end(4999.4), end(5000.6)),
     "by-date": found(DATE, DATE, end(700.1, "2027-01-02T03:04:05Z"), end(701.2, "2027-01-02T03:04:06Z")),
-    "vault-token": found(DATE, DATE + 1, end(2764790.2), end(2764790.9, "2027-01-02T03:04:07Z"), ruled_out=False),
+    "vault-token": found(2764801.9, 2764803.1, end(2764801.64), end(2764802.58), ruled_out=False),
     "by-its-end": found(7000.25, 7000.75, end(6999.9), end(7001.3)),
     "heals": nothing(0, f"checked every 6h, all passed{LATE}", [26000, 27800]),
     "nervous": nothing(3, "only after timers that fired late, or only for a moment, as far as was seen: it failed at"

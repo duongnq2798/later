@@ -331,7 +331,7 @@ def find(run, _cpus, _maker, bars):
         wrong.append(f"of whether late timers have a part in it, late_timers_ruled_out says {says}, and {must} is right")
     passed, failed = told["passed_at"], told["failed_at"]
     first, last = saw["truth"]
-    if name in ("by-date", "vault-token"):
+    if name == "by-date":
         # Whole seconds are told of the date, and so the last look that was well
         # may have been a second later than it says.
         ends = [datetime.datetime.fromisoformat(end["date_inside"].replace("Z", "+00:00")).timestamp() for end in (passed, failed)]
