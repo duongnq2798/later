@@ -1,0 +1,36 @@
+# Plays the scenes of film/ on a fresh server, and makes a film of them.
+name: film
+on:
+  push:
+    branches: [wip-film]
+permissions:
+  contents: read
+jobs:
+  film:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      LAB: /home/runner/later-virtax
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get install -y -q ffmpeg python3-pil fonts-dejavu-core > /dev/null
+      - run: ./try --install
+      - name: Play the scenes
+        run: |
+          . "$LAB/env"
+          . prove/lib.sh
+          export check PROGRAMS=$(ls -d "$PWD"/.target/vmm-* | head -1)
+          address=$(vx machine get "$(id_of node-10.8.0)" --json | python3 -c '
+          import json, sys
+          print(*(one["address"] for one in json.load(sys.stdin)["shape"]["devices"] if one["kind"] == "net"))')
+          film/record out/film "$address"
+      - run: film/render out/film out/film/later.mp4
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: film
+          path: out/film

@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+"""Runs prove/clocks as ./try has it, and says what the program inside the
+machine saw of each run as soon as it has ended."""
+
+import json
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+import time
+
+here = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(here / "prove"))
+import judge  # noqa: E402
+
+out = pathlib.Path(tempfile.mkdtemp())
+report = out / "clocks-short-1.jsonl"
+with open(out / "log", "w") as log:
+    ran = subprocess.Popen([here / "prove/clocks", out, os.environ["PROGRAMS"], "short"], stdout=log, stderr=log)
+told = set()
+while True:
+    ended = ran.poll() is not None
+    rows = report.read_text().splitlines(keepends=True) if report.exists() else []
+    if rows and rows[-1].endswith("\n") and len(rows) > len(told):
+        said = subprocess.run([sys.executable, here / "prove/judge.py", "judge", "clocks-short", "1", report], capture_output=True, text=True)
+        figures = json.loads(said.stdout.splitlines()[-1])["figures"]
+        for name in (json.loads(row)["run"] for row in rows):
+            if name not in told and name in figures:
+                told.add(name)
+                print(judge.SHOWN[name].format(**figures[name]) if name in judge.SHOWN else name, flush=True)
+    if ended:
+        break
+    time.sleep(0.3)
+if ran.returncode:
+    print((out / "log").read_text()[-2000:])
+raise SystemExit(ran.returncode)

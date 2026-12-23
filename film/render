@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Makes the film of what record wrote down.
+
+    render OUT FILM.mp4
+
+Nothing is cut. What a command takes longer than its scene gives it goes by
+faster, and the film says how much faster."""
+
+import bisect
+import json
+import pathlib
+import re
+import subprocess
+import sys
+
+from PIL import Image, ImageDraw, ImageFont
+
+WIDE, HIGH, A_SECOND = 1920, 1080, 30
+COLUMNS, ROWS = 112, 23
+MONO = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
+BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf"
+PLAIN = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+BACK, BAR, TEXT, DIM, GOOD, BAD, SPEED = "#101216", "#1b1f27", "#e6e6e6", "#98a0ad", "#7fd18b", "#ff8a80", "#ffd479"
+LEFT, LINE, TOP = 52, 34, 238
+
+out, film = pathlib.Path(sys.argv[1]), sys.argv[2]
+rows = [json.loads(line) for line in open(out / "terminal.jsonl")]
+asked = [json.loads(line) for line in open(out / "asked.jsonl")]
+asked_at = [one["t"] for one in asked]
+failed_at = [one["t"] for one in asked if not one["ok"]]
+
+# The stretches of the film: from when to when in real time, and how fast.
+stretches, scene, since = [], None, 0.0
+for row in rows:
+    if row["kind"] == "scene":
+        scene = row
+    if row["kind"] == "run":
+        stretches.append((since, row["t"], 1.0))
+        since = row["t"]
+    if row["kind"] == "ended":
+        stretches.append((since, row["t"], max(1.0, (row["t"] - since) / scene["within"])))
+        since = row["t"]
+    if row["kind"] == "end":
+        stretches.append((since, row["t"], 1.0))
+long = sum((to - start) / fast for start, to, fast in stretches)
+
+
+def real(at):
+    """When it was that the film shows so many seconds after its beginning, and how fast it goes there."""
+    for start, to, fast in stretches:
+        if at <= (to - start) / fast:
+            return start + at * fast, fast
+        at -= (to - start) / fast
+    return stretches[-1][1], 1.0
+
+
+class Screen:
+    def __init__(self):
+        self.lines, self.say, self.version = [""], "", 0
+
+    def take(self, row):
+        self.version += 1
+        if row["kind"] == "scene":
+            self.say = row["say"]
+            if self.lines != [""]:
+                self.lines += ["", ""] if self.lines[-1] else [""]
+            self.lines[-1] = "$ "
+        elif row["kind"] == "typed":
+            self.lines[-1] += row["text"]
+        elif row["kind"] == "run":
+            self.lines.append("")
+        elif row["kind"] == "said":
+            text = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", row["text"]).replace("\r\n", "\n")
+            for part in re.split(r"(\n|\r)", text):
+                if part == "\n":
+                    self.lines.append("")
+                elif part == "\r":
+                    self.lines[-1] = ""
+                else:
+                    self.lines[-1] += part
+
+    def shown(self):
+        wrapped = []
+        for line in self.lines[-ROWS * 2:]:
+            wrapped += [line[at:at + COLUMNS] for at in range(0, max(1, len(line)), COLUMNS)]
+        return wrapped[-ROWS:]
+
+
+mono, bold = ImageFont.truetype(MONO, 27), ImageFont.truetype(BOLD, 27)
+plain, small = ImageFont.truetype(PLAIN, 33), ImageFont.truetype(PLAIN, 27)
+MARKS = re.compile(r"(\bpassed\b|\bFAILED\b|\bfailed\b)")
+
+
+def folded(text, font, width):
+    lines = [""]
+    for word in text.split():
+        longer = f"{lines[-1]} {word}".strip()
+        if font.getlength(longer) <= width:
+            lines[-1] = longer
+        else:
+            lines.append(word)
+    return lines
+
+
+def drawn(screen):
+    image = Image.new("RGB", (WIDE, HIGH), BACK)
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((0, 0, WIDE, 76), fill=BAR)
+    for at, line in enumerate(folded(screen.say, plain, WIDE - 2 * LEFT)[:2]):
+        draw.text((LEFT, 104 + at * 46), line, font=plain, fill=TEXT)
+    for at, line in enumerate(screen.shown()):
+        x, y = LEFT, TOP + at * LINE
+        command = line.startswith("$ ")
+        for part in MARKS.split(line):
+            fill = GOOD if part == "passed" else BAD if part in ("FAILED", "failed") else TEXT if command else "#c9ced6"
+            font = bold if command else mono
+            draw.text((x, y), part, font=font, fill=fill)
+            x += font.getlength(part)
+    return image
+
+
+def frame(base, at, fast):
+    image = base.copy()
+    draw = ImageDraw.Draw(image)
+    many, none = bisect.bisect_right(asked_at, at), bisect.bisect_right(failed_at, at)
+    draw.text((LEFT, 22), "the original, node-10.8.0:", font=small, fill=DIM)
+    draw.text((LEFT + 372, 22), f"asked {many:,} times, answered {many - none:,}", font=small, fill=BAD if none else GOOD)
+    clock = f"real time {int(at) // 60}:{int(at) % 60:02d}"
+    x = WIDE - LEFT - 250
+    draw.text((x, 22), clock, font=small, fill=DIM)
+    if fast > 1.05:
+        draw.text((x - 330, 22), f"film goes {fast:.0f}× as fast", font=small, fill=SPEED)
+    return image.tobytes()
+
+
+coder = subprocess.Popen(
+    ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{WIDE}x{HIGH}", "-r", str(A_SECOND), "-i", "-",
+     "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart", film], stdin=subprocess.PIPE)
+screen, next_row, had, base = Screen(), 0, None, None
+stills = {int(at) for at in (3, 12, 30, 45, long * 0.45, long * 0.6, long * 0.7, long * 0.85, long - 1)}
+for number in range(int(long * A_SECOND)):
+    at, fast = real(number / A_SECOND)
+    while next_row < len(rows) and rows[next_row]["t"] <= at:
+        screen.take(rows[next_row])
+        next_row += 1
+    if had != screen.version:
+        had, base = screen.version, drawn(screen)
+    picture = frame(base, at, fast)
+    coder.stdin.write(picture)
+    if number % A_SECOND == 0 and number // A_SECOND in stills:
+        Image.frombytes("RGB", (WIDE, HIGH), picture).save(out / f"still-{number // A_SECOND:03d}.png")
+coder.stdin.close()
+if coder.wait():
+    raise SystemExit("ffmpeg failed")
+print(f"{film}: {long:.0f} s of film from {stretches[-1][1]:.0f} s; asked {len(asked)} times, {len(failed_at)} not answered")
