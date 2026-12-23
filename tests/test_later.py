@@ -122,6 +122,13 @@ class Case(unittest.TestCase):
             self.assertEqual([thing["name"] for thing in cluster[kind].values()], names)
         self.assertFalse([disk["name"] for disk in cluster["disks"].values() if not disk["name"].startswith("web-")])
 
+    def assertNamed(self, err, number):
+        """That stderr names so many things that are left, and how to remove them."""
+        lines = err.splitlines()
+        left = [line for line in lines if re.fullmatch(r"the \w+ later-\S+ \(\w{3}_\w+\) is left", line)]
+        self.assertEqual(len(left), number, err)
+        self.assertIn("`later rm web` removes what is left.", lines)
+
     def refused(self, *words, why, **more):
         ran = self.later(*words, **more)
         self.assertEqual((ran.code, ran.out), (2, ""), ran)
@@ -136,6 +143,9 @@ def fate(**keys):
 
 # In a fork that has gone an hour ahead.
 AFTER = {"from": 3600}
+NO_MEMORY = "Cannot allocate memory (os error 12)"
+# What nobody can tell from the host ending the vmm.
+STOPPED = "the fork stopped: its service ended, or the host ended its vmm, and virtax does not say which"
 
 
 class Words(unittest.TestCase):
@@ -202,9 +212,15 @@ class Words(unittest.TestCase):
         for words, why in (
             (("fork", "web", "--to", "soon"), "'soon' is not a span of time, such as 90s, 1.5h or 24d21h12m"),
             (("fork", "web", "--to", "1h,"), "'' is not a span of time"),
-            (("fork", "web", "--to", "0s"), "'0s' is not more than nothing and at most 40d"),
-            (("fork", "web", "--to", "41d"), "'41d' is not more than nothing and at most 40d"),
+            (("fork", "web", "--to", "0s"), "'0s' is not a time ahead: give more than 0 and at most 40d"),
+            (("fork", "web", "--to", "41d"), "'41d' is not a time ahead: give more than 0 and at most 40d"),
+            (("fork", "web", "--to", "9" * 400 + "d"), "is not a span of time"),
             (("fork", "web", "--to", "1h,60m"), "1h is given twice"),
+            (("fork", "web", "--to", "24d", "--to", "1h"), "--to is given twice"),
+            (("fork", "web", "--to", "1h", "--ask", "a", "--ask", "b"), "--ask is given twice"),
+            # The first says what would hold without it.
+            (("fork", "web", "--to", "1h", "--ask-within=30s", "--ask-within=9s"), "--ask-within is given twice"),
+            (("skip", "later-1", "--for", "1h", "--for", "2h"), "--for is given twice"),
             (("fork", "web"), "--to"),
             (("fork", "web", "--to", "1h", "--ask", " "), "there is nothing in it to ask"),
             (("fork", "web", "--to", "1h", "--ask-within", "1.5s"), "'1.5s' is not a number of whole seconds"),
@@ -280,6 +296,11 @@ class Refusals(Case):
                 self.assertIn("has no sh", ran.err)
                 self.assertNothingLeft()
 
+    def test_init_has_no_memory_left_for_sh(self):
+        """It begins to say so with the same words, and that is no word on the image."""
+        self.play(**fate(check=[{"looks": True, "unbegun": NO_MEMORY}]))
+        self.verdict(3, "unproven", f"the machine does not answer: init cannot run sh: {NO_MEMORY}")
+
     def test_no_vx(self):
         self.refused("fork", "web", "--to", "1h", why="there is no program no-such-vx here", LATER_VX="no-such-vx")
 
@@ -331,7 +352,8 @@ class Forks(Case):
         for thing in made:
             run = row["name"].split("-")[1]
             self.assertTrue(thing["name"].startswith(f"later-{run}-"), thing["name"])
-            self.assertEqual(thing["labels"], {"later.of": web["id"], "later.run": run, "later.name": thing["name"]})
+            self.assertEqual(sorted(thing["labels"]), ["later.name", "later.of", "later.run"])
+            self.assertEqual((thing["labels"]["later.of"], thing["labels"]["later.run"]), (web["id"], run))
             self.assertEqual(thing["tags"], ["later"])
         self.assertEqual((web["phase"], web["labels"], web["tags"]), ("running", {"team": "red"}, ["prod"]))
 
@@ -385,6 +407,36 @@ class Forks(Case):
     def test_a_fork_whose_service_ends_on_day_0(self):
         self.play(**fate(check=[{"does": "exits", "signal": "kill"}]))
         self.verdict(3, "unproven", "the fork stopped on day 0", limits={"soon": 60})
+
+    def test_the_service_starts_again_on_day_0(self):
+        """Whatever becomes of it later, it is not the one that served."""
+        for does, service in (("restarts", []), ("restarts", [{"at": 120, "does": "restarts"}]), ("reboots", [])):
+            with self.subTest(does, service=service):
+                self.cluster.unlink(missing_ok=True)
+                self.play(**fate(check=[{"times": 1, "does": does}], service=service))
+                self.verdict(3, "unproven", "the service started again on day 0 already")
+                self.assertEqual(self.commands("machine", "call"), [])
+
+    def test_the_service_ends_right_before_the_trip(self):
+        for ended in ("stopped", "ending", "missing"):
+            with self.subTest(ended):
+                self.cluster.unlink(missing_ok=True)
+                ends = [{"looks": True, "times": 1}, {"looks": True, "does": "exits"}]
+                self.play(**fate(once_ended=ended, check=ends))
+                self.verdict(3, "unproven", "the fork stopped before it was skipped", limits={"soon": 60})
+                self.assertEqual(len(self.there()["machines"]), 2)
+
+    def test_a_sh_that_warns_whenever_it_begins(self):
+        self.play(**fate(warns="sh: warning: setlocale: LC_ALL: cannot change locale (en_US.UTF-8)\n"))
+        self.verdict(0, "passed")
+
+    def test_what_was_just_made_is_not_known_everywhere_yet(self):
+        """Each vx may ask another control node."""
+        self.play(commands=[
+            {"words": words, "times": 1, "refuse": {"failure": "missing", "reason": reason}}
+            for words, reason in (("point wait *", "no such point"), ("machine get later-*", "no such machine"))
+        ])
+        self.verdict(0, "passed", limits={"soon": 60})
 
     def test_the_check_has_no_answer_on_day_0(self):
         """That is not put down to being a copy."""
@@ -531,13 +583,22 @@ class Trips(Case):
         ran = self.verdict(3, "unproven", "NO_TIMER", to="1d")
         self.assertEqual((ran.row["reached_in_s"], ran.row["date_inside"]), (None, None))
 
+    def stops(self, to="1h", **keys):
+        """Whether virtax knows already that the machine ended itself, or not yet."""
+        for ended in ("stopped", "ending", "missing"):
+            with self.subTest(ended):
+                self.cluster.unlink(missing_ok=True)
+                self.play(**fate(once_ended=ended, **keys))
+                self.verdict(1, "failed", STOPPED, to=to, limits={"soon": 60})
+
     def test_the_service_ends_between_the_two_parts(self):
-        self.play(**fate(trips=[{"does": "exits"}]))
-        self.verdict(1, "failed", "the service ended on the way", to="1d")
+        self.stops(trips=[{"does": "exits"}], to="1d")
 
     def test_the_service_ends_right_after(self):
-        self.play(**fate(trips=[{"does": "exits"}]))
-        self.verdict(1, "failed", "the service ended on the way")
+        self.stops(trips=[{"does": "exits"}])
+
+    def test_the_service_ends_while_the_check_is_asked(self):
+        self.stops(check=[{**AFTER, "signal": "kill", "does": "exits"}])
 
     def test_the_whole_machine_starts_again_right_after(self):
         self.play(**fate(trips=[{"does": "reboots"}]))
@@ -550,6 +611,14 @@ class Trips(Case):
     def test_the_uptime_says_that_it_did_not_get_there(self):
         self.play(**fate(trips=[{"uptime": -1800, "date": -1800}]))
         self.verdict(3, "unproven", "its uptime went on by 1800 s and not by 3600 s")
+
+    def test_the_uptime_says_that_it_went_too_far(self):
+        """The check was asked at another time then, whether the vmm says so or not."""
+        for last, more in (({}, 10 * DAY), ({"gone_ns": 10**15}, 10**6 - 3600)):
+            with self.subTest(last):
+                self.cluster.unlink(missing_ok=True)
+                self.play(**fate(trips=[{"last": last, "uptime": more, "date": more}]))
+                self.verdict(3, "unproven", f"its uptime went on by {3600 + more} s and not by 3600 s")
 
     def test_the_service_starts_again_on_the_way(self):
         self.play(**fate(service=[{"at": 1800, "does": "restarts"}]))
@@ -586,15 +655,29 @@ class Checks(Case):
 
     def test_something_else_kills_it(self):
         self.play(**fate(check=[{**AFTER, "signal": "kill"}]))
-        self.verdict(3, "unproven", "ended by the signal kill", within="10m")
+        ran = self.verdict(3, "unproven", "ended by the signal kill", within="10m")
+        self.assertEqual(ran.row["said"], "", "it said nothing itself")
 
     def test_another_signal_ends_it(self):
         self.play(**fate(check=[{**AFTER, "signal": "int"}]))
         self.verdict(3, "unproven", "ended by the signal int")
 
-    def test_the_service_ends_and_takes_it_along(self):
-        self.play(**fate(check=[{**AFTER, "signal": "kill", "does": "exits"}]))
-        self.verdict(1, "failed", "the service ended on the way")
+    def test_init_cannot_begin_it(self):
+        """A long one's words are not all kept, and it is known all the same."""
+        for ask in (ASK, f"{ASK} # {'x' * 5000}"):
+            with self.subTest(len(ask)):
+                self.cluster.unlink(missing_ok=True)
+                self.play(**fate(check=[{**AFTER, "unbegun": "cannot start the command"}]))
+                self.verdict(3, "unproven", "init cannot run sh: cannot start the command", ask=ask)
+
+    def test_init_cannot_begin_the_look_at_the_machine(self):
+        """There was an sh on day 0. What is in the way now may be what is looked for, and is kept."""
+        for reason in (NO_MEMORY, "No such file or directory (os error 2)"):
+            with self.subTest(reason):
+                self.cluster.unlink(missing_ok=True)
+                self.play(**fate(check=[{**AFTER, "looks": True, "unbegun": reason}]))
+                self.verdict(3, "unproven", f"the machine does not answer: init cannot run sh: {reason}")
+                self.assertEqual(len(self.there()["machines"]), 2)
 
     def test_the_service_starts_again_while_it_is_asked(self):
         """What passed then says nothing for the service that got there."""
@@ -739,6 +822,29 @@ class Surprises(Case):
         running.stdout.close()
         self.assertEqual(running.wait(PATIENCE), 3)
 
+    def test_nobody_reads_on(self):
+        """As with `| head -1`. What is left is still named."""
+        running = self.start("fork", "web", "--to", "1h", "--ask", ASK)
+        self.assertEqual(running.stdout.readline().split(), b"web is captured; it serves on.".split())
+        running.stdout.close()
+        err = running.stderr.read().decode()
+        self.assertEqual(running.wait(PATIENCE), 3)
+        self.assertNamed(err, 4)
+
+    def test_virtax_goes_away_while_it_is_tidied_up(self):
+        """The first reason is told, and that something may be left."""
+        self.play(commands=[
+            {"words": words, "refuse": {"failure": "unavailable", "reason": reason}}
+            for words, reason in (("point wait *", "no leader (wait)"), ("machine list --label *", "no leader (list)"))
+        ])
+        ran = self.fork()
+        self.assertEqual((ran.code, ran.out), (3, ""), ran)
+        self.assertEqual(ran.err.splitlines(), [
+            "later: no leader (wait)",
+            "it is not known what is left: no leader (list)",
+            "`later rm web` removes what is left.",
+        ])
+
     def test_an_unproven_fork_is_shown_beside_one_that_failed(self):
         self.play(machines={
             "later-*-1h": {"trips": [{"end": "NO_TIMER"}]},
@@ -820,6 +926,22 @@ class Skips(Case):
         ran = self.later("skip", self.forked()["name"], "--for", "2h", "--json")
         self.assertEqual((ran.code, ran.rows[0]["verdict"]), (1, "failed"), ran)
 
+    def test_a_fork_without_a_net_card_goes_further(self):
+        self.play(originals=[{"nets": []}])
+        ran = self.later("skip", self.forked()["name"], "--for", "1h", "--json")
+        self.assertEqual((ran.code, ran.rows[0]["verdict"]), (0, "not asked"), ran)
+
+    def test_what_the_fork_lost_is_not_forgotten(self):
+        """Its lost connections have timed out since, and what fails may still be for them."""
+        self.play(**fate(connections=["10.64.0.2:41000 10.64.0.9:5432"]))
+        name = self.forked()["name"]
+        self.play(**fate(trips=[{"end": "OFF"}]))
+        ran = self.later("skip", name, "--for", "1d", "--json")
+        self.assertEqual((ran.code, ran.rows[0]["verdict"], ran.rows[0]["connections_lost"]), (3, "unproven", 1), ran)
+        self.assertIn("had lost its connections to other machines", ran.rows[0]["why"])
+        ran = self.later("rm", "web")
+        self.assertEqual(ran.out, "removed 4 things that later made from web\n", ran)
+
     def test_what_later_did_not_make_is_refused(self):
         self.refused("skip", "web", "--for", "1h", why="web is not a fork that later made")
         self.assertEqual(self.commands("machine", "call"), [])
@@ -854,21 +976,30 @@ class Removes(Case):
         self.play(originals=[{"blocks": {"data": "/data"}}])
         self.assertEqual(self.fork(ask=None, to="1h,2h").code, 0)
         cluster = self.there()
-        # A point of a fork that the user took and named has the fork's labels too.
+        # Points of a fork that the user took have the fork's labels too, and one even its name.
         fork = next(one for one in cluster["machines"].values() if one["name"] != "web")
         [point] = cluster["points"].values()
-        cluster["points"]["pnt_1"] = {**point, "id": "pnt_1", "name": "kept", "labels": fork["labels"], "disks": []}
-        cluster["guests"]["pnt_1"] = cluster["guests"][point["id"]]
+        for id, name in (("pnt_1", "kept"), ("pnt_2", fork["name"])):
+            cluster["points"][id] = {**point, "id": id, "name": name, "labels": fork["labels"], "disks": []}
+            cluster["guests"][id] = cluster["guests"][point["id"]]
         self.cluster.write_text(json.dumps(cluster), encoding="utf-8")
         ran = self.later("rm", "web")
         self.assertEqual((ran.code, ran.out), (0, "removed 9 things that later made from web\n"), ran)
-        self.assertEqual([one["name"] for one in self.there()["points"].values()], ["kept"])
+        self.assertEqual([one["name"] for one in self.there()["points"].values()], ["kept", fork["name"]])
         # The machines are stopped before they are removed, and all that they use goes after them.
         kinds = [words[0] for words in self.commands() if words[1] == "remove"]
         self.assertEqual(kinds, ["machine"] * 2 + ["point"] + ["disk"] * 4 + ["network"] * 2)
         self.assertEqual(len(self.commands("machine", "stop")), 2)
         ran = self.later("rm", "web")
         self.assertEqual((ran.code, ran.out), (0, "removed 0 things that later made from web\n"), ran)
+
+    def test_what_was_made_from_a_fork_goes_too(self):
+        """Without the fork nobody would know by what to find it."""
+        fork = self.fork(ask=None).rows[0]["name"]
+        self.assertEqual(self.later("fork", fork, "--to", "2h").code, 0)
+        ran = self.later("rm", "web")
+        self.assertEqual((ran.code, ran.out), (0, "removed 8 things that later made from web\n"), ran)
+        self.assertNothingLeft()
 
     def test_what_is_in_use_stays_and_is_named(self):
         self.assertEqual(self.fork(ask=None).code, 0)
@@ -888,7 +1019,8 @@ class Removes(Case):
         web = next(id for id, one in cluster["machines"].items() if one["name"] == "web")
         del cluster["machines"][web], cluster["guests"][web]
         self.cluster.write_text(json.dumps(cluster), encoding="utf-8")
-        self.refused("rm", "web", why="no machine has the id or the name web")
+        ran = self.refused("rm", "web", why="no machine has the id or the name web")
+        self.assertIn("`vx machine list --tag later --json` has it in the label later.of", ran.err)
         ran = self.later("rm", web)
         self.assertEqual((ran.code, ran.out), (0, f"removed 4 things that later made from {web}\n"), ran)
         self.assertEqual((self.there()["machines"], self.there()["points"]), ({}, {}))
@@ -920,14 +1052,14 @@ class CalledOff(Case):
     def called_off(self, begun, *words, name="SIGINT"):
         ran = self.later(*words, program=("-c", SIGNALLED, begun, name, LATER))
         self.assertEqual(ran.code, 3, ran)
-        self.assertIn("later: called off, and nothing was proved\n", ran.err)
+        self.assertTrue(ran.err.endswith("later: called off before it was done\n"), ran)
         return ran
 
     def test_on_the_way(self):
         self.play(**fate(trips=[{"says": 600, "every": 1}]))
         ran = self.called_off("machine call", "fork", "web", "--to", "1h,2h", "--ask", ASK)
-        self.assertRegex(ran.out, r"the machine later-\w{8}-1h \(mch_\w+\) is left\n")
-        self.assertIn("`later rm web` removes it.\n", ran.out)
+        self.assertRegex(ran.err, r"the machine later-\w{8}-1h \(mch_\w+\) is left\n")
+        self.assertNamed(ran.err, 4)
         self.assertNotIn("+1h", ran.out)
         # The second fork had not begun, and does not.
         self.assertEqual(len(self.there()["machines"]), 2)
@@ -936,7 +1068,36 @@ class CalledOff(Case):
         """The point's id may not be known yet: it is found by its label."""
         self.play(commands=[{"words": "machine capture *", "linger": 600}])
         ran = self.called_off("machine capture", "fork", "web", "--to", "1h", name="SIGTERM")
-        self.assertRegex(ran.out, r"^the point later-\w{8}-point \(pnt_\w+\) is left\n`later rm web`")
+        self.assertRegex(ran.err, r"^the point later-\w{8}-point \(pnt_\w+\) is left\n`later rm web`")
+
+    def test_whoever_reads_gets_the_same_ctrl_c(self):
+        """As with `| tee log`: what is left is told where it can still be read."""
+        self.play(**fate(trips=[{"says": 600, "every": 1}]))
+        program = ("-c", SIGNALLED, "machine call", "SIGINT", LATER)
+        running = self.start("fork", "web", "--to", "1h", program=program)
+        running.stdout.readline()
+        running.stdout.close()
+        err = running.stderr.read().decode()
+        self.assertEqual(running.wait(PATIENCE), 3)
+        self.assertNamed(err, 4)
+
+    def test_while_it_is_tidied_up(self):
+        """The reason why it came to nothing is told all the same."""
+        self.play(**fate(patched=False, stop_takes=600))
+        ran = self.later("fork", "web", "--to", "1h", program=("-c", SIGNALLED, "machine stop", "SIGINT", LATER))
+        self.assertEqual(ran.code, 3, ran)
+        self.assertEqual(ran.err.splitlines()[-3:], [
+            "later: the machine is not on the patched vmm, which alone can skip its time",
+            "it is not known what is left: called off before it was done",
+            "`later rm web` removes what is left.",
+        ])
+
+    def test_a_signal_that_was_ignored_before_stays_so(self):
+        """nohup has a run outlive its terminal so."""
+        self.play(**fate(trips=[{"says": 5, "every": 1}]))
+        ignored = "import signal; signal.signal(signal.SIGINT, signal.SIG_IGN)\n" + SIGNALLED
+        ran = self.later("fork", "web", "--to", "1h", program=("-c", ignored, "machine call", "SIGINT", LATER))
+        self.assertEqual(ran.code, 0, ran)
 
     def test_while_the_check_is_asked(self):
         """A check that the signal ended is no check that failed."""
@@ -969,6 +1130,7 @@ class CalledOff(Case):
                 out, err = running.communicate(timeout=60)
                 self.assertEqual((running.returncode, out), (3, b""), err)
                 self.assertIn(b"`later rm web`", err)
+                self.assertNotIn(running.pid, {entry["session"] for entry in self.there()["log"]})
 
 
 # Many at a time.
