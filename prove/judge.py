@@ -67,6 +67,8 @@ DISKS = ["right", "fault-disk", "captured", *SPOILT, *COLD, *FILES]
 FOUND = ["by-uptime", "by-date", "by-its-end", "node-10.8.0"]
 RUNS = {
     "clocks": {1: ON_ONE, 2: ON_TWO},
+    # As many processors as a runner of GitHub's has.
+    "clocks-four": {4: ON_TWO},
     "speed": {1: ["postgres", "node"]},
     "odd": {
         1: [*LEAVE_NOTHING[:-1], "ahead", "further", "killed", "theirs", "held", *ORIGINALS],
@@ -358,9 +360,27 @@ def only_points(saw):
     return wrong
 
 
+def whole(group):
+    """The group that this one is a part of, or the same with other machines."""
+    return group.removesuffix("-short").removesuffix("-four")
+
+
+def signs(group, bars):
+    return bars.get(group, {}).get("caught when at least", {})
+
+
 def bars_of(group, bars):
-    """A short group is judged by the bars of the whole one."""
-    return bars[group.removesuffix("-short")]
+    """Such a group is judged by the bars of the whole one, but for those that
+    it has of its own, as clocks-four:
+    - The last of four processors has a quarter of the timers, and the last of
+      two has half of them.
+    - One of four is more often still awake when the vmm looks, which then looks
+      again only after the disk has answered: that a disk is not waited for
+      shows in fewer of its answers. Where it is waited for, it shows in none.
+    - A machine with as many processors as its host leaves none to what skips it,
+      which on some of Intel makes a timer in a hundred 1 ms late or more."""
+    of, own = bars[whole(group)], bars.get(group, {}) if group != whole(group) else {}
+    return of | {kind: of.get(kind, {}) | bar for kind, bar in own.items()}
 
 
 def own_date_ns(look):
@@ -694,6 +714,7 @@ def verdict(group, runs, cpus, maker, bars, cores=4):
     judges = {
         "clocks": clocks,
         "clocks-short": clocks,
+        "clocks-four": clocks,
         "speed": speed,
         "odd": odd,
         "serving": serving,

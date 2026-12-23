@@ -1,0 +1,4 @@
+#!/bin/bash
+# Group clocks-four: the group clocks with a machine of 4 processors.
+#   prove/clocks-four OUT PROGRAMS
+exec bash "$(dirname "$0")/clocks" "$1" "$2" four

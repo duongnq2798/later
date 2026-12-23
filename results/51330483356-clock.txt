@@ -1,0 +1,70 @@
+What the group serving saw of the machine's clock in run 51330483356, in ms, as the logs of its two rounds had it.
+The host's date was moved by 8 ms, three times in each, while copies were skipped (commit f7685d8, branch wip-slew).
+Each list is one look: how far the machine's clock was from the host's date, and how far it had moved by then
+against the host's raw clock, which nobody sets.
+
+round 1
+
+== captured
+by the host's date: [-49.694, -16.913]
+by its raw clock:  [0.0, 32.853]
+== copies: 1
+by the host's date: [-17.105, -17.149, -17.25, -17.314, -17.377, -17.462]
+by its raw clock:  [0.0, 0.026, -0.013, -0.008, -0.007, -0.039]
+the host's date is moved by 8 ms from now on
+by the host's date: [-17.609, -20.095, -23.988, -23.431, -20.181, -15.979]
+by its raw clock:  [0.0, 0.009, 0.018, 0.009, -0.005, 0.012]
+== fault-stalled
+by the host's date: [-15.537, -16.497]
+by its raw clock:  [0.0, -0.043]
+== fault-dropped
+by the host's date: [-17.07, -16.982]
+by its raw clock:  [0.0, 0.002]
+== copies: 2
+by the host's date: [-17.89, -18.358, -18.404, -18.494, -18.538, -18.599]
+by its raw clock:  [0.0, -0.056, -0.033, -0.057, -0.041, -0.039]
+the host's date is moved by 8 ms from now on
+by the host's date: [-18.703, -20.916, -25.138, -23.459, -23.056, -22.61]
+by its raw clock:  [0.0, -0.005, -0.004, -0.039, -0.006, -0.009]
+== copies: 4
+by the host's date: [-19.524, -18.369, -17.967, -18.347, -19.269, -19.5]
+by its raw clock:  [0.0, 0.012, 0.005, 0.001, -0.051, -0.071]
+the host's date is moved by 8 ms from now on
+by the host's date: [-19.484, -21.882, -26.15, -25.661, -25.205, -23.877]
+by its raw clock:  [0.0, -0.057, -0.001, -0.007, 0.0, -0.057]
+== fault-date
+by the host's date: [-20.544, -1185.869]
+by its raw clock:  [0.0, -1166.384]
+
+round 2
+
+== captured
+by the host's date: [-44.531, -8.46]
+by its raw clock:  [0.0, 36.177]
+== copies: 1
+by the host's date: [-8.694, -8.796, -8.88, -8.948, -9.055, -9.151]
+by its raw clock:  [0.0, 0.002, 0.016, 0.018, 0.015, 0.015]
+the host's date is moved by 8 ms from now on
+by the host's date: [-9.252, -11.394, -16.444, -16.948, -10.174, -8.269]
+by its raw clock:  [0.0, 0.045, 0.032, 0.02, 0.051, 0.07]
+by the host's date: [-8.497, -9.855]
+by its raw clock:  [0.0, -0.01]
+== fault-stalled
+== fault-dropped
+by the host's date: [-9.965, -10.07]
+by its raw clock:  [0.0, -0.02]
+== copies: 2
+by the host's date: [-10.251, -10.344, -10.453, -10.532, -10.632, -10.703]
+by its raw clock:  [0.0, 0.001, -0.017, 0.005, -0.012, 0.015]
+the host's date is moved by 8 ms from now on
+by the host's date: [-10.768, -13.182, -16.064, -13.338, -10.407, -10.32]
+by its raw clock:  [0.0, 0.062, -0.007, -0.011, -0.012, 0.036]
+== copies: 4
+by the host's date: [-11.363, -11.572, -11.655, -11.752, -11.825, -11.891]
+by its raw clock:  [0.0, 0.009, 0.009, -0.001, 0.025, 0.042]
+the host's date is moved by 8 ms from now on
+by the host's date: [-11.929, -14.212, -19.255, -19.967, -14.237, -10.795]
+by its raw clock:  [0.0, 0.021, 0.045, -0.062, 0.015, -0.065]
+== fault-date
+by the host's date: [-11.831, -1075.504]
+by its raw clock:  [0.0, -1062.872]

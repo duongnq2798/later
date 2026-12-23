@@ -93,7 +93,16 @@ jobs:
             ./try undo | tee said
             grep "did not come to its end: ./try --install goes on with it" said
           done
-      - run: ./try --install | tee said-by-try
+      - id: first
+        run: ./try --install | tee said-by-try
+      # For results/, and one that came to no verdict counts too.
+      - if: always() && steps.first.outcome != 'skipped'
+        env: {ROUND: 1}
+        run: &rows |
+          mkdir -p "rows/$ROUND"
+          cp out/try/judged.jsonl "rows/$ROUND/rows.jsonl" || true
+          python3 prove/judge.py collect '["try", "clocks-short"]' "[$ROUND]" "./try did not end" "rows/$ROUND" |
+            tee -a "rows-$VIRTAX_VERSION.jsonl"
       - &kept
         name: Both machines ran on, and still do, in the process and by the program they were started with
         run: |
@@ -142,7 +151,11 @@ jobs:
           theirs=$(vx machine create "$disk" --point "$point" --name theirs --net "eth0=$net" --wait --json | field id)
           vx machine get "$theirs" --json | field labels
           echo "$mine $theirs $point $disk" > theirs
-      - run: ./try
+      - id: second
+        run: ROUND=2 ./try
+      - if: always() && steps.second.outcome != 'skipped'
+        env: {ROUND: 2}
+        run: *rows
       - *kept
       - name: Undone, but for the machines of others, and ./try undo names them
         run: |
@@ -210,6 +223,24 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: {name: "try-${{ matrix.virtax }}", path: out/try, retention-days: 30, if-no-files-found: ignore}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: "rows-${{ matrix.virtax }}", path: "rows-*.jsonl", retention-days: 90}
+
+  # All of them as one file, which goes into results/ whole.
+  collect:
+    needs: try
+    if: always()
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    env:
+      ROWS: ${{ github.run_id }}-${{ github.run_attempt }}.jsonl
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {pattern: "rows-*", merge-multiple: true}
+      - run: cat rows-*.jsonl | tee "$ROWS"
+      - uses: actions/upload-artifact@v4
+        with: {name: "rows-${{ github.run_attempt }}", path: "${{ env.ROWS }}", retention-days: 90}
 
   # Somebody upgrades virtax to a release that ./try has no virtax-vmm for, and
   # has one built on the server.
