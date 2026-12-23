@@ -41,7 +41,7 @@ FIGURES = {
     "late_median_ns": "half of the timers late by",
     "log_apart_share": "the kernel's log clock off by",
     "tsc_back_crossing": "times the TSC went back between processors",
-    "disk_over_10ms": "disk reads over 10 ms",
+    "disk_skipped_share": "reads of the disk in which time was skipped",
     "hops_disk_owed": "hops while the disk owed an answer",
     "times": "as fast as real time",
     "apart_share": "how far it went, by the vmm and by the machine's own clock, differs by",
@@ -52,7 +52,7 @@ FIGURES = {
     "fell_back_s": "its date fell back by",
     "told_rows": "rows told committed",
     "lost_rows": "rows lost",
-    "over_50ms": "transactions over 50 ms",
+    "skipped_waiting_ms": "skipped while the clients were at work",
     "postgres_errors": "errors in Postgres's log",
     "crashes": "crashes of Postgres",
     "kernel_errors": "errors in the kernel's log",
@@ -84,7 +84,7 @@ TIMERS = [
     ("right.*", "late_share", "at most", "ticks"),
     ("right.*", "sleepers_late_share", "at most", "ticks"),
 ]
-CLOCKS = [*TIMERS, ("right-disk", "disk_over_10ms", "at most", "reads")]
+CLOCKS = [*TIMERS, ("right-disk", "disk_skipped_share", "at most", "reads")]
 # What had to hold in each group, by the number of the machine's processors, and
 # the figures that say most about it: in which runs, which, and where its bar is
 # if it has one.
@@ -111,7 +111,7 @@ GROUPS = {
         [
             ("right", "told_rows", "at least"),
             ("right|captured|cold-.*", "lost_rows", "at most", "postgres"),
-            ("right", "over_50ms", "at most", "skipped"),
+            ("right", "skipped_waiting_ms", "at most", "skipped"),
         ],
     ),
     ("serving", 1): (

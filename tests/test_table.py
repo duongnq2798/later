@@ -131,7 +131,7 @@ class Table(unittest.TestCase):
                 self.assertEqual(line.count("|"), 5, line)
         # What is to be read as one does not break in a narrow cell.
         self.assertIn("**1&nbsp;of&nbsp;1**<br>AMD:&nbsp;1&nbsp;of&nbsp;1<br>", self.text())
-        self.assertIn("disk reads over 10 ms: **0** (max&nbsp;1)", self.text())
+        self.assertIn("reads of the disk in which time was skipped: **0%** (max&nbsp;0%)", self.text())
         self.assertIn("half of the timers late by: **20.1&nbsp;ms** (min&nbsp;10&nbsp;ms)", self.text())
 
     def test_the_worst_round_is_shown_beside_the_bar(self):
