@@ -54,13 +54,13 @@ async def keep_asking(host, port, seconds):
     async def one(number):
         due = start + number / A_SECOND
         await asyncio.sleep(due - time.monotonic())
-        sent = raw_ms()
+        sent, dated = raw_ms(), time.time()
         try:
             now = await asyncio.wait_for(ask(host, port), WITHIN)
         except (OSError, ValueError, asyncio.TimeoutError) as why:
             failures[f"{type(why).__name__}: {why}"] += 1
         else:
-            answers.append((number, (time.monotonic() - due) * 1e3, now - (sent + raw_ms()) / 2))
+            answers.append((number, (time.monotonic() - due) * 1e3, now - (sent + raw_ms()) / 2, now - (dated + time.time()) / 2 * 1e3))
 
     await asyncio.gather(*(one(number) for number in range(seconds * A_SECOND)))
     return start, answers, failures
@@ -90,6 +90,9 @@ def main(address, seconds):
         "late_ms": each(LATE_OVER, seconds, answers, 1, spread),
         "clock_ms": each(CLOCK_OVER, seconds, answers, 2, lambda ahead: round(statistics.median(ahead), 3)),
     }
+    print("by the host's date:", each(CLOCK_OVER, seconds, answers, 3, lambda ahead: round(statistics.median(ahead), 3)), file=sys.stderr)
+    clock = seen["clock_ms"]
+    print("by its raw clock: ", [round(ms - clock[0], 3) for ms in clock], file=sys.stderr)
     print(json.dumps(seen))
 
 

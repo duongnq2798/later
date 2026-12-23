@@ -25,6 +25,16 @@ window() {
     echo "$seen"
 }
 
+# Sets this host's date right by 8 ms, as NTP does it: ever so little at a time.
+slew() {
+    echo "the host's date is moved by 8 ms from now on" >&2
+    sudo python3 -c '
+import ctypes
+class Timeval(ctypes.Structure):
+    _fields_ = [("s", ctypes.c_long), ("us", ctypes.c_long)]
+print(ctypes.CDLL(None, use_errno=True).adjtime(ctypes.byref(Timeval(0, 8000)), None), ctypes.get_errno())' >&2
+}
+
 # copies N: how the machine serves with so many copies.
 copies() {
     local copies=() trips=() from=() words=() n
@@ -40,7 +50,7 @@ copies() {
     for ((n = 0; n < $1; n++)); do soon 30 "a trip" grep GOING "$out/trip-$n.jsonl"; done
     # The words that a trip says in the window, and no others.
     for ((n = 0; n < $1; n++)); do from+=("$(wc -l < "$out/trip-$n.jsonl")"); done
-    window 60
+    window 60 slew
     for ((n = 0; n < $1; n++)); do
         words+=("$(tail -n +$((from[n] + 1)) "$out/trip-$n.jsonl" | python3 -c '
 import json, sys
@@ -108,4 +118,6 @@ fi
 # Last, for the machine is wrong about the date from here on.
 faulty date set_back
 
+chronyc tracking || timedatectl timesync-status || true
+sudo journalctl -q --no-pager -b -u chrony -u chronyd -u systemd-timesyncd | tail -n 40 || true
 judge serving 1 "$report" "$out"
