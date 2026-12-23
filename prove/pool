@@ -1,0 +1,57 @@
+#!/bin/bash
+# An experiment, and no group: what copies and points take of virtax's pool.
+#   prove/pool OUT
+out=${1:?prove/pool OUT}
+. "$(dirname "$0")/lib.sh"
+trap tidy EXIT
+mkdir -p "$out"
+used() {
+    vx cluster pool --json | python3 -c '
+import json, sys
+said = json.load(sys.stdin)
+whole = [sum(int(one.get(key, 0)) for one in said["volumes"]) for key in ("size", "used", "handed")]
+print(*(round(one / (64 << 20), 1) for one in [*whole, int(said.get("reserve", 0))]))'
+}
+note() { sleep "${2:-4}"; printf '%-52s size used handed kept: %s   at %s s\n' "$1" "$(used)" "$SECONDS"; }
+vx cluster pool --json
+vx node list --json | head -c 1500; echo
+note "nothing"
+busybox=$(image busybox:1.37)
+note "the image of busybox"
+node=$(image node:10.9.0-alpine)
+note "the image of node"
+net=$(network originals)
+apart=$(network copies)
+for kind in busybox node; do
+    if [ $kind = node ]; then
+        one=$(machine "$kind" "$node" --cpus 1 --memory 256M --net "eth0=$net" -- node -e "$service")
+    else
+        one=$(machine "$kind" "$busybox" --cpus 1 --memory 256M --net "eth0=$net" -- sleep 1000000)
+    fi
+    note "$kind: a machine"
+    point=$(capture "$one")
+    note "$kind: its point"
+    copy=$(copy_of "$point" "copy-$kind" "$apart")
+    note "$kind: a copy of it"
+    for n in 1 2 3 4 5 6 7 8 9 10 11 12; do
+        skip "$copy" 0 --span 86400 --stride 400 > /dev/null
+        from=$(date +%s%N)
+        next=$(capture "$copy")
+        took=$((($(date +%s%N) - from) / 1000000))
+        note "$kind: day $n, one more point, in $took ms" 1
+        vx point remove "$point" > /dev/null
+        point=$next
+        note "$kind: the point before it removed" 1
+    done
+    note "$kind: a while later" 20
+    again=$(copy_of "$point" "again-$kind" "$apart")
+    note "$kind: a copy of the last point"
+    for gone in "$copy" "$again"; do
+        stop "$gone"
+        vx machine remove "$gone" --disks all > /dev/null
+        note "$kind: a copy removed"
+    done
+    vx point remove "$point" > /dev/null
+    note "$kind: the last point removed" 10
+done
+vx cluster pool --json
