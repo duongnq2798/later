@@ -21,8 +21,9 @@ lab=${LAB:-$HOME/lab}
 
 say() { printf '\n== %s\n' "$*"; }
 refuse() { printf '%s\n' "$@" >&2; exit 2; }
-# In the terminal's own group, else a Ctrl-C does not reach what it runs.
-timeout() { command timeout --foreground "$@"; }
+# In the terminal's own group, else a Ctrl-C does not reach what it runs. It
+# returns, so that the trap above names the line that called it.
+timeout() { command timeout --foreground "$@" || return; }
 
 # field NAME[.NAME...]: what has this name in the JSON on standard input.
 field() {

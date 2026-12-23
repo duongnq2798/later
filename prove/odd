@@ -15,7 +15,8 @@ out=${1:?prove/odd OUT}
 # is a job of this script's, for `leave` to end: it would go on making things.
 later() {
     code=0
-    timeout -k 10 300 "$prove/../later" "$@" > "$out/said.txt" 2>&1 &
+    # The program and not lib.sh's function, which would be a shell between them.
+    exec timeout -k 10 300 "$prove/../later" "$@" > "$out/said.txt" 2>&1 &
     wait $! || code=$?
     said=$(< "$out/said.txt")
     printf '$ later %s\n%s\nIt ended with %s.\n' "$*" "$said" "$code"
