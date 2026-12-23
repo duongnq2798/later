@@ -206,6 +206,27 @@ class Clocks(unittest.TestCase):
             with self.subTest(saw):
                 self.fails(runs, "right: ", maker=INTEL)
 
+    def test_with_four_processors_two_faults_show_less_often(self):
+        """See judge.bars_of."""
+        four = [run(one["run"], one["saw"] | {"cpus": 4}, one["told"]) for one in CLOCKS]
+        for late, caught in ((46, True), (26, True), (24, False), (0, False)):
+            runs = altered("fault-last-timers", {"cpus": 4, "timers": 200, "late_1ms_or_more": late, "missed": 0})
+            runs = [one if one["run"] == "fault-last-timers" else other for one, other in zip(runs, four)]
+            with self.subTest(late):
+                wrong = wrong_with(runs, group="clocks-four", cpus=4)
+                self.assertEqual(wrong == [], caught, wrong)
+        for skipped, caught in ((28, True), (8, True), (7, False), (0, False)):
+            runs = altered("fault-disk", {"disk_reads": 7615, "skipped_in": skipped}, {})
+            runs = [one if one["run"] == "fault-disk" else other for one, other in zip(runs, four)]
+            with self.subTest(skipped=skipped):
+                wrong = wrong_with(runs, group="clocks-four", cpus=4)
+                self.assertEqual(wrong == [], caught, wrong)
+        late = [one if one["run"] != "right" else run("right", one["saw"] | {"late_1ms_or_more": 12}, one["told"]) for one in four]
+        self.assertEqual(wrong_with(late, group="clocks-four", cpus=4, maker=INTEL), [])
+        self.assertIn("late_share is 0.012", wrong_with(late, group="clocks-four", cpus=4)[0])
+        self.assertEqual(judge.bars_of("clocks-four", BARS)["at most"], BARS["clocks"]["at most"])
+        self.assertEqual(judge.bars_of("clocks-short", BARS), BARS["clocks"])
+
     def test_each_fault_that_leaves_no_sign_is_not_caught(self):
         """Each fault's run is given what the right run saw and what its vmm said."""
         signs = BARS["clocks"]["caught when at least"]
@@ -373,6 +394,7 @@ class Rows(unittest.TestCase):
     def test_the_bars_of_another_group_may_change(self):
         kept = {group: judge.bars_kept(group) for group in ("clocks", "clocks-short", "speed", "sped")}
         self.assertEqual(kept["clocks"], kept["clocks-short"])
+        self.assertNotEqual(kept["clocks"], judge.bars_kept("clocks-four"))
         self.assertIsNone(kept["sped"])
         changed = BARS | {"speed": BARS["speed"] | {"at least": {"times": 301}}}
         (self.folder / "bars.json").write_text(json.dumps(changed, indent=4), encoding="utf-8")

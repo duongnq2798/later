@@ -1,0 +1,4 @@
+#!/bin/bash
+# Group stock-apps: services with much to do by themselves, 50 days on.
+#   prove/stock-apps OUT
+exec bash "$(dirname "$0")/stock" "$1" stock-apps

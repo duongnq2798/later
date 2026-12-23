@@ -1,0 +1,4 @@
+#!/bin/bash
+# Group stock-web: services that answer requests, 50 days on.
+#   prove/stock-web OUT
+exec bash "$(dirname "$0")/stock" "$1" stock-web

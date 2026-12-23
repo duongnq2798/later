@@ -473,7 +473,7 @@ if [ $code = 0 ]; then
     echo "The two machines still run, the patched virtax-vmm is still in place, and later is here to be used:"
     [ ! -e "$lab/env" ] || echo "    . $lab/env"
     echo "    ./later fork node-10.9.0 --to 3d --ask date"
-    echo "Or have it look for the second in which the timers of Node 10.8.0 stop, in about four minutes:"
+    echo "Or have it look for the second in which the timers of Node 10.8.0 stop, in two or three minutes:"
     echo "    ./later find node-10.8.0 --until 26d --ask '$check'"
 else
     echo "FAILED, in $took. The forks are left to be looked at, and the log is $log"

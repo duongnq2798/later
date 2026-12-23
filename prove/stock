@@ -1,0 +1,190 @@
+#!/bin/bash
+# Groups stock-data, stock-web and stock-apps: whether services as they come
+# from their images are well 50 days on, which is past the 24.8 and the 49.7
+# days at which counters of 32 bits run out.
+#   prove/stock OUT stock-data|stock-web|stock-apps
+# Of each `later fork` takes a copy 25 days ahead, and `later skip` takes that
+# copy 25 days further. Each time it is asked for more than a ping.
+# $VMM is the vmm in place, with the patches; the originals run on virtax's own.
+out=${1:?prove/stock OUT GROUP}
+group=${2:?prove/stock OUT GROUP}
+. "$(dirname "$0")/lib.sh"
+: "${VMM:?the vmm to put back in place}"
+
+leave() {
+    set +e
+    trap - ERR
+    end_begun
+    {
+        put_back
+        for id in $(made machine); do timeout -k 10 120 "$prove/../later" rm "$id"; done
+    } > /dev/null 2>&1
+    tidy
+}
+trap leave EXIT
+mkdir -p "$out"
+report=$out/$group.jsonl
+: > "$report"
+
+# is NAME: sets the image of a service, its memory, the words that start it and
+# what it is asked. Where it keeps things, that writes one and reads it again.
+is() {
+    image='' memory=512M words=()
+    case $1 in
+        redis) image=library/redis:8-alpine
+            ask='n=$(redis-cli incr asked) && [ "$(redis-cli get asked)" = "$n" ] && echo "asked $n times"' ;;
+        valkey) image=valkey/valkey:9-alpine
+            ask='n=$(valkey-cli incr asked) && [ "$(valkey-cli get asked)" = "$n" ] && echo "asked $n times"' ;;
+        postgres) image=library/postgres:18-alpine words=(--env POSTGRES_PASSWORD=idle)
+            ask='psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -qtAc "set client_min_messages = error; create table if not exists asked (at timestamptz default now()); insert into asked default values; select count(*), max(at) from asked"' ;;
+        # Its image has the folder of its socket in /run, which is empty in a machine.
+        mariadb) image=library/mariadb:12 memory=1G
+            words=(--env MARIADB_ROOT_PASSWORD=idle -- sh -c 'mkdir -p /run/mysqld && chown mysql /run/mysqld && exec docker-entrypoint.sh mariadbd')
+            ask="mariadb $sql" ;;
+        mysql) image=library/mysql:9 memory=1G words=(--env MYSQL_ROOT_PASSWORD=idle)
+            ask="mysql $sql" ;;
+        mongo) image=library/mongo:8 memory=1G
+            ask='mongosh --quiet --eval "db.asked.insertOne({at: new Date()}); db.asked.countDocuments()"' ;;
+        # It is named after its machine, and a fork has another name.
+        rabbitmq) image=library/rabbitmq:4-alpine memory=1G words=(--env RABBITMQ_NODENAME=rabbit@localhost)
+            ask='rabbitmq-diagnostics -q check_running && rabbitmq-diagnostics -q check_local_alarms' ;;
+        nats) image=library/nats:2-alpine words=(-- nats-server --jetstream --http_port 8222)
+            ask='wget -qO- 127.0.0.1:8222/healthz' ;;
+        memcached) image=library/memcached:1-alpine
+            ask='printf "set asked 0 0 2\r\nok\r\nget asked\r\nquit\r\n" | nc 127.0.0.1 11211 | tr -d "\r" | grep -x ok' ;;
+        nginx) image=library/nginx:1-alpine
+            ask='wget -qO- 127.0.0.1 | grep "<title>"' ;;
+        httpd) image=library/httpd:2-alpine
+            ask='wget -qO- 127.0.0.1 | grep "<title>"' ;;
+        haproxy) image=library/haproxy:lts-alpine words=(-- sh -c 'printf "defaults\n mode http\n timeout client 5s\n timeout server 5s\n timeout connect 5s\nfrontend a\n bind :8080\n http-request return status 200 content-type text/plain string ok\n" > /tmp/c && exec haproxy -W -db -f /tmp/c')
+            ask='wget -qO- 127.0.0.1:8080' ;;
+        traefik) image=library/traefik:v3 words=(-- traefik --ping --entrypoints.web.address=:80)
+            ask='wget -qO- 127.0.0.1:8080/ping' ;;
+        # It has to renew its certificate each time that 12 hours are almost over.
+        caddy) image=library/caddy:2-alpine words=(-- sh -c 'printf "localhost {\n tls internal\n respond ok\n}\n" > /tmp/c && exec caddy run --adapter caddyfile --config /tmp/c')
+            ask='[ "$(wget --no-check-certificate -qO- https://localhost/)" = ok ] && old=$(($(date +%s) - $(stat -c %Y /data/caddy/certificates/local/localhost/localhost.crt))) && echo "its certificate was made $old s ago" && [ $old -lt 43200 ]' ;;
+        registry) image=library/registry:3
+            ask='wget -qO- 127.0.0.1:5000/v2/' ;;
+        node) image=library/node:24-alpine words=(-- node -e "$service")
+            ask=$check ;;
+        fault-old-node) image=library/node:10.8.0-alpine words=(-- node -e "$service")
+            ask=$check ;;
+        vault) image=hashicorp/vault:2.2 words=(--env VAULT_DEV_ROOT_TOKEN_ID=root)
+            ask='export VAULT_ADDR=http://127.0.0.1:8200 VAULT_TOKEN=root; vault kv put secret/asked at="$(date +%s)" > /dev/null && vault kv get -field=at secret/asked' ;;
+        consul) image=hashicorp/consul:2.1
+            ask='consul kv put asked "$(date +%s)" > /dev/null && consul kv get asked' ;;
+        prometheus) image=prom/prometheus:v3
+            ask='wget -qO- "127.0.0.1:9090/api/v1/query?query=up" | grep "\"1\""' ;;
+        gitea) image=gitea/gitea:28 words=(--env GITEA__security__INSTALL_LOCK=true)
+            ask='wget -qO- 127.0.0.1:3000/api/healthz | grep "\"status\": \"pass\""' ;;
+        *) refuse "there is no service $1 here" ;;
+    esac
+}
+sql='-h 127.0.0.1 -uroot -pidle -Ne "create database if not exists later; create table if not exists later.asked (at timestamp default now()); insert into later.asked values (); select count(*), max(at) from later.asked" 2> /dev/null'
+
+case $group in
+    stock-data) all=(mongo postgres mariadb rabbitmq mysql redis valkey nats memcached fault-old-node) ;;
+    stock-web) all=(traefik caddy registry nginx httpd haproxy node fault-old-node) ;;
+    stock-apps) all=(consul prometheus gitea vault fault-old-node) ;;
+    *) refuse "no such group: $group" ;;
+esac
+
+say "the originals, on virtax's own vmm"
+net=$(network originals)
+declare -A id asks
+take_out
+# begin NAME: a machine with the service.
+begin() {
+    local disk
+    is "$1"
+    disk=$(vx disk from-image "docker.io/$image" $(named disk "image-$1") --json | field id)
+    timeout 400 vx disk wait "$disk" > /dev/null
+    machine "$1" "$disk" --cpus 1 --memory "$memory" --net "eth0=$net" "${words[@]}"
+}
+for name in "${all[@]}"; do
+    while [ "$(jobs -rp | wc -l)" -ge 3 ]; do wait -n; done
+    begin "$name" > "$out/$group-$name.id" &
+done
+wait
+for name in "${all[@]}"; do
+    is "$name"
+    id[$name]=$(< "$out/$group-$name.id") asks[$name]=$ask
+    [ -n "${id[$name]}" ] || refuse "there is no machine $name"
+done
+put_back
+
+# answer MACHINE NAME: what the service says, and with which code its check ends.
+# One that has just started is asked again for a while.
+answer() {
+    local said code latest=$((SECONDS + ${3:-30}))
+    while :; do
+        code=0
+        said=$(limit=30 inside "$1" sh -c "${asks[$2]}" 2>&1) || code=$?
+        [ "$code" != 0 ] && [ $SECONDS -lt $latest ] || break
+        sleep 1
+    done
+    object code:="$code" said="$(tail -c 300 <<< "$said")"
+}
+# look MACHINE: what it holds of memory and its uptime, and what its kernel has
+# complained of. An image without dmesg has the kernel's log all the same.
+look() {
+    inside "$1" sh -c 'cut -d" " -f1 /proc/uptime; sed -n "s/^MemAvailable: *\([0-9]*\).*/\1/p" /proc/meminfo
+        dmesg 2> /dev/null || timeout 2 cat /dev/kmsg 2> /dev/null; true' | python3 -c '
+import json, re, sys
+uptime, free, *log = sys.stdin.read().splitlines()
+bad = [line for line in log if re.search(r"stall|lockup|blocked for|out of memory|oom-kill|unstable|BUG:|WARNING:|Call Trace|I/O error", line, re.I)]
+print(json.dumps({"uptime_s": float(uptime), "free_kib": int(free), "log_read": any("Linux version" in line for line in log), "complaints": bad[:20]}))'
+}
+# further FORK FOR WORDS...: takes the copy on by `later skip`.
+further() {
+    local code=0 from=$SECONDS told
+    told=$(timeout -k 10 1500 "$prove/../later" skip "$1" --for "$2" "${@:3}" --json) || code=$?
+    object code:="$code" took_s:="$((SECONDS - from))" told:="${told:-null}"
+}
+# take NAME: 25 days ahead and 25 more, and asks it at each.
+take() {
+    local name=$1 file=$out/$group-$1 code=0 from=$SECONDS told fork parts=()
+    told=$(timeout -k 10 1500 "$prove/../later" fork "$name" --to 25d --ask "${asks[$name]}" --json 2> "$file.txt") || code=$?
+    parts=(fork:="$(object code:="$code" took_s:="$((SECONDS - from))" told:="${told:-null}")")
+    fork=$(field fork <<< "$told")
+    parts+=(at_first:="$(look "${id[$name]}")")
+    case $name in
+        fault-*) ;;
+        # It wakes too often to be taken on in strides, and goes from timer to timer.
+        mysql) parts+=(exactly:="$(further "$fork" 1h)" then:="$(answer "$fork" "$name")") ;;
+        *)
+            parts+=(strides:="$(further "$fork" 24d22h --steps 400s)" exactly:="$(further "$fork" 2h)")
+            parts+=(then:="$(answer "$fork" "$name")" at_last:="$(look "$fork")") ;;
+    esac
+    parts+=(original:="$(answer "${id[$name]}" "$name")")
+    object "${parts[@]}" > "$file.json"
+    timeout -k 10 120 "$prove/../later" rm "$name" > /dev/null
+    say "$name, after $((SECONDS - from)) s"
+    cat "$file.txt" "$file.json"
+}
+
+say "each is up"
+for name in "${all[@]}"; do
+    first=$(answer "${id[$name]}" "$name" 180)
+    echo "$name: $first"
+    [ "$(field code <<< "$first")" = 0 ] || vx machine logs "${id[$name]}" --tail 20 || true
+done
+sleep 20
+lived=$(lives "${id[@]}")
+
+say "50 days on, two at a time"
+takes=()
+for name in "${all[@]}"; do
+    while [ "$(jobs -rp | wc -l)" -ge 2 ]; do wait -n || true; done
+    take "$name" &
+    takes+=($!)
+done
+wait "${takes[@]}" || true
+for name in "${all[@]}"; do
+    keep "$report" "$name" "$(cat "$out/$group-$name.json" 2> /dev/null || true)" ''
+done
+row=$(object before:="$lived" after:="$(lives "${id[@]}")")
+echo "$row"
+keep "$report" originals "$row" ''
+
+judge "$group" 1 "$report" "$out"

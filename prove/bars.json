@@ -29,6 +29,13 @@
       "fault-last-timers": {"late_share": 0.25}
     }
   },
+  "clocks-four": {
+    "only measured": {"GenuineIntel, 4 processors": ["late_share", "sleepers_late_share"]},
+    "caught when at least": {
+      "fault-disk": {"disk_skipped_share": 0.001, "hops_disk_owed": 1},
+      "fault-last-timers": {"late_share": 0.125}
+    }
+  },
   "speed": {
     "at least": {"times": 300},
     "at most": {"apart_share": 0.01}
@@ -100,17 +107,27 @@
   },
   "find": {
     "ends with": {
-      "by-uptime": 1, "by-date": 1, "by-its-end": 1, "node-10.8.0": 1,
+      "by-uptime": 1, "by-date": 1, "by-its-end": 1, "node-10.8.0": 1, "vault-token": 1,
       "node-10.9.0": 0, "heals": 0, "nervous": 3
     },
     "says that late timers have no part in it": {
-      "by-uptime": true, "by-date": true, "by-its-end": true, "node-10.8.0": false
+      "by-uptime": true, "by-date": true, "by-its-end": true, "node-10.8.0": false,
+      "vault-token": false
     },
     "at most": {
       "the stretch": {"outside_s": 0, "wide_s": 3},
       "the originals": {"silent": 0, "lives_apart_s": 1}
     },
     "at least": {"failed_of_3": 3, "lead_s": 8}
+  },
+  "stock": {
+    "cannot be taken on in strides": {"mysql": "wakes it all the time"},
+    "at least": {"uptime_days": 50},
+    "at most": {
+      "a service": {"kernel_errors": 0},
+      "the originals": {"silent": 0, "lives_apart_s": 1}
+    },
+    "caught when at least": {"fault-old-node": {"timer_stopped_s": 2147000}}
   },
   "try": {
     "later ends with": {"node-10.8.0": 1, "node-10.9.0": 0},
