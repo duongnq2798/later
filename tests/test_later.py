@@ -202,6 +202,21 @@ class Words(unittest.TestCase):
                 members = [{"name": "worker-0", "cpus": there}, {"name": "ingress-0", "cpus": 64}]
                 self.assertEqual(later.at_once(machine, members), forks)
 
+    def test_what_a_pool_has_for_the_disks_that_are_there(self):
+        """What another worker was handed is no room for this one's machines."""
+        gib = 1 << 30
+        pool = {"reserve": 64 * gib, "volumes": [
+            {"size": 512 * gib, "handed": 192 * gib, "used": 40 * gib, "by": [
+                {"node": "worker-0", "handed": 128 * gib, "used": 30 * gib},
+                {"node": "worker-1", "handed": 64 * gib, "used": 10 * gib},
+            ]},
+            # Of nothing used, nothing is said.
+            {"size": 100 * gib, "by": []},
+        ]}
+        self.assertEqual(later.free_in(pool, "worker-0"), (512 - 64 - 30 + 100 - 64) * gib)
+        self.assertEqual(later.free_in(pool, "worker-1"), (512 - 128 - 10 + 100 - 64) * gib)
+        self.assertEqual(later.free_in(pool, None), (512 - 192 + 100 - 64) * gib)
+
     def test_the_exit_code_of_many_forks(self):
         for verdicts, code in (
             ([True, True], 0), ([True, None], 3), ([None, None], 3), ([None, False], 1), ([True, False], 1),
@@ -493,6 +508,25 @@ class Forks(Case):
         last = max(at for at, words in enumerate(log) if one in words)
         self.assertGreater(min(at for at, words in enumerate(log) if two in words), last)
         self.assertNotIn("fire late", ran.err)
+
+    def test_a_pool_without_room_for_the_point(self):
+        """virtax would hold back what every machine writes, web's own too. Of 16
+        GiB it keeps 8, and a point of 256 MiB with one fork may take 1.5."""
+        self.play(pool={"used": 6.6})
+        ran = self.fork(ask=None)
+        self.assertEqual(ran.code, 2, ran)
+        self.assertIn(
+            "virtax's pool has 1.4 GiB for what machines write, and a point of web and what comes of it may take 1.5"
+            " GiB: without room every machine there waits for its disk, web too",
+            ran.err,
+        )
+        self.assertEqual(self.commands("machine", "capture"), [])
+        self.play(pool={"used": 6.4})
+        self.assertEqual(self.fork(ask=None).code, 0)
+        # Each fork writes to a disk of its own.
+        ran = self.fork(ask=None, to="1h,2h")
+        self.assertEqual(ran.code, 2, ran)
+        self.assertIn("may take 1.8 GiB", ran.err)
 
     def test_more_forks_than_there_are_processors_for(self):
         ran = self.fork("--at-once", "2", to="1h,2h", ask=None)

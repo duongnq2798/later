@@ -34,6 +34,8 @@ in seconds, and may be fractions. An age is a machine's uptime.
   lives         with still, how long a machine lives at each command besides,
                 which then takes as long at the least
   node          what is different of the worker in `node list`: {"cpus": 1}
+  pool          the storage pool, in GiB: {"size": 16, "used": 0.5, "point": 0}.
+                Each capture takes `point` more of it for good.
   hostServices  the names of the host services there are
   commands      rules for vx itself
   machines      {"web": {...}, "later-*-9d": {...}}: how things go for the
@@ -1117,6 +1119,17 @@ def node_list(cluster, said, out):
     return {"leader": "ctl-0", "controls": [control], "members": [worker, ingress]}
 
 
+@command("cluster pool")
+def cluster_pool(cluster, said, out):
+    """control/bin/src/cluster/pool.rs:75"""
+    with cluster:
+        captures = sum(entry["words"][:2] == ["machine", "capture"] for entry in cluster.all["log"])
+    pool = {"size": 16, "used": 0.5, "point": 0} | cluster.scenario.get("pool", {})
+    size, used = (int(one * 2**30) for one in (pool["size"], pool["used"] + captures * pool["point"]))
+    volume = {"by": [{"handed": size, "node": "worker-0", "used": used}], "handed": size, "size": size, "used": used}
+    return {"reserve": min(64 << 30, size // 2), "volumes": [volume | {"volume": "local"}]}
+
+
 # Inside a machine.
 
 
@@ -1406,7 +1419,8 @@ def run(cluster, words, out):
 
 
 KEYS = {
-    "scenario": "originals still lives node hostServices commands machines",
+    "scenario": "originals still lives node pool hostServices commands machines",
+    "pool": "size used point",
     "commands": "words times delay refuse linger cut without exit",
     "machines": "patched lacks warns process listens connections start start_off capture start_takes stop_takes"
     " capture_takes service once_ended check trips",
@@ -1438,6 +1452,7 @@ def scenario():
     with open(path, encoding="utf-8") as file:
         read = json.load(file)
     checked("scenario", read)
+    checked("pool", read.get("pool", {}))
     for rule in read.get("commands", []):
         checked("commands", rule)
     for keys in read.get("machines", {}).values():

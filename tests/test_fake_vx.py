@@ -250,6 +250,15 @@ class Samples(Fake):
                 with self.subTest(name):
                     self.replay(entry)
 
+    def test_the_pool(self):
+        """As vx 0.1.17 said it on 23 December 2026, on a runner of GitHub's with one worker."""
+        real = (
+            '{"reserve":8589934592,"volumes":[{"by":[{"handed":17179869184,"node":"worker-0","used":335544320}],'
+            '"handed":17179869184,"size":17179869184,"used":335544320,"volume":"local"}]}'
+        )
+        self.play(pool={"used": 0.3125})
+        self.assertEqual(self.vx("cluster", "pool").answer, json.loads(real))
+
     def test_the_second_run(self):
         samples = self.samples(2)
         given = {name: json.loads(entry["out"]) for name, entry in samples.items() if entry["out"][:2] == "{\n"}

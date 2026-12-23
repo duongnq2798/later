@@ -387,6 +387,34 @@ def is_ours(kind, thing):
     return thing["labels"].get("later.name") == f"{kind} {thing['name']}"
 
 
+# What the pool has to have left when a point is made, for what machines write
+# meanwhile, and what each fork writes to a disk of its own.
+SPARE, EACH = 1 << 30, 256 << 20
+
+
+def free_in(pool, worker):
+    """How much of the pool a worker's machines can still write to. virtax keeps
+    a part for new disks and points, and what other workers were handed is theirs."""
+    free = -pool.get("reserve", 0)
+    for volume in pool["volumes"]:
+        free += volume.get("size", 0)
+        free -= sum(share.get("used" if share["node"] == worker else "handed", 0) for share in volume.get("by", []))
+    return free
+
+
+def has_room(vx, machine, forks=1):
+    """Refuses to make a point when the pool may then be too full: virtax holds
+    back what every machine writes, and those that are there would stand still."""
+    needs = machine["shape"]["memory"] + forks * EACH + SPARE
+    free = free_in(vx.ask("cluster", "pool"), machine.get("on"))
+    if free < needs:
+        raise Refusal(
+            f"virtax's pool has {max(free, 0) / 2**30:.1f} GiB for what machines write, and a point of {title(machine)}"
+            f" and what comes of it may take {needs / 2**30:.1f} GiB: without room every machine there waits for its"
+            f" disk, {title(machine)} too"
+        )
+
+
 def capture(vx, machine, marked, name="point"):
     """A point of the machine, once it is kept."""
     point = vx.ask("machine", "capture", machine["id"], *marked("point", name))["id"]
@@ -1200,6 +1228,7 @@ def left_behind(vx, asked, run, remove_it):
 
 def send_out(vx, asked, machine, run, room, services, show):
     """Captures the machine, and has a fork go to each time that was asked for."""
+    has_room(vx, machine, len(asked.to))
     many, marked = asked.at_once or room, marker(machine["id"], run)
     point = capture(vx, machine, marked)
     show.captured(machine, services)
