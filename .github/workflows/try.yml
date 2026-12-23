@@ -35,7 +35,9 @@ jobs:
           cat > ~/slow/vx <<V
           #!/bin/bash
           case "\$1 \$2" in
-          "disk copy" | "machine create" | "machine capture") echo "slow: \$1 \$2" >&2; sleep 1 ;;
+          "disk from-image" | "network create" | "machine create") echo "slow: \$1 \$2" >&2; sleep 1 ;;
+          # tidy looks for points after machines and before disks: a machine that is made meanwhile keeps its disk.
+          "point list") sleep 2 ;;
           esac
           exec $real "\$@"
           V
@@ -98,31 +100,40 @@ jobs:
                   clear_up "$2"
               fi
           }
-          found=
-          for at in "disk copy" "machine create" "machine capture"; do
+          for at in "disk from-image" "network create" "machine create"; do
               found=
               stopped ~/old days "slow: $at" 1 0.2 TERM script
               stopped ~/old disks "slow: $at" 1 0.2 TERM script
               echo "with lib.sh as it was, at $at: something was left: ${found:-no}"
-              all+=$found
+              [ -n "$found" ] || wrong+=" the-look-finds-nothing-at-$at"
           done
-          [ -n "$all" ] || wrong+=" the-look-finds-nothing"
-          for _ in 1 2; do
-              for at in "disk copy" "machine create" "machine capture"; do
-                  for later in 0.2 1; do
-                      stopped prove days "slow: $at" 1 $later TERM script
-                      stopped prove disks "slow: $at" 1 $later TERM script
-                  done
+          for at in "disk from-image" "network create" "machine create"; do
+              for later in 0.2 0.9 1.1; do
+                  stopped prove days "slow: $at" 1 $later TERM script
+                  stopped prove disks "slow: $at" 1 $later TERM script
               done
           done
-          stopped prove around "slow: disk copy" 1 0.2 TERM script
+          stopped prove around "slow: disk from-image" 1 0.2 TERM script
           stopped prove around "slow: machine create" 2 0.2 TERM script
-          stopped prove days "slow: disk copy" 2 0.2 INT group
-          stopped prove disks "slow: disk copy" 2 0.2 INT group
-          # And to its end, with such a vx.
-          bash prove/days ~/reports ~/out > ~/log 2>&1 || { tail -20 ~/log; wrong+=" days"; }
-          tail -3 ~/log
           echo; echo "wrong:${wrong:- nothing}"
           [ -z "$wrong" ]
           S
           bash ~/stopped
+
+  intel:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: {round: [1, 2, 3, 4, 5, 6]}
+    steps:
+      - uses: actions/checkout@v4
+      - run: lscpu | grep -E "Vendor|Model name"; lscpu | grep "Vendor.*GenuineIntel" && echo INTEL=yes >> "$GITHUB_ENV" || true
+      - if: env.INTEL
+        uses: actions/download-artifact@v4
+        with: {name: virtax-vmm, path: /home/runner/out, run-id: 51243172809, github-token: "${{ github.token }}"}
+      - if: env.INTEL
+        run: |
+          chmod +x ~/out/*
+          gcc -O2 -static -pthread -o ~/out/now prove/guest/now.c
+          bash prove/on-ci days+disks ${{ matrix.round }} ~/out/virtax-vmm
