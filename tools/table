@@ -1,0 +1,434 @@
+#!/usr/bin/env python3
+"""Writes what the groups of prove/ showed as a table into README.md, from the
+rows in results/.
+
+    tools/table          puts it between the two marks in README.md
+    tools/table --check  only looks, and fails when another stands there
+
+A row counts when its group was judged by the bars and made the runs that it has
+now, with a virtax-vmm that a lock names and on the virtax that this lock is for.
+One that failed counts like any other, also when its job died and left no figures.
+One that was skipped for its processor does not. The others are set aside, and the
+table says how many.
+"""
+
+import decimal
+import difflib
+import json
+import pathlib
+import re
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "prove"))
+import judge
+
+BEGIN = "<!-- what was proved: tools/table writes from here -->"
+END = "<!-- what was proved: to here -->"
+MAKERS = ["AMD", "Intel"]
+
+# The units of the figures, by how their names end. One in ns is shown in ms, and
+# a share in %.
+UNITS = {"_ns": " ms", "_ms": " ms", "_s": " s", "share": "%", "times": " times", "days_ahead": " days"}
+# The figures of the rows that are shown, in words. Some mean another thing in
+# some runs, and then have words for these.
+FIGURES = {
+    "went_back": "times a clock went back",
+    "missed": "timers lost",
+    "early": "timers early",
+    "late_share": "timers lost, or 1 ms late or more",
+    "sleepers_late_share": "sleeps 1 ms late or more",
+    "late_median_ns": "half of the timers late by",
+    "log_apart_share": "the kernel's log clock off by",
+    "tsc_back_crossing": "times the TSC went back between processors",
+    "disk_over_10ms": "disk reads over 10 ms",
+    "hops_disk_owed": "hops while the disk owed an answer",
+    "times": "as fast as real time",
+    "apart_share": "how far it went, by the vmm and by the machine's own clock, differs by",
+    "days_ahead": "ahead of the host",
+    "date_set_ms": "its date set by",
+    "lost_s": "time lost while it stood still",
+    "off_host_ms": "the others' date off the host's by",
+    "fell_back_s": "its date fell back by",
+    "told_rows": "rows told committed",
+    "lost_rows": "rows lost",
+    "over_50ms": "transactions over 50 ms",
+    "postgres_errors": "errors in Postgres's log",
+    "crashes": "crashes of Postgres",
+    "kernel_errors": "errors in the kernel's log",
+    "kernel_log_unread": "kernel's logs that could not be read",
+    "tables_broken": "databases that pg_amcheck finds broken",
+    "journal_unplayed": "journals that were not played back",
+    "e2fsck_ended": "exit code of e2fsck, where 0 is whole",
+    "answers": "requests answered",
+    ("copies-.*", "answers"): "requests answered in a minute, of 6,000",
+    "failures": "requests failed",
+    "unanswered": "requests not answered",
+    "late_p99_more_ms": "the slowest 1% of the answers (p99) later by",
+    "clock_moved_ms": "its clock moved by",
+    ("copies-.*", "clock_moved_ms"): "while copies are skipped, its clock moved by",
+    ("captured", "clock_moved_ms"): "while it was captured, its clock moved by",
+    ("captured", "late_most_ms"): "while it was captured, the slowest answer took",
+    "goes_on_s": "2 s after its caller is gone, a trip still goes on by",
+    "way_apart_s": "a fork's uptime off by",
+    "date_apart_s": "a fork's date off by",
+    "silent": "forked machines that do not answer",
+    "lives_apart_s": "their uptime off by",
+    "timer_stopped_off_by_s": "found to stop off that time by",
+}
+
+TIMERS = [
+    ("right.*", "went_back", "at most", "ticks"),
+    ("right.*", "missed", "at most", "ticks"),
+    ("right.*", "early", "at most", "ticks"),
+    ("right.*", "late_share", "at most", "ticks"),
+    ("right.*", "sleepers_late_share", "at most", "ticks"),
+]
+CLOCKS = [*TIMERS, ("right-disk", "disk_over_10ms", "at most", "reads")]
+# What had to hold in each group, by the number of the machine's processors, and
+# the figures that say most about it: in which runs, which, and where its bar is
+# if it has one.
+GROUPS = {
+    ("clocks", 1): ("The clocks of a skipped machine never go back, and its timers go off on time.", CLOCKS),
+    ("clocks", 2): ("The same, also when the TSCs of the two are a little apart.", CLOCKS),
+    ("speed", 1): (
+        "The idle time of stock Postgres and Node goes by hundreds of times as fast as real time.",
+        [("postgres|node", "times", "at least"), ("postgres|node", "apart_share", "at most")],
+    ),
+    ("days", 1): (
+        "A machine that was taken 24.8 days ahead keeps its date when it is paused, captured, copied or hibernated."
+        " A copy of it that virtax's own vmm starts, and any machine that was never skipped, has the host's.",
+        [
+            ("right-.*", "days_ahead", "at least"),
+            ("right-.*", "date_set_ms", "at most", "its own date"),
+            ("right-.*", "lost_s", "at most", "its own date"),
+            ("host-.*", "off_host_ms", "at most", "the host's date"),
+        ],
+    ),
+    ("disks", 1): (
+        "Postgres has every row that it said is committed, and its disk is whole, when it is skipped, captured and"
+        " started anew.",
+        [
+            ("right", "told_rows", "at least"),
+            ("right|captured|cold-.*", "lost_rows", "at most", "postgres"),
+            ("right", "over_50ms", "at most", "skipped"),
+        ],
+    ),
+    ("serving", 1): (
+        "A machine serves as well while 1, 2 or 4 copies of it are skipped as while they lie still.",
+        [
+            ("copies-.*", "answers", "at least"),
+            ("captured|copies-.*", "failures", "at most"),
+            ("copies-.*", "late_p99_more_ms", "at most"),
+            ("copies-.*", "clock_moved_ms", "at most"),
+            ("captured", "clock_moved_ms"),
+            ("captured", "late_most_ms"),
+        ],
+    ),
+    ("odd", 1): (
+        "Of machines with no network card, with two, or with one by another name, with a disk of their own, without a"
+        " shell, with a timer every 5 ms, with connections to others, and of some that end or restart on the way,"
+        " `later` says what is so. `later rm` takes away what it made and nothing else, and the machines that were"
+        " forked live on.",
+        [
+            ("called-off|killed", "goes_on_s", "at most", "cut off"),
+            ("ahead|further", "way_apart_s", "at most", "by its clocks"),
+            ("ahead|further", "date_apart_s", "at most", "by its clocks"),
+            ("originals", "silent", "at most", "the originals"),
+            ("originals", "lives_apart_s", "at most", "the originals"),
+        ],
+    ),
+    ("odd", 2): (
+        "The same of a machine with two. One whose clocks were moved in part is stopped, and never runs again.",
+        [],
+    ),
+    ("try", 1): (
+        "`./try` finds the timer of Node 10.8.0 that stops after 2^31 ms, and none in 10.9.0. The two machines that it"
+        " forks run on.",
+        [
+            ("node-.*", "timer_stopped_off_by_s", "at most"),
+            ("originals", "answers", "at least"),
+            ("originals", "unanswered", "at most"),
+        ],
+    ),
+    ("clocks-short", 1): ("The clocks once more, as `./try` looks at them.", TIMERS),
+}
+
+FORGOTTEN = "The vmm forgets that a machine is a day ahead, and it is "
+# What was spoilt, for each fault of a group.
+FAULTS = {
+    ("clocks", "fault-overshoot"): "Each hop goes 20 ms past the next timer.",
+    ("clocks", "fault-kvm-clock"): "KVM's clock is left behind.",
+    ("clocks", "fault-timers"): "The timers are not set again after a hop.",
+    ("clocks", "fault-disk"): "It hops while the disk still owes an answer.",
+    ("clocks", "fault-last-tsc"): "The TSC of the second processor is left behind.",
+    ("clocks", "fault-last-timers"): "The timers of the second processor are not set again.",
+    ("days", "fault-paused"): f"{FORGOTTEN}paused.",
+    ("days", "fault-captured"): f"{FORGOTTEN}captured.",
+    ("days", "fault-copied"): f"{FORGOTTEN}copied.",
+    ("days", "fault-woken"): f"{FORGOTTEN}hibernated.",
+    ("disks", "fault-disk"): "It hops while the disk still owes Postgres an answer.",
+    ("disks", "fault-lost-row"): "A row that was told committed is deleted.",
+    ("disks", "fault-postgres-error"): "Postgres is asked to divide by nought.",
+    ("disks", "fault-crash"): "A process of Postgres is killed.",
+    ("disks", "fault-kernel-error"): "The kernel's log is given a line of a failed disk.",
+    ("disks", "fault-kernel-log"): "The machine loses the program that shows the kernel's log.",
+    ("disks", "fault-index"): "A row is added that its index does not know.",
+    ("disks", "fault-mount"): "The captured file system has an error noted on it.",
+    ("disks", "fault-journal"): "The captured disk's journal was played back before.",
+    ("disks", "fault-files"): "A file on the captured disk is struck out.",
+    ("serving", "fault-stalled"): "The machine's vmm is held still for 0.3 s.",
+    ("serving", "fault-dropped"): "The service drops a request.",
+    ("serving", "fault-date"): "The machine's date is set back by 1 s.",
+    ("odd", "date-back"): "A service sets its own machine's date back by an hour on the way.",
+    ("odd", "fault-originals"): "Of the machines that were forked one is stopped, and one is started anew.",
+    ("odd", "broken"): "KVM refuses to move the clock of the second processor.",
+}
+# The sign of the one fault that has no figure.
+SIGNS = {"broken": "the trip ends as BROKEN, the machine is stopped, and no point of it can be taken"}
+COPIES = {"copies-2": "2 copies at once", "copies-4": "4 copies at once"}
+
+
+def amount(key, value, side=None):
+    """A figure for a reader. It is rounded to the side given, and a bar not at all."""
+    unit = next((unit for end, unit in UNITS.items() if key.endswith(end)), "")
+    scale = "100" if unit == "%" else "1e-6" if key.endswith("_ns") else "1"
+    value = decimal.Decimal(str(value)) * decimal.Decimal(scale)
+    if side:
+        places = 2 if abs(value) < 10 else 1 if abs(value) < 100 else 0
+        # And 0 takes the sign from a nought.
+        value = value.quantize(decimal.Decimal(1).scaleb(-places), side) + 0
+    text = f"{value:,f}"
+    return (text.rstrip("0").rstrip(".") if "." in text else text) + unit
+
+
+def whole(text):
+    """Text that a narrow cell does not break."""
+    return text.replace(" ", "&nbsp;")
+
+
+def maker(row):
+    return next((name for name in MAKERS if name.lower() in (row["cpu"] or "").lower()), "processor not known")
+
+
+def figure(rows, bars, runs, key, way=None, *part):
+    """The worst that these runs showed of a figure in all rounds, beside its bar."""
+    worst, side = (max, decimal.ROUND_CEILING) if way in ("at most", None) else (min, decimal.ROUND_FLOOR)
+    limits = "(no bar)"
+    if way:
+        bar = bars[way]
+        for name in (*part, key):
+            bar = bar[name]
+        limits = f"({'max' if way == 'at most' else 'min'} {amount(key, bar)})"
+
+    def seen(rows):
+        saws = [saw for row in rows for run, saw in row["figures"].items() if re.fullmatch(runs, run)]
+        found = [saw[key] for saw in saws if key in saw]
+        return whole(f"**{amount(key, worst(found), side)}**") if found else "not seen"
+
+    free = [row for row in rows if way == "at most" and re.search(rf"only measured here: [\w, ]*\b{key}\b", row["why"])]
+    said = []
+    if not free or len(free) < len(rows):
+        said.append(f"{seen([row for row in rows if row not in free])} {whole(limits)}")
+    if free:
+        said.append(f"on {' and '.join(sorted({maker(row) for row in free}))} it has no bar, and was {seen(free)}")
+    return f"{FIGURES.get((runs, key)) or FIGURES.get(key, f'`{key}`')}: {'; '.join(said)}"
+
+
+def share(rows):
+    return f"{sum(row['pass'] for row in rows)} of {len(rows)}" if rows else "none"
+
+
+def shares(rows, names, name_of):
+    """How many were right by each name, also by those that no round has."""
+    names = dict.fromkeys([*names, *map(name_of, rows)])
+    return [f"{name}: {share([row for row in rows if name_of(row) == name])}" for name in names]
+
+
+def left_out(rows):
+    lists = [re.search(r"not run on \d+ cores: ([\w, -]+)", row["why"]) for row in rows]
+    names = [name for found in lists if found for name in found[1].split(", ")]
+    return [
+        f"{COPIES.get(name, name)}: not run in {names.count(name)} of {len(rows)} rounds, for too few cores"
+        for name in dict.fromkeys(names)
+    ]
+
+
+def title(group, cpus):
+    return f"**{group}**" + (f", {cpus} processor{'s' * (cpus > 1)}" if cpus else "")
+
+
+def none(rows):
+    """What stands for the count where none of these counts."""
+    return "**none that counts**" if rows else "**none in results/**"
+
+
+def group_line(group, cpus, rows, counted, vmms, bars):
+    words, figures = GROUPS.get((group, cpus), ("tools/table has no words for this group yet.", []))
+    what = f"{title(group, cpus)}<br>{words}"
+    there = [row for row in rows if (row["group"], row["cpus"]) == (group, cpus)]
+    rows = [row for row in there if row in counted]
+    if not rows:
+        return what, none(there), "", ""
+    right = [f"**{share(rows)}**", *shares(rows, MAKERS, maker)]
+    if len(set(vmms.values())) > 1:
+        releases = [f"virtax {release}" for release in vmms.values()]
+        # The oldest rows do not say it, but the lock of their vmm does.
+        right += shares(rows, releases, lambda row: f"virtax {row.get('virtax') or vmms.get(row['vmm'], 'not known')}")
+    worst = [figure(rows, judge.bars_of(group, bars), *about) for about in figures] + left_out(rows)
+    cases = [len(row["figures"].keys() - set(judge.ORIGINALS)) for row in rows if row["figures"]]
+    if group == "odd" and cases:
+        # Most of them have no figure: each is right or is not.
+        worst.insert(0, f"cases tried: **{min(cases)}**")
+    if silent := sum(not row["figures"] for row in rows):
+        worst.append(f"rounds that left no figures: {silent}")
+    runs = [f"[{at}]({run})" for at, run in enumerate(dict.fromkeys(row["run"] for row in rows), 1)]
+    figures = "<br>".join(worst) or "its figures are in [results/](results)"
+    return what, whole("<br>".join(right)), figures, " ".join(runs)
+
+
+def caught(row, name, signs):
+    """Whether this fault's run showed all of its signs, and the judge had nothing
+    to say of it."""
+    saw = row["figures"].get(name)
+    shown = saw is not None and all(sign in saw and saw[sign] >= least for sign, least in signs.items())
+    return shown and not re.search(rf"(^|; ){re.escape(name)}(:| proves nothing)", row["why"])
+
+
+def fault_line(group, name, rows, counted, bars):
+    there = [row for row in rows if row["group"].removesuffix("-short") == group and name in runs_of(row)]
+    rows = [row for row in there if row in counted]
+    signs = bars[group].get("caught when at least", {}).get(name, {})
+    shown = [figure(rows, bars[group], name, sign, "caught when at least", name) for sign in signs]
+    spoilt = FAULTS.get((group, name), f"`{name}`: tools/table has no words for this fault yet.")
+    count = f"**{sum(caught(row, name, signs) for row in rows)} of {len(rows)}**" if rows else none(there)
+    # Where the check was not made to the end it did not miss the fault either.
+    if lacking := sum(name not in row["figures"] for row in rows):
+        count += f"<br>{lacking} without a result"
+    return group, spoilt, "<br>".join(shown) or SIGNS.get(name, "not known"), count
+
+
+def table(head, lines):
+    return ["| " + " | ".join(cells) + " |" for cells in (head, ["---"] * len(head), *lines)]
+
+
+def plain(text):
+    """What a round said of itself, as text that means nothing to Markdown."""
+    return re.sub(r"([\\`*_~\[\]<>|#&])", r"\\\1", " ".join(text.split()))
+
+
+def runs_of(row):
+    """The runs that such a round is to have made."""
+    return judge.RUNS.get(row["group"], {}).get(row["cpus"], [])
+
+
+def counts(row, vmms):
+    if row["bars"] != judge.bars_kept(row["group"]):
+        return False
+    virtax = row.get("virtax")
+    if row["vmm"] is None:
+        # That it does not know its vmm excuses no failure.
+        return not row["pass"] and (virtax is None or virtax in vmms.values())
+    # The vmm for one release says nothing of another, also when it does well there.
+    if row["vmm"] not in vmms or virtax not in (None, vmms[row["vmm"]]):
+        return False
+    # A run that was not made for lack of cores is named.
+    return not row["pass"] or all(run in row["figures"] or run in row["why"] for run in runs_of(row))
+
+
+def written(rows, vmms, bars):
+    """All that stands between the marks."""
+    judged = [row for row in rows if row["pass"] is not None]
+    counted = [row for row in judged if counts(row, vmms)]
+    aside = [row for row in judged if not counts(row, vmms)]
+    known = [(group, cpus) for group, sizes in judge.RUNS.items() for cpus in sizes]
+    groups = dict.fromkeys([*GROUPS, *known, *((row["group"], row["cpus"]) for row in rows)])
+    planted = [(group.removesuffix("-short"), run) for group, cpus in known for run in judge.RUNS[group][cpus]]
+    faults = dict.fromkeys([*FAULTS, *(fault for fault in planted if fault[1].startswith("fault-"))])
+    names = " and ".join(f"`{vmm[:8]}` for virtax {release}" for vmm, release in vmms.items())
+    out = [
+        "A machine is skipped when the time in which it only waits is jumped over: each jump is a hop, and all hops to"
+        " one time are a trip. A copy is a machine that was started from a capture of another, and to fork is to make"
+        " one. virtax-vmm is the program of virtax that runs a machine. A machine keeps the time by the TSC, a counter"
+        " of the processor, and by KVM's clock, which its host gives it.",
+        "",
+        f"A round is one run of a group of [prove/](prove). Those below had the present virtax-vmm ({names}) and"
+        " were judged by the present [bars](prove/bars.json). A figure is the worst of all of them, rounded to its"
+        " bad side.",
+        "",
+        *table(
+            ["What had to hold", "Rounds that were right", "The worst that was seen (and the bar)", "Runs"],
+            [group_line(*group, rows, counted, vmms, bars) for group in groups],
+        ),
+        "",
+        "Faults were planted to see that these checks can fail. One is caught only when it shows by its own sign.",
+        "",
+        *table(
+            ["Group", "What was spoilt", "Its sign, the least that was seen (and the bar)", "Rounds that caught it"],
+            [fault_line(*fault, rows, counted, bars) for fault in faults],
+        ),
+    ]
+    if wrong := [row for row in counted if not row["pass"]]:
+        out += ["", "Rounds that were not right:", ""]
+        for row in wrong:
+            about = f"{title(row['group'], row['cpus'])}, [round {row['round']}]({row['run']}), {maker(row)}"
+            out.append(f"- {about}: {plain(row['why'])}")
+    if aside:
+        said = f"{len(aside)}, and {sum(not row['pass'] for row in aside)} of them were not right"
+        why = "for other bars, other runs, another virtax-vmm or another virtax"
+        out += ["", f"[Rounds](results) set aside, {why}: {said}."]
+    if skipped := len(rows) - len(judged):
+        out += ["", f"Rounds not made, as the processor was of another maker than was asked for: {skipped}."]
+    return "\n".join(out)
+
+
+def no_figure(name):
+    raise ValueError(f"{name} is no figure")
+
+
+def rows_in(folder):
+    """The rows, each once: a run's second attempt has those again that it did
+    not make anew."""
+    rows = {}
+    for file in sorted(folder.glob("*.jsonl")):
+        for line in file.read_text(encoding="utf-8").splitlines():
+            try:
+                row = json.loads(line, parse_constant=no_figure)
+            except ValueError as why:
+                sys.exit(f"results/{file.name} cannot be read: {why}")
+            # Made by hand on a server, it has no run to look at.
+            rows[line] = row | {"run": row["run"] or f"results/{file.name}"}
+    return list(rows.values()) or sys.exit("there are no rows in results/")
+
+
+def locked(root):
+    """The virtax-vmm of today, by their sums, and for which virtax each is."""
+    vmms = {}
+    for lock in sorted([*root.glob("vmm/*.lock"), *root.glob("vmm.lock")]):
+        said = dict(re.findall(r"^(\w+)=(.*)$", lock.read_text(encoding="utf-8"), re.MULTILINE))
+        vmms[said["vmm_sha256"]] = said["virtax"]
+    return vmms or sys.exit("no lock says which virtax-vmm is the one of today")
+
+
+def main(words, root=ROOT):
+    if words not in ([], ["--check"]):
+        sys.exit("\n".join(__doc__.splitlines()[3:5]))
+    readme = root / "README.md"
+    if not readme.exists():
+        sys.exit("there is no README.md for the table to stand in")
+    before, begin, rest = readme.read_text(encoding="utf-8").partition(BEGIN)
+    there, end, after = rest.partition(END)
+    if not end:
+        sys.exit(f"README.md lacks the marks that the table stands between:\n{BEGIN}\n{END}")
+    bars = json.loads((ROOT / "prove" / "bars.json").read_text(encoding="utf-8"))
+    right = f"\n{written(rows_in(root / 'results'), locked(root), bars)}\n"
+    if not words:
+        readme.write_text(before + begin + right + end + after, encoding="utf-8", newline="\n")
+    elif there != right:
+        lines = there.split("\n"), right.split("\n")
+        print("\n".join(difflib.unified_diff(*lines, "README.md", "results/", lineterm="")))
+        sys.exit("README.md does not say what results/ does: tools/table writes it anew")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

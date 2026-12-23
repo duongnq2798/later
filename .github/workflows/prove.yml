@@ -121,7 +121,9 @@ jobs:
   # A row for each group and round that was asked for, also when its job died.
   # The file goes into results/ whole. Each attempt of a run has one of its own,
   # so that a failure stays when its job is run again. What was not run again is
-  # in both, as the same line.
+  # in both, as the same line, but for a job that died: its row is made anew here.
+  # So run again all jobs that failed and never one alone, or the others that died
+  # count twice.
   collect:
     needs: [build, group]
     if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.groups != '[]' }}
