@@ -60,6 +60,7 @@ esac""",
 esac""",
     "vx": """case "$*" in
 "node list --json") [ -n "$NODES" ] || { echo '{"reason": "refused"}' >&2; exit 5; }; echo "$NODES" ;;
+"cluster pool --json") echo "$POOL" ;;
 "machine list --json") echo "$MACHINES" ;;
 "machine list --label later.proof=try --json") [ -n "$MADE" ] || exit 5; echo "$MADE" ;;
 *" list --label later.proof="*) kind=$1; echo "{\\"${kind}s\\": []}" ;;
@@ -79,9 +80,14 @@ def node(name, kind, **more):
     return {"name": name, "kind": kind, "health": "alive"} | more
 
 
-def nodes(*workers, free=16 * GIB):
-    members = [node(name, "worker", poolFree=free) for name in workers] + [node("ingress-0", "ingress")]
+def nodes(*workers):
+    members = [node(name, "worker") for name in workers] + [node("ingress-0", "ingress")]
     return json.dumps({"controls": [node("ctl-0", "control")], "members": members})
+
+
+def pool(used):
+    volume = {"volume": "local", "size": 16 * GIB, "handed": 16 * GIB, "used": used, "by": []}
+    return json.dumps({"reserve": 8 * GIB, "volumes": [volume]})
 
 
 def machines(*all_of_them):
@@ -93,7 +99,7 @@ FIT = {
     "ARCH": "x86_64", "KERNEL": "6.17.0-5-generic", "CLOCK": "tsc", "RP_FILTER": "2", "ASKS": "0", "FORGETS": "0",
     "NO_KVM": "0", "STORAGE": "/var/lib/virtax/storage", "MADE": machines(),
     "HAS": "0.1.17", "SOMETHING": "", "PUTS_NONE_AWAY": "1", "IS_FOREIGN": "1", "UNREACHED": "",
-    "NODES": nodes("worker-0"), "MACHINES": machines(("web", "running", "running"), ("old", "hibernated", "hibernated")),
+    "NODES": nodes("worker-0"), "POOL": pool(4 * GIB), "MACHINES": machines(("web", "running", "running"), ("old", "hibernated", "hibernated")),
     "SIZE": str(100 * GIB), "FREE": str(50 * GIB), "STORAGE_FREE": str(50 * GIB), "STOCK": STOCK, "IN_PLACE": STOCK,
 }
 EMPTY = {"HAS": "", "NODES": ""}  # A server without virtax.
@@ -325,7 +331,10 @@ class Refusals(Server):
         )
 
     def test_too_little_room(self):
-        self.refused("the worker's pool has 3 GiB free, and ./try needs 4 GiB", NODES=nodes("worker-0", free=3 * GIB))
+        self.refused(
+            "virtax's pool has 11 GiB free, and ./try needs 4 GiB above the 8 GiB that virtax keeps for what is new",
+            POOL=pool(5 * GIB),
+        )
         self.refused(
             "/var/lib/virtax/storage has 23 GiB free, and ./try needs 4 GiB above the 20 GiB that virtax keeps free",
             STORAGE_FREE=str(23 * GIB),
