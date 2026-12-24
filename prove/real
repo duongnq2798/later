@@ -114,6 +114,8 @@ seek() {
     timeout -k 10 1800 "$prove/../later" find "$1" --until "${until[$1]}" --ask "${ask[$1]}" \
         --json > "$files.json" 2> "$files.txt" || code=$?
     echo "$code $((SECONDS - from))" > "$files.end"
+    # Its last good point is looked at below.
+    [ "$1" = haproxy ] || timeout -k 10 120 "$prove/../later" rm "$1" > /dev/null 2>&1 || true
 }
 # goes_there NAME TIME: what was built here as it is fails too.
 goes_there() {

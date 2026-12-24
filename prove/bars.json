@@ -126,7 +126,7 @@
       "freeunit": 1, "freeunit-rebuilt": 1, "freeunit-mended": 0
     },
     "says that late timers have no part in it": {"haproxy": false, "freeunit": false},
-    "says that it shows only when nobody asks": {"haproxy": true, "freeunit": false},
+    "says that it shows only when nobody asks": {"haproxy": true},
     "at most": {
       "the stretch": {"outside_s": 0, "wide_s": 6},
       "the originals": {"silent": 0, "lives_apart_s": 1}

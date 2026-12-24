@@ -1128,6 +1128,8 @@ class Finder:
         self.misled = None
         # Whether timers that fired late may have a part in what was found.
         self.late = None
+        # Why the last stretch is wider than it was to be, if it is.
+        self.wide = ""
         # The uptime of all copies on day 0, and how long before its check a point is taken.
         self.began, self.lead = 0, LEAD
         # How many copies there were, and the most connections that one had lost: in a
@@ -1315,7 +1317,7 @@ class Finder:
             f"; a copy that was asked {(bad.over.at - look.moment.at) // S} s before that passed there, so it may be"
             " that this shows only when nobody asks for long"
         )
-        return self.ended("failed", bad.why + asked * bool(self.unasked) + late * self.late, good, bad, failed)
+        return self.ended("failed", bad.why + self.wide + asked * bool(self.unasked) + late * self.late, good, bad, failed)
 
     def ended(self, verdict, why, good=None, bad=None, failed=None):
         """Leaves the last good point alone behind, if there is one, says how
@@ -1355,7 +1357,12 @@ class Finder:
         return self.ahead(at + S // 10 - 1)
 
     def probe(self, at):
-        return self.attempt(at, keep=True)
+        try:
+            tried, self.wide = self.attempt(at, keep=True), ""
+        except Unproven as why:
+            self.wide = f"; it could not be told more closely: {why}"
+            raise
+        return tried
 
     def attempt(self, at, exactly=math.inf, keep=False):
         """Has a copy go to the uptime `at`, or without one a second ahead of

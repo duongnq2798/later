@@ -2202,6 +2202,7 @@ class Find(Case):
         ran = self.find("--json")
         self.assertRegex(ran.err, r"\n\+1h2\S+: UNPROVEN: the trip ended with BROKEN: a bug\nThe last stretch twice more")
         self.assertOnlyThePointLeft(self.fails(ran, self.AGE, wide=600))
+        self.assertIn("; it could not be told more closely: the trip ended with BROKEN: a bug", ran.answer["why"])
         # When the last tries cannot be told either, the ends and the last good point are there all the same.
         self.cluster.unlink()
         self.play(machines={"later-*": keys, **{f"later-*-copy-{number + more}": broken for more in (0, 2, 3)}})
