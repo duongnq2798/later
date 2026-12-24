@@ -43,7 +43,7 @@ export const Days = ({run, way, until, closer = false, every}: {run: Run; way: W
   const near = sure ? ends : [seen.filter((one) => one.passed).sort((a, b) => b.at - a.at).find((one) => one.at < Math.min(...seen.filter((two) => !two.passed).map((two) => two.at), Infinity)),
     seen.filter((one) => !one.passed).sort((a, b) => a.at - b.at)[0]];
   const far = to - from > 3 * DAY;
-  const step = [1, 5, 10, 60, 300, 900, 3600, 6 * 3600, DAY, every, 5 * DAY].find((one) => (to - from) / one < 9) ?? 5 * DAY;
+  const step = [1, 2, 5, 10, 60, 300, 900, 3600, 6 * 3600, DAY, every, 5 * DAY].find((one) => (to - from) / one < (to - from < 60 ? 5 : 9)) ?? 5 * DAY;
   const ticks = [];
   for (let one = Math.ceil(from / step) * step; one <= to; one += step) ticks.push(one);
   return (
@@ -52,7 +52,7 @@ export const Days = ({run, way, until, closer = false, every}: {run: Run; way: W
       {ticks.map((one) => (
         <g key={one}>
           <line x1={x(one)} x2={x(one)} y1={60} y2={80} stroke={C.edge} strokeWidth={3} />
-          <text x={x(one)} y={174} fontSize={22} fill={C.dim} textAnchor="middle">{one ? `+${spoken(one, step < 60)}` : "now"}</text>
+          <text x={x(one)} opacity={from && (x(one) < 110 || x(one) > WIDE - 110) ? 0 : 1} y={174} fontSize={22} fill={C.dim} textAnchor="middle">{one ? `+${spoken(one, step < 60)}` : "now"}</text>
         </g>
       ))}
       {near[0] && near[1] ? <rect x={x(near[0].at)} y={58} width={Math.max(0, x(near[1].at) - x(near[0].at))} height={24} fill={C.time} opacity={0.35} /> : null}
