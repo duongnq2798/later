@@ -194,6 +194,7 @@ jobs:
           prove/undone
       - name: Stopped half way, it ends at once, and is put right by undo
         run: |
+          . prove/lib.sh
           right() { ./try undo && prove/undone; }
           prove/stopped INT 'grep "Waiting for the disk" out/try/log'
           grep "^./try was stopped" out/stopped
@@ -205,7 +206,13 @@ jobs:
           right
           # After a KILL nothing of it can clear up.
           prove/stopped KILL 'grep "node-10.8.0 is captured" out/try/log'
+          # A vx that later had begun outlives it. So does this one, for longer.
+          of=$(id_of node-10.8.0)
+          (sleep 1.5; vx network create --name later-late-net --label "later.of=$of" --label later.run=late \
+            --label "later.name=network later-late-net" > late) &
           right
+          wait
+          cat late
           prove/stopped KILL "sudo test -e /run/virtax/skip-faults"
           prove/undone "/run/virtax/skip-faults is there" "a point of ours is there"
           # The look has taken it away.

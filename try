@@ -223,6 +223,11 @@ take_back() {
                 for id in $left; do vx "$kind" remove "$id" >&2 || stay+=" $id"; done
             done
         done
+        # A vx that later had begun when it was killed goes on, and what it made
+        # may be there only since. An id is enough when its machine is gone.
+        [ -n "$stay" ] || for id in $machines; do
+            said=$("$here/later" rm "$id") || { echo "$said" >&2; stay+=" what later made from $id"; }
+        done
     else
         echo "vx does not reach virtax" >&2
         stay=" all that ./try made"
