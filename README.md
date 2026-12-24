@@ -4,6 +4,8 @@ Some faults show only after weeks: a counter that overflows, a timer that dies, 
 takes copies of a running [virtax](https://github.com/boxd-sh/virtax) machine weeks ahead in minutes, and finds when
 its service begins to fail, to within a few seconds. The machine itself keeps serving.
 
+**[A film of it](https://duongnq2798.github.io/later/)**, 2:37, without sound: both faults below are found in it.
+
 Whenever a copy is idle, a patched `virtax-vmm` moves its TSC, its armed timers and KVM's clock forward together. KVM,
 the guest's kernel and the service are unchanged. A day of an idle service takes two to five seconds. Setting the date
 would not do: timers and uptime follow the monotonic clock, which Linux lets nobody set.
@@ -13,7 +15,8 @@ Two faults that it shows in current programs:
 - **HAProxy 3.5.1** with `rate-limit sessions` stops answering once nobody has come for 24.9 days, if its last visitors
   came in two consecutive seconds.
 - **FreeUnit 1.37.3**, which continues NGINX Unit, stops answering from day 42.7 to day 49.7 of its machine's uptime,
-  if it has no spare process and an `idle_timeout` of a week. We have found no report of that.
+  if it has no spare process and an `idle_timeout` of a week. We found no report of that, and [made
+  one](https://github.com/freeunitorg/freeunit/issues/1220).
 
 This is Docker's official image of HAProxy, just started and limited to 100 new sessions a second. Three visitors have
 come, one after the other. What if nobody comes for 26 days? The check is three more visits:
@@ -40,18 +43,19 @@ fault, and prints the commands that make a machine from it.
 
 2^31 ms are 24 days, 20 hours, 31 minutes and 23.6 s. HAProxy reads the age of a counter as a signed 32-bit number, so
 an older one looks new again. The last visitors then count as millions in a second, and whoever comes waits in vain,
-for 25 days more. Parts of this were known. [In 2022](https://github.com/haproxy/haproxy/issues/1701) one of HAProxy's
-developers explained why its statistics show a wrong rate when nothing has read or changed it for 24.8 days. [In
-2024](https://github.com/haproxy/haproxy/issues/2704#issuecomment-2342894851) a user wrote that a rule which rejects by
-a frontend's rate always rejects after 24.8 days. On 14 December 2026 [a change was
+for 25 days more. Parts of this were known. [In
+2022](https://github.com/haproxy/haproxy/issues/1701#issuecomment-1136884207) one of HAProxy's developers explained
+why its statistics show a wrong rate when nothing has changed it for 24.8 days, even if it was read all the time. [In
+2024](https://github.com/haproxy/haproxy/issues/2704#issuecomment-2342894851) a user wrote that a rule which rejects
+by a frontend's rate always rejects after 24.8 days. On 14 December 2026 [a change was
 proposed](https://www.mail-archive.com/haproxy@formilux.org/msg47915.html), for the rates of a stick table. No release
-had it by 24 December: 3.5.2 fails as well. We have found no report that `rate-limit sessions` alone stops a whole
-frontend.
+had it by 24 December: [3.5.2 fails as well](results/trials.md#haproxy). We have found no report that `rate-limit
+sessions` alone stops a whole frontend.
 
 FreeUnit takes each process that it starts in those days for one that was idle all week, and ends it. Now and then one
 still answers first, so a single request is a weak check. Its master of 24 December has the same comparison, but starts
-the next process then, over and over: [of 600 requests in those
-days](https://github.com/duongnq2798/later/actions/runs/51500082811) 205 got no answer within 5 s.
+the next process then, over and over: [of 600 requests in those days](results/trials.md#freeunits-master) 119 got no
+answer within 5 s.
 
 We suspected both from how their sources compare two times, and `later` showed when it happens.
 [prove/real](prove/real) has it find them, and pass the same programs with that one place mended.
@@ -68,8 +72,10 @@ printed](results/examples.txt).
 All of this was made during the virtax holiday hackathon, from 22 December 2026 on. virtax itself is boxd's, and is
 changed only by the six [patches](patches).
 
-New: taking a copy of an already serving machine weeks ahead, with KVM and the guest's kernel as they were, and finding
-when it begins to fail, to within a few seconds. Jumping an idle machine's clock to its next timer is not new:
+New: taking a copy of an already serving machine weeks ahead, with KVM and the guest's kernel as they were, and
+finding when it begins to fail, to within a few seconds. A search through saved states of a machine finds what has
+already happened to it. `later` looks at days that nobody has lived through, while the machine is well. Jumping an
+idle machine's clock to its next timer is not new:
 
 - QEMU does it without KVM (`-icount sleep=off`), and User Mode Linux by `time-travel`.
 - [Trigger.dev](https://trigger.dev/blog/deterministic-firecracker-vms) does it to replay Firecracker machines from a
@@ -109,17 +115,18 @@ What it changes: it fetches a `virtax-vmm` that GitHub Actions built from these 
 packages and a kernel module, and starts the ssh server, which has to be installed (`apt install openssh-server`): all
 of that stays. It adds a key to `~/.ssh/authorized_keys`, which `./try undo` takes away.
 
-Machines that are already running are left alone, in the same process and program. One that virtax starts, wakes or
-restarts from then on runs on the patched `virtax-vmm`, until it is stopped and started again after `./try undo`. Run
-`./try undo` before the next `virtax-install up`, which otherwise finds a file that is not its own, and refuses while
-machines run.
+Machines that are already running are left alone, in the same process and program. Start none in the moment in which
+`./try` or `./try undo` changes the file: virtax could give it a process that is about to be ended, and would start it
+again some seconds later. One that virtax starts, wakes or restarts from then on runs on the patched `virtax-vmm`,
+until it is stopped and started again after `./try undo`. Run `./try undo` before the next `virtax-install up`, which
+otherwise finds a file that is not its own, and refuses while machines run.
 
 ## How time is skipped
 
 A machine is idle when all its processors sleep, no interrupt is on its way to them, its disks owe it no answer and no
 timer is due. Nothing happens in it until its next timer goes off. The patched `virtax-vmm` holds all processors in
-that moment, checks all of this again, moves the clocks and timers ahead, and lets them go. That takes about a tenth of
-a millisecond. In KVM's words:
+that moment, checks all of this again, moves the clocks and timers ahead, and lets them go. They are held for [0.07 ms
+in the median and 0.11 ms in 99 of 100 hops](results/trials.md#how-long-the-processors-are-held). In KVM's words:
 
 - **Asleep?** `blocking` in each vCPU's statistics (`KVM_GET_STATS_FD`) says so, without an exit of the guest. Halt
   polling is off meanwhile.
@@ -225,19 +232,21 @@ slowest 1% at most 3.5 ms later.
   server.
 - **Days ahead go in steps, with timers late.** A fault that builds up a little at each tick, such as a slow leak, is
   not found that way, unless `--exactly` is given. HAProxy 2.4, 2.8 and 3.0 take a late timer for a changed clock, and
-  pass day 25 in steps. [Taken there exactly](https://github.com/duongnq2798/later/actions/runs/51475691832), in some
-  48 minutes, they fail like 3.5.1. When all passes in steps, `later find` says that this can be so.
+  pass day 25 in steps. [Taken there exactly](results/trials.md#haproxy), in some 48 minutes, they fail like 3.5.1.
+  When all passes in steps, `later find` says that this can be so.
 - **`later find` asks each copy once.** What builds up with each request is not found.
-- **A machine that is busy is not skipped.** One that reads 4 MiB from its disk every 20 ms gets ahead 9 to 24 times as
-  fast as real time, and one that computes gets ahead no faster than it would. What wakes up more often than every 10
-  ms, as MySQL 9 does, keeps a machine from going in steps: `later find` and `later fork` end with 3, unless
+- **A machine that is busy is not skipped.** One that reads 4 MiB from its disk every 20 ms gets ahead 9 to 24 times
+  as fast as real time, and one that computes gets ahead no faster than it would. What wakes up more often than every
+  10 ms, as MySQL 9 does, keeps a machine from going in steps: `later find` and `later fork` end with 3, unless
   `--exactly` is given. A week then takes hours, where an idle service takes a quarter of an hour.
-- **A fork stands alone.** It has another address and no way out, and the connections that its service held to others
-  are lost. `later` counts these, and does not blame the time for a check that fails after.
+- **A fork stands alone.** It has another address, and the connections that its service held to others are lost. `later`
+  counts these, and does not blame the time for a check that fails after. A fork has no way out but one: where the
+  cluster has host services, it still reaches them, with a date that is weeks ahead. `later` says so where it is so.
 - **It needs room in virtax's storage pool.** To find a fault in 26 days takes about 7 GiB for a machine of 256 MiB,
   and the point that is kept holds them until `later rm` removes it. When less of the pool is free than virtax keeps
   for new disks, every write waits, in every machine. So `later` looks before each point, and stops where the room may
-  not do.
+  not do. virtax keeps 64 MiB for each point even if nothing was written
+  ([virtax#1936](https://github.com/boxd-sh/virtax/issues/1936)).
 - **One worker, x86-64, virtax's own guest kernel**, and no `put_away`. Machines of 2 and 4 processors were tried less
   than those of 1, as [results](results/README.md) shows, and of more not at all.
 
@@ -251,6 +260,9 @@ slowest 1% at most 3.5 ms later.
   virtax's own `virtax-vmm`, and is not the skipping.
 - Whoever can call the cluster's API can skip any machine on the patched `virtax-vmm`, by `own_risk` an original too.
   `later` skips only what it made.
+- The patched `virtax-vmm` is built without link-time optimization, to be built in minutes, where virtax's own has it.
+- It answers each call to a guest service named `later` itself. A machine with a service of its own by that name is not
+  reached by it.
 - A machine with as many processors as its host leaves none to what skips it. With 4 on a host of 4, up to 1.4% of its
   timers were 1 to 6 ms late on one kind of Xeon, and at most 0.5% on the five others that were met.
 

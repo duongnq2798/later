@@ -1,0 +1,122 @@
+#!/bin/bash
+# What other releases of HAProxy do when nobody has visited them for 25 to 50 days. It
+# is no group: it judges nothing, and ../../results/trials.md has what it said once.
+#   prove/trials/haproxy fork TAG     each kind of limit, just before and just after the two times
+#   prove/trials/haproxy find TAG     has later find look for the second itself, with and without a limit
+#   prove/trials/haproxy exact TAG    all the way from timer to timer, to just after the first time: 48 minutes
+#   prove/trials/haproxy mended TAG   3.5.2 built as it is and with the patch that is on HAProxy's list, on TAG's image
+# Needs a server on which ./try has put the patched virtax-vmm, and docker for the last.
+. "$(dirname "$0")/../lib.sh"
+set +e
+trap - ERR
+trap 'end_begun; tidy > /dev/null 2>&1' EXIT
+how=$1 tag=$2
+visit='wget -T 5 -qO- 127.0.0.1:8080'
+# The rate that comes out wrong is that of the second before the last one with a visitor: these have some in both.
+visits="for i in 1 2 3; do $visit || exit 1; sleep 0.7; done"
+state='printf "show info\nshow stat\n" | nc -w 2 127.0.0.1 9999 | grep "^SessRate\|^ConnRate\|^a,FRONTEND"| cut -c1-180; printf "show info\n" | nc -w 2 127.0.0.1 9999 | grep "^Version\|^SessRate\|^ConnRate\|^Uptime:"'
+net=$(network haproxy)
+disk=$(vx disk from-image "docker.io/library/haproxy:$tag-alpine" $(named disk image) --json | field id)
+timeout 300 vx disk wait "$disk" > /dev/null
+serve() { # NAME GLOBAL-LINE FRONTEND-LINE
+    machine "$1" "$disk" --cpus 1 --memory 256M --net "eth0=$net" -- sh -c "cat > /tmp/c <<END
+global
+ stats socket ipv4@127.0.0.1:9999 level admin
+ $2
+defaults
+ mode http
+ timeout client 5s
+ timeout server 5s
+ timeout connect 5s
+frontend a
+ bind :8080
+ $3
+ http-request return status 200 content-type text/plain string ok
+END
+${program:-exec haproxy} -W -db -f /tmp/c"
+}
+fork_one() {
+    local name=$1 id fork to verdict
+    id=$(serve "$@")
+    soon 60 "$name" inside "$id" sh -c "$visits" || { vx machine logs "$id" --tail 10; return; }
+    "$prove/../later" fork "$name" --to "$tos" --at-once 2 --ask "$4" --json > "/tmp/$name.told" 2> "/tmp/$name.err"
+    [ -s "/tmp/$name.told" ] || tail -3 "/tmp/$name.err"
+    while read -r to verdict fork; do
+        echo "RESULT haproxy $tag, $name, at $to: $verdict"
+        [ "$verdict" = failed ] || continue
+        inside "$fork" sh -c "$state" 2>&1 | sed 's/^/    /'
+        echo "    a visit again: $(inside "$fork" sh -c "$visit" 2>&1 | tail -1)"
+        [ "$to" = "${tos%%,*}" ] && continue
+        inside "$fork" kill -USR2 1; sleep 3
+        echo "    and after a reload: $(inside "$fork" sh -c "$visit" 2>&1 | tail -1)"
+    done < <(python3 -c '
+import json, sys
+for line in sys.stdin:
+    one = json.loads(line)
+    print(one["to"], one["verdict"], one["fork"])' < "/tmp/$name.told")
+    timeout 100 "$prove/../later" rm "$name" > /dev/null 2>&1
+}
+case $how in
+    fork)
+        # The last visit is some seconds after the point: 2^31 ms are 24d20h31m23.6s, 2^32 ms 49d17h2m47.3s.
+        tos=24d20h31m,24d20h32m,49d17h2m,49d17h4m
+        for one in "no-limit||" "rate-limit||rate-limit sessions 100" "maxsessrate|maxsessrate 100|" "maxconnrate|maxconnrate 100|"; do
+            IFS='|' read -r name global front <<< "$one"
+            say "haproxy $tag, $name"
+            fork_one "$name" "$global" "$front" "$visits"
+        done
+        say "haproxy $tag, a limit, and one visitor in the last second only"
+        tos=24d20h32m fork_one one-visitor "" "rate-limit sessions 100" "sleep 3; $visit" ;;
+    find)
+        for one in "limited||rate-limit sessions 100" "unlimited||"; do
+            IFS='|' read -r name global front <<< "$one"
+            id=$(serve "$name" "$global" "$front")
+            soon 60 "$name" inside "$id" sh -c "$visits"
+            say "haproxy $tag, $name"
+            from=$SECONDS
+            "$prove/../later" find "$name" --until 26d --ask "$visits"
+            echo "RESULT haproxy $tag, $name: later find ended with $? after $((SECONDS - from)) s"
+            timeout 100 "$prove/../later" rm "$name" > /dev/null 2>&1
+        done ;;
+    exact)
+        id=$(serve exact "" "rate-limit sessions 100")
+        soon 60 exact inside "$id" sh -c "$visits"
+        "$prove/../later" fork exact --to 1m --json > /tmp/exact.told
+        cat /tmp/exact.told
+        while read -r to fork; do
+            from=$SECONDS
+            "$prove/../later" skip "$fork" --for 24d20h33m || echo "later skip ended with $?"
+            echo "    $to took $((SECONDS - from)) s; as it is there, before anybody comes:"
+            inside "$fork" sh -c "$state" 2>&1 | sed 's/^/    /'
+            echo "RESULT haproxy $tag, exactly, at 24d20h33m and $to: $(inside "$fork" sh -c "$visits" 2>&1 | tail -1)"
+            inside "$fork" sh -c "$state" 2>&1 | sed 's/^/    /'
+        done < <(python3 -c '
+import json, sys
+for line in sys.stdin:
+    one = json.loads(line)
+    print(one["to"], one["fork"])' < /tmp/exact.told) ;;
+    mended)
+        mkdir -p /tmp/built && cp "$prove/trials/haproxy-list.patch" /tmp/built/
+        curl -fsSL -m 120 https://www.haproxy.org/download/3.5/src/haproxy-3.5.2.tar.gz -o /tmp/built/source.tar.gz
+        sha256sum /tmp/built/source.tar.gz
+        chmod 777 /tmp/built
+        docker run --rm --user 0 -v /tmp/built:/built "haproxy:$tag-alpine" sh -ec '
+            apk add --no-cache build-base linux-headers patch > /dev/null
+            for one in as-it-is mended; do
+                mkdir /$one; tar -xzf /built/source.tar.gz -C /$one --strip-components=1; cd /$one
+                [ $one = as-it-is ] || patch -p1 < /built/haproxy-list.patch
+                make -j4 TARGET=linux-musl > /built/$one.log 2>&1 || { tail -20 /built/$one.log; exit 1; }
+                cp haproxy /built/$one; done'
+        ls -l /tmp/built
+        for name in as-it-is mended; do
+            say "haproxy 3.5.2, $name"
+            id=$(program='until /tmp/haproxy -v > /dev/null 2>&1; do sleep 0.2; done; exec /tmp/haproxy' serve "$name" "" "rate-limit sessions 100")
+            soon 30 "$name" inside "$id" true
+            vx machine fs write "$id" /tmp/haproxy --input "/tmp/built/$name" --mode 755 > /dev/null
+            soon 60 "$name" inside "$id" sh -c "$visits"
+            from=$SECONDS
+            "$prove/../later" find "$name" --until 50d --ask "$visits"
+            echo "RESULT haproxy 3.5.2, $name: later find to 50 days ended with $? after $((SECONDS - from)) s"
+            timeout 100 "$prove/../later" rm "$name" > /dev/null 2>&1
+        done ;;
+esac
