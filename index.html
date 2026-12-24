@@ -2,19 +2,44 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>later: the film</title>
+<title>later: see your service fail weeks from now, in minutes</title>
+<meta name="description" content="Runs copies of a live virtax machine weeks into the future, in minutes, and finds when its service begins to fail.">
 <style>
-  body { margin: 0; background: #101216; color: #e6e6e6; font: 18px/1.5 system-ui, sans-serif }
-  main { max-width: 1280px; margin: 0 auto; padding: 24px 16px }
-  h1 { font: 700 32px/1.2 ui-monospace, monospace; margin: 0 0 8px }
-  p { margin: 0 0 16px }
-  video { display: block; width: 100%; height: auto; border-radius: 6px }
+  :root { color-scheme: dark }
+  body { margin: 0; background: #101216; color: #e6e6e6; font: 18px/1.55 system-ui, sans-serif }
+  main { max-width: 1200px; margin: 0 auto; padding: 32px 16px 56px }
+  h1 { font: 700 44px/1.1 ui-monospace, "Cascadia Mono", Consolas, monospace; margin: 0 0 8px; letter-spacing: -1px }
+  h2 { font-size: 20px; margin: 0 0 8px }
+  p { margin: 0 0 12px; max-width: 72ch }
+  video { display: block; width: 100%; height: auto; border-radius: 8px; border: 1px solid #343b49; box-sizing: border-box; margin: 20px 0 10px }
+  .dim { color: #98a0ad; font-size: 16px }
   a { color: #7fd18b }
+  a:focus-visible, video:focus-visible, pre:focus-visible { outline: 2px solid #ffd479; outline-offset: 3px }
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 24px 48px; margin-top: 36px }
+  pre { margin: 0 0 12px; padding: 14px 18px; background: #1b1f27; border: 1px solid #343b49; border-radius: 8px; overflow-x: auto;
+        font: 15px/1.6 ui-monospace, "Cascadia Mono", Consolas, monospace }
 </style>
 <main>
   <h1>later</h1>
   <p>Runs copies of a live virtax machine weeks into the future, in minutes, and finds when its service begins to fail.</p>
-  <video controls preload="metadata" poster="found.png" src="later.mp4" width="1920" height="1080"></video>
-  <p style="margin-top:16px">2 minutes 37 seconds, without sound. <a href="https://github.com/duongnq2798/later">The code, and how to run it</a></p>
+  <video controls playsinline preload="metadata" poster="poster.jpg" src="later.mp4" width="1920" height="1080"></video>
+  <p class="dim">2 minutes 25 seconds, with sound and captions. The opening and the last card are drawn; what stands on the
+    terminal between them was recorded on a GitHub runner with virtax. Where it is shown faster, the film says how much. Voice and music are made by ElevenLabs. <a href="https://github.com/duongnq2798/later/tree/wip-film/film">The recording, and what draws the film from it</a></p>
+  <div class="two">
+    <section>
+      <h2>Try it</h2>
+      <pre tabindex="0">git clone https://github.com/duongnq2798/later &amp;&amp; cd later
+./try            # on a server that has virtax
+./try --install  # on an empty Ubuntu 26.04</pre>
+      <p class="dim">It says what it will change, finds a real fault weeks ahead, and <code>./try undo</code> takes it back.</p>
+    </section>
+    <section>
+      <h2>Read on</h2>
+      <p><a href="https://github.com/duongnq2798/later#readme">The code, and how it works</a><br>
+        <a href="https://github.com/duongnq2798/later/blob/main/docs/ARCHITECTURE.md">Architecture</a><br>
+        <a href="https://github.com/duongnq2798/later/blob/main/docs/FINDINGS.md">What it found in HAProxy, FreeUnit and Vault</a><br>
+        <a href="https://github.com/duongnq2798/later/blob/main/results/README.md">What was proved, and the rounds that failed</a></p>
+    </section>
+  </div>
 </main>
 </html>
