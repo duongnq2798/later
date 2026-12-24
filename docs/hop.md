@@ -1,7 +1,8 @@
 # Why a hop loses nothing
 
-A hop moves the clocks of an idle machine to its next timer. This page is for who looks for the race: what if a
-wake-up comes between "asleep" and "held", or between "held" and "moved"? In short:
+A hop moves the clocks of an idle machine to its next timer, and a trip is all the hops that one order asks for. This
+page is for who looks for the race: what if a wake-up comes between "asleep" and "held", or between "held" and "moved"?
+In short:
 
 - **Between asleep and held** nothing is decided yet. That a machine sleeps is only a hint to try. All is looked at
   again when no processor can run any more, and only that second look counts.

@@ -41,6 +41,24 @@ limit of 5 s. Each figure is one machine of GitHub's.
 7f98d418 was the newest on 24 December 2026. The change and the way to see it are in [our
 report](https://github.com/freeunitorg/freeunit/issues/1220).
 
+## virtax's control node, whose issuer is gone
+
+[The script](https://github.com/duongnq2798/later/blob/35a74fa/prove/itself) makes the two control nodes of
+[prove/itself](../prove/itself), takes forks of both to five points in time, and counts there for 60 s what `virtax-control`
+writes. virtax 0.1.19, two machines of GitHub's ([run](https://github.com/duongnq2798/later/actions/runs/51536281426)):
+
+| uptime | its certificate, issued on day 0 for 30 days, ends on day | writes in 60 s | the same without the issuer, ends on day | writes in 60 s |
+|---|---|---|---|---|
+| 19 days | 30 | 4 KiB, 4 KiB | 30 | 4 KiB, 4 KiB |
+| 21 days | 50 | 4 KiB, 4 KiB | 30 | 168 KiB, 156 KiB |
+| 39 days | 50 | 4 KiB, 8 KiB | 30 | 160 KiB, 164 KiB |
+| 41 days | 70 | 4 KiB, 4 KiB | 30 | 164 KiB, 160 KiB |
+| 50 days | 70 | 4 KiB, 4 KiB | 30 | 168 KiB, 168 KiB |
+
+From day 20 on the node tries to renew it. Without an issuer it does so every few seconds, for as long as it runs, and
+writes some 40 times as much. On days 39, 41 and 50 `vx certificate get` still calls the certificate issued. It also
+says why it cannot be renewed: "the configuration has no issuer own".
+
 ## How long the processors are held
 
 For each hop the vmm holds all processors of the machine, and `virtax-vmm` tells how long, as `hop_held_ns` in a trip's

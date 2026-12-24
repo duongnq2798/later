@@ -41,13 +41,13 @@ That took three and a half minutes. The search by days goes in steps, which can 
 only shows where to look. The last two hours went exactly, from timer to timer. `later` keeps a point from before the
 fault, and prints the commands that make a machine from it.
 
-2^31 ms are 24 days, 20 hours, 31 minutes and 23.6 s. HAProxy reads the age of a counter as a signed 32-bit number, so
-an older one looks new again. The last visitors then count as millions in a second, and whoever comes waits in vain,
-for 25 days more. Parts of this were known. [In
-2022](https://github.com/haproxy/haproxy/issues/1701#issuecomment-1136884207) one of HAProxy's developers explained
-why its statistics show a wrong rate when nothing has changed it for 24.8 days, even if it was read all the time. [In
-2024](https://github.com/haproxy/haproxy/issues/2704#issuecomment-2342894851) a user wrote that a rule which rejects
-by a frontend's rate always rejects after 24.8 days. On 14 December 2026 [a change was
+2^31 ms are 24 days, 20 hours, 31 minutes and 23.6 s. HAProxy reads as a signed 32-bit number how long ago the second of
+a counter ended, so an older one looks new again: 24.6 s in place of 23.6 s, counted from when that second began. The
+last visitors then count as millions in a second, and whoever comes waits in vain, for 25 days more. Parts of this were
+known. [In 2022](https://github.com/haproxy/haproxy/issues/1701#issuecomment-1136884207) one of HAProxy's developers
+explained why its statistics show a wrong rate when nothing has changed it for 24.8 days, even if it was read all the
+time. [In 2024](https://github.com/haproxy/haproxy/issues/2704#issuecomment-2342894851) a user wrote that a rule which
+rejects by a frontend's rate always rejects after 24.8 days. On 14 December 2026 [a change was
 proposed](https://www.mail-archive.com/haproxy@formilux.org/msg47915.html), for the rates of a stick table. No release
 had it by 24 December: [3.5.2 fails as well](results/trials.md#haproxy). We have found no report that `rate-limit
 sessions` alone stops a whole frontend.
@@ -124,9 +124,12 @@ otherwise finds a file that is not its own, and refuses while machines run.
 ## How time is skipped
 
 A machine is idle when all its processors sleep, no interrupt is on its way to them, its disks owe it no answer and no
-timer is due. Nothing happens in it until its next timer goes off. The patched `virtax-vmm` holds all processors in
-that moment, checks all of this again, moves the clocks and timers ahead, and lets them go. They are held for [0.07 ms
-in the median and 0.11 ms in 99 of 100 hops](results/trials.md#how-long-the-processors-are-held). In KVM's words:
+timer is due. Nothing happens in it until its next timer goes off, unless something comes from outside, such as a
+packet. That is not lost, but it comes after the time that was skipped, so a wait for it can [time
+out](docs/hop.md#what-it-does-not-claim). The patched `virtax-vmm` holds all processors in that moment, checks all of
+this again, moves the clocks and timers ahead, and lets them go. A machine of one processor is held for [0.07 ms in the
+median, 0.11 ms in 99 of 100 hops and 1.12 ms at the longest](results/trials.md#how-long-the-processors-are-held). In
+KVM's words:
 
 - **Asleep?** `blocking` in each vCPU's statistics (`KVM_GET_STATS_FD`) says so, without an exit of the guest. Halt
   polling is off meanwhile.
@@ -145,8 +148,8 @@ ways:
 
 - **Exactly** is from timer to timer, some ten in a second of an idle service. None goes off early, and none is passed
   over. Idle Postgres and Node went at least 447 times as fast as real time.
-- **In steps**, of 400 s at most, is for days, and takes about 2 s for each: the guest's kernel can go some 440 s
-  without a look at its clock. Timers that are passed go off late.
+- **In steps** is for days, and takes two to five seconds for each day of an idle service. A step is 400 s at most,
+  as the guest's kernel can go some 440 s without a look at its clock. Timers that are passed go off late.
 
 A skipped machine keeps its own time. virtax sets a machine's date to the host's whenever it comes back from a pause, a
 sleep or a capture, but no longer does so for one that was skipped.
@@ -174,11 +177,12 @@ The check is a command for `sh` in the fork, and passes when it ends with 0 with
 asked before any time is skipped, by `later fork` in each fork and by `later find` in its first copy: what fails there
 fails for being a copy, and not for its age.
 
-`later find` goes ahead a day at a time (`--every`), or a day and a half when it looks 60 days ahead. Each time it
-makes a new copy from the last good point and asks it once, on arrival. So nobody has asked since day 0, and a fault
-that is gone as soon as somebody asks is found too: `later` then says that it may show only when nobody asks for long.
-The day in which the check fails is halved, in steps down to two hours and then exactly, until about a second is left.
-Then, twice more, one copy has to pass 3 s before that stretch and another to fail at its end.
+`later find` goes ahead a day at a time (`--every`), or a day and a half when it looks 60 days ahead. Each time it makes
+a new copy from the last good point and asks it once, on arrival. So nobody has asked since day 0, and a fault that is
+gone as soon as somebody asks is found too: `later` then says that it may show only when nobody asks for long. The day
+in which the check fails is halved, in steps down to two hours and then exactly, until the last check that passed and
+the first that failed begin about a second apart. The time that the failing one took is added to what `later` names:
+above, `wget` waited 2 s. Then, twice more, one copy has to pass 3 s before that stretch and another to fail at its end.
 
 If the fault is at most three days ahead, these last copies go exactly all the way from day 0. Farther ahead they go
 exactly only from the last good point, and `later` says that timers which were late before may have a part in what it
@@ -197,7 +201,7 @@ on the way:
 
 | | until day 50 |
 |---|---|
-| nginx 1, Apache httpd 2, HAProxy, Caddy 2, Traefik 3, registry 3, Node 24, Redis 8, Valkey 9, Postgres 18, MariaDB 12, memcached 1 | 1 to 4 minutes |
+| nginx 1, Apache httpd 2, HAProxy LTS (without `rate-limit sessions`), Caddy 2, Traefik 3, registry 3, Node 24, Redis 8, Valkey 9, Postgres 18, MariaDB 12, memcached 1 | 1 to 4 minutes |
 | NATS 2, RabbitMQ 4 | 3 to 6 minutes |
 | MongoDB 8, Gitea 28, Prometheus 3, Vault 2.2 | 7 to 14 minutes |
 | Consul 2.1 | 24 to 42 minutes |
@@ -209,20 +213,21 @@ work. Each question fails where its service is not started. Caddy has renewed it
 restarts a part of itself and goes on would pass. Node 10.8.0 went beside them, and its fault was found each time.
 
 virtax's own control node goes there too. [prove/itself](prove/itself) runs one alone in a machine, a cluster of one
-that has issued a certificate for 30 days. `later find --until 50d` says in some three minutes that all is well: the
-node still takes and keeps what it is given, and has renewed the certificate twice. A second one has lost the issuer
-from its configuration. `later` names the second in which its certificate ends, though virtax calls it issued then and
-after.
+that has issued a certificate for 30 days. `later find --until 50d --every 5d` says in some three minutes that all is
+well: the node still takes and keeps what it is given, and has renewed the certificate twice. A second one has lost the
+issuer from its configuration. `later` names the second in which its certificate ends. [Twenty days
+after](results/trials.md#virtaxs-control-node-whose-issuer-is-gone) virtax still calls it issued, though it adds that
+the configuration has no such issuer.
 
 ## How it is proved
 
 A check that cannot fail proves nothing. So each check in [prove/](prove), except the one of speed, runs twice: once as
 things are, and once with something spoilt, which it has to notice. [A table](results/README.md) shows each. Half of
 these faults are in the skipping itself: a hop that goes 20 ms too far, a clock left behind, a refusal by KVM half way.
-The released `virtax-vmm` can be ordered to have eight such faults, and refuses unless root has made
-`/run/virtax/skip-faults`. The others are done to the machine, such as a deleted row. `later find` has to find faults
-that come at a random second, which it is not told, and the two faults from above at the seconds that their sources
-give.
+The patched `virtax-vmm` that `./try` fetches can itself be ordered to have eight such faults, and refuses unless root
+has made `/run/virtax/skip-faults`. The others are done to the machine, such as a deleted row. `later find` has to find
+faults that come at a random second, which it is not told, and the two faults from above at the seconds that their
+sources give.
 
 In all rounds that count, where no fault was planted but in the last line:
 
@@ -232,7 +237,7 @@ In all rounds that count, where no fault was planted but in the last line:
 | rows lost of those that Postgres had called committed, at least 7,160 in a round | 0 |
 | requests that a machine did not answer while up to four copies of it were skipped | 0 |
 | rounds in which `later find` named wrong seconds for HAProxy or FreeUnit | 0 of 12 |
-| planted faults that were noticed | 599 of 599 |
+| planted faults that were noticed | 605 of 605 |
 
 The watchers run inside the machine and know nothing of the skipping: the programs in [prove/guest](prove/guest) set a
 thousand timers, compare the TSC and five clocks of the kernel, read the disk, and write to Postgres.
