@@ -200,13 +200,19 @@ on the way:
 | nginx 1, Apache httpd 2, HAProxy, Caddy 2, Traefik 3, registry 3, Node 24, Redis 8, Valkey 9, Postgres 18, MariaDB 12, memcached 1 | 1 to 4 minutes |
 | NATS 2, RabbitMQ 4 | 3 to 6 minutes |
 | MongoDB 8, Gitea 28, Prometheus 3, Vault 2.2 | 7 to 14 minutes |
-| Consul 2.1 | 26 to 33 minutes |
+| Consul 2.1 | 24 to 42 minutes |
 | MySQL 9 | `later fork` says that it cannot get there: it wakes up all the time |
 
 Services that store data had to write one more item and still have all earlier ones; the others had to do their usual
 work. Each question fails where its service is not started. Caddy has renewed its 12-hour certificate by then.
 [prove/stock](prove/stock) says how each is started and asked. Only a service's first process is watched: one that
 restarts a part of itself and goes on would pass. Node 10.8.0 went beside them, and its fault was found each time.
+
+virtax's own control node goes there too. [prove/itself](prove/itself) runs one alone in a machine, a cluster of one
+that has issued a certificate for 30 days. `later find --until 50d` says in some three minutes that all is well: the
+node still takes and keeps what it is given, and has renewed the certificate twice. A second one has lost the issuer
+from its configuration. `later` names the second in which its certificate ends, though virtax calls it issued then and
+after.
 
 ## How it is proved
 
@@ -218,15 +224,24 @@ The released `virtax-vmm` can be ordered to have eight such faults, and refuses 
 that come at a random second, which it is not told, and the two faults from above at the seconds that their sources
 give.
 
+In all rounds that count, where no fault was planted but in the last line:
+
+| | |
+|---|---|
+| timers lost or early, times that a clock went back | 0 |
+| rows lost of those that Postgres had called committed, at least 7,160 in a round | 0 |
+| requests that a machine did not answer while up to four copies of it were skipped | 0 |
+| rounds in which `later find` named wrong seconds for HAProxy or FreeUnit | 0 of 12 |
+| planted faults that were noticed | 599 of 599 |
+
 The watchers run inside the machine and know nothing of the skipping: the programs in [prove/guest](prove/guest) set a
 thousand timers, compare the TSC and five clocks of the kernel, read the disk, and write to Postgres.
 
 [prove/bars.json](prove/bars.json) holds the limits by which a round is right. Each group runs at GitHub, on a machine
 that is made for it and at most two others. [results](results) keeps the rounds, also those that failed, says why they
-did, and shows the worst figures of all that had the present `virtax-vmm` and limits. Three of these were not right:
-one for how it was measured, and two because virtax's pool was full. In none was a timer lost or early, did a clock go
-back or was a committed row lost. While up to four copies were skipped, the machine itself answered every request, the
-slowest 1% at most 3.5 ms later.
+did, and shows the worst figures of all that had the present `virtax-vmm` and limits. Four of these were not right: one
+for how it was measured, two because virtax's pool was full, and one because a disk did not answer for 10 s. While up to
+four copies were skipped, the slowest 1% of the machine's own answers came at most 3.5 ms later.
 
 ## What it does not do
 
