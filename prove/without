@@ -12,7 +12,6 @@ freeunit=freeunitorg/freeunit:1.37.3-python-3.14-slim
 mark=later-without-$$ work=$(mktemp -d)
 leave() {
     docker ps -aq --filter "label=$mark" | xargs -r docker rm -f > /dev/null
-    docker run --rm -v "$work:/work" --user 0 --entrypoint sh "$haproxy" -c 'rm -rf /work/*'
     rm -rf "$work"
 }
 trap leave EXIT
@@ -21,40 +20,10 @@ docker pull -q "$haproxy"
 docker pull -q "$freeunit"
 
 echo "== both, built as they are and with the one place changed"
-# build NAME IMAGE URL SUM COMMAND
-build() {
-    mkdir -p "$work/$1"
-    curl -fsSL --retry 3 -m 120 "$3" -o "$work/$1/source.tar.gz"
-    echo "$4  $work/$1/source.tar.gz" | sha256sum -c
-    docker run --rm --label "$mark" --user 0 --entrypoint sh -v "$work/$1:/built" -v "$prove:/prove:ro" "$2" -ec "$5
-for one in rebuilt mended; do
-    mkdir /tmp/\$one
-    tar -xzf /built/source.tar.gz -C /tmp/\$one --strip-components=1
-    cd /tmp/\$one
-    [ \$one = rebuilt ] || patch -p1 < /prove/mended/$1.patch
-    build
-    cp \$made /built/\$one
-done" > "$work/$1.txt" 2>&1 || { tail -30 "$work/$1.txt"; return 1; }
-}
-build haproxy "$haproxy" https://www.haproxy.org/download/3.5/src/haproxy-3.5.1.tar.gz \
-    a3913d802e364dfe6be7d4ccea4b52960167b5a7060933a262b904b39242ec9f '
-apk add --no-cache build-base linux-headers patch
-gcc -O2 -Wall -Wextra -Werror -shared -fPIC -o /built/ahead.so /prove/ahead.c
-made=haproxy
-build() { make -j4 TARGET=linux-musl; }' &
-builds=$!
-build freeunit "$freeunit" https://github.com/freeunitorg/freeunit/archive/refs/tags/1.37.3.tar.gz \
-    16817408e30eac605857799423fba1fa2851c65d52dea6a3a28d00c6526914dd '
-apt-get update
-apt-get install --no-install-recommends -y build-essential libpcre2-dev libssl-dev patch
-made=build/sbin/unitd
-build() {
-    ./configure --prefix=/usr --statedir=/var/lib/unit --control=unix:/var/run/control.unit.sock \
-        --runstatedir=/var/run --pid=/var/run/unit.pid --logdir=/var/log --log=/var/log/unit.log --tmpdir=/var/tmp \
-        --user=unit --group=unit --openssl --modulesdir=/usr/lib/unit/modules
-    make -j4 unitd
-}'
-wait "$builds"
+"$prove/mended/build" "$work"
+docker run --rm --user 0 --entrypoint sh -v "$work:/work" -v "$prove:/prove:ro" "$haproxy" -ec '
+apk add --no-cache build-base > /dev/null
+gcc -O2 -Wall -Wextra -Werror -shared -fPIC -o /work/ahead.so /prove/ahead.c'
 
 # visit: says ok, or how curl ended: 28 is no answer in time.
 visit() { curl -s -m 3 "http://$at:8080" || echo "none ($?)"; }
@@ -89,7 +58,7 @@ haproxy() {
     printf '%s\n' defaults ' mode http' ' timeout client 5s' ' timeout server 5s' ' timeout connect 5s' \
         'frontend web' ' bind :8080' " $2" ' http-request return status 200 content-type text/plain string ok' \
         > "$work/$name.cfg"
-    docker run -d --name "$mark-$name" --label "$mark" -v "$work:/work:ro" -e LD_PRELOAD=/work/haproxy/ahead.so \
+    docker run -d --name "$mark-$name" --label "$mark" -v "$work:/work:ro" -e LD_PRELOAD=/work/ahead.so \
         -e "AHEAD=/work/$name.ahead" --entrypoint "$1" "$haproxy" -W -db -f "/work/$name.cfg" > /dev/null
     sleep 2
     at=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$mark-$name")
@@ -119,11 +88,11 @@ say ok "a limit, a single visitor, 25 days"
 haproxy "$here" "" "two seconds in a row"
 put 25
 say ok "no limit, 25 days"
-haproxy /work/haproxy/rebuilt "$few" "two seconds in a row"
+haproxy /work/haproxy-rebuilt "$few" "two seconds in a row"
 put 25
 say none "built here as it is, 25 days"
 for days in 25 49; do
-    haproxy /work/haproxy/mended "$few" "two seconds in a row"
+    haproxy /work/haproxy-mended "$few" "two seconds in a row"
     put "$days"
     say ok "built here with the one place changed, $days days"
 done
@@ -152,20 +121,20 @@ def application(environ, start_response):
     start_response('200 OK', [('Content-Type', 'text/plain')])
     return [b'ok']
 END
-docker run --rm --entrypoint cat "$freeunit" /usr/sbin/unitd > "$work/freeunit/unitd"
-chmod 755 "$work/freeunit/unitd"
+docker run --rm --entrypoint cat "$freeunit" /usr/sbin/unitd > "$work/unitd"
+chmod 755 "$work/unitd"
 echo "== $(docker run --rm --entrypoint unitd "$freeunit" --version 2>&1 | head -1)"
 for days in 42 43 49 50; do
-    freeunit "$work/freeunit/unitd" 0 "$days"
+    freeunit "$work/unitd" 0 "$days"
     case $days in 42 | 50) must=ok ;; *) must=none ;; esac
     say "$must" "no spare process, idle_timeout a week, up for $days days"
 done
-freeunit "$work/freeunit/unitd" 1 43
+freeunit "$work/unitd" 1 43
 say ok "one spare process, up for 43 days"
-freeunit "$work/freeunit/rebuilt" 0 43
+freeunit "$work/freeunit-rebuilt" 0 43
 say none "built here as it is, up for 43 days"
 for days in 43 49; do
-    freeunit "$work/freeunit/mended" 0 "$days"
+    freeunit "$work/freeunit-mended" 0 "$days"
     say ok "built here with the one place changed, up for $days days"
 done
 exit "$wrong"

@@ -5,7 +5,8 @@
 # over. A program that is built here with the one place changed is well, and
 # so is one that is built here as it is no more than that.
 #   prove/real OUT
-# $VMM is the vmm in place, with the patches; the originals run on virtax's own.
+# $VMM is the vmm in place, with the patches; the originals run on virtax's own. It
+# needs docker to build the two.
 out=${1:?prove/real OUT}
 . "$(dirname "$0")/lib.sh"
 : "${VMM:?the vmm to put back in place}"
@@ -93,54 +94,14 @@ freeunit freeunit-rebuilt "$own"
 freeunit freeunit-mended "$own"
 
 say "both programs, built here as they are and with one place changed"
-source_of() { # NAME URL SUM
-    curl -fsSL --retry 3 -m 120 "$2" -o "$work/$1.tar.gz"
-    echo "$3  $work/$1.tar.gz" | sha256sum -c
-}
-source_of haproxy https://www.haproxy.org/download/3.5/src/haproxy-3.5.1.tar.gz \
-    a3913d802e364dfe6be7d4ccea4b52960167b5a7060933a262b904b39242ec9f
-source_of freeunit https://github.com/freeunitorg/freeunit/archive/refs/tags/1.37.3.tar.gz \
-    16817408e30eac605857799423fba1fa2851c65d52dea6a3a28d00c6526914dd
-# build NAME DISK MADE COMMAND: in a machine of its own, twice, and puts what came
-# of it, the file MADE, into the machines that wait for it.
-build() {
-    local name=$1 made=$3 shop one
-    shop=$(machine "shop-$name" "$2" --cpus 2 --memory 2G --net "eth0=$net" --user 0 --command sleep -- 1000000)
-    soon 30 "a machine to build $name in" inside "$shop" true
-    vx machine fs write "$shop" /tmp/source.tar.gz --input "$work/$name.tar.gz" > /dev/null
-    vx machine fs write "$shop" /tmp/change.patch --input "$prove/mended/$name.patch" > /dev/null
-    limit=900 inside "$shop" sh -ec "$4
-for one in rebuilt mended; do
-    mkdir /tmp/\$one
-    tar -xzf /tmp/source.tar.gz -C /tmp/\$one --strip-components=1
-    cd /tmp/\$one
-    [ \$one = rebuilt ] || patch -p1 < /tmp/change.patch
-    build
-done" > "$out/real-build-$name.txt" 2>&1 || { tail -30 "$out/real-build-$name.txt"; return 1; }
-    for one in rebuilt mended; do
-        vx machine fs read "$shop" "/tmp/$one/$made" --output "$work/$name-$one" > /dev/null
-        vx machine fs write "${id[$name-$one]}" "/tmp/${made##*/}" --input "$work/$name-$one" --mode 755 > /dev/null
-    done
-    stop "$shop"
-    sha256sum "$work/$name-"*
-}
 from=$SECONDS
-build haproxy "$haproxy" haproxy '
-apk add --no-cache build-base linux-headers patch
-build() { make -j3 TARGET=linux-musl; }' &
-builds=($!)
-# As its image is built, but for what its Python needs none of.
-build freeunit "$freeunit" build/sbin/unitd '
-apt-get update
-apt-get install --no-install-recommends -y build-essential libpcre2-dev libssl-dev patch
-build() {
-    ./configure --prefix=/usr --statedir=/var/lib/unit --control=unix:/var/run/control.unit.sock \
-        --runstatedir=/var/run --pid=/var/run/unit.pid --logdir=/var/log --log=/var/log/unit.log --tmpdir=/var/tmp \
-        --user=unit --group=unit --openssl --modulesdir=/usr/lib/unit/modules
-    make -j3 unitd
-}' &
-builds+=($!)
-for one in "${builds[@]}"; do wait "$one"; done
+"$prove/mended/build" "$work"
+for name in haproxy freeunit; do
+    [ "$name" = haproxy ] && made=haproxy || made=unitd
+    for one in rebuilt mended; do
+        vx machine fs write "${id[$name-$one]}" "/tmp/$made" --input "$work/$name-$one" --mode 755 > /dev/null
+    done
+done
 echo "that took $((SECONDS - from)) s"
 well() { inside "${id[$1]}" sh -c "${ask[$1]}"; }
 for name in "${!id[@]}"; do soon 60 "$name" well "$name"; done
