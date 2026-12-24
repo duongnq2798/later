@@ -60,7 +60,7 @@ export const Terminal = ({run, way, height, marks = [], size = 26}: {run: Run; w
         {[C.bad, C.time, C.good].map((one) => <div key={one} style={{width: 13, height: 13, borderRadius: 7, background: one, opacity: 0.8}} />)}
         <span style={{marginLeft: 14}}>recorded on a GitHub runner with virtax, 24 December 2026</span>
         <span style={{marginLeft: "auto", color: running && fast > 1.3 ? C.time : C.dim}}>
-          {at > run.runs ? `${took(Math.min(at, run.ends) - run.runs)} so far` : ""}
+          {at > run.runs ? `${took(Math.min(at, run.ends) - run.runs)} ${at < run.ends ? "so far" : "in all"}` : ""}
           {running && fast > 1.3 ? `, shown ${Math.round(fast)}× faster` : ""}
         </span>
       </div>

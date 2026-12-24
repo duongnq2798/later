@@ -68,6 +68,9 @@ const Open = ({cues}: Part) => {
   const day = Math.floor(gone / 86400);
   const date = new Date(Date.UTC(2026, 11, 24, 5, 6, 38) + gone * 1000);
   const x = (seconds: number) => 60 + (seconds / (26 * 86400)) * 1600;
+  // Visitors come one after the other, then none for weeks, then three more.
+  const visits = [...Array.from({length: 13}, (_, i) => ({at: 0.9 + i * 0.52, ok: true})),
+    ...Array.from({length: 3}, (_, i) => ({at: cues["and it stops"] + 0.1 + i * 0.55, ok: false}))];
   return (
     <>
       <Head right="the recorded run follows">HAProxy 3.5.1, Docker's official image</Head>
@@ -88,7 +91,17 @@ const Open = ({cues}: Part) => {
           </div>
         </div>
       </At>
-      <At y={640}>
+      <At y={610} style={{width: 1720, height: 60, display: "flex", alignItems: "center", gap: 14, fontSize: 28, color: C.dim}}>
+        <span style={{width: 150}}>visitors</span>
+        {visits.map(({at, ok}, i) => {
+          const come = rise(now, at, 0.3);
+          return (
+            <div key={i} style={{width: 78, height: 44, marginLeft: i === 13 ? 40 : 0, borderRadius: 8, textAlign: "center", lineHeight: "40px", fontFamily: MONO, fontSize: 24, opacity: come,
+              translate: `0 ${(1 - come) * -26}px`, border: `2px solid ${ok ? C.good : C.bad}`, background: ok ? C.goodBox : C.badBox, color: ok ? C.good : C.bad}}>{ok ? "ok" : "—"}</div>
+          );
+        })}
+      </At>
+      <At y={700}>
         <svg width={1720} height={200} style={{overflow: "visible"}}>
           <line x1={60} x2={1660} y1={70} y2={70} stroke={C.edge} strokeWidth={5} />
           <line x1={60} x2={x(gone)} y1={70} y2={70} stroke={C.time} strokeWidth={7} />
@@ -96,6 +109,7 @@ const Open = ({cues}: Part) => {
           <Dot x={60} passed size={17} />
           <text x={60} y={130} fontSize={30} fontWeight={600} fill={C.good}>today</text>
           {ill ? <Dot x={x(FAULT)} passed={false} size={19} fresh={rise(now, cues["and it stops"])} /> : <Dot x={x(gone)} passed size={11} />}
+          {gone ? null : <text x={860} y={130} fontSize={30} fill={C.dim} textAnchor="middle">the next 26 days</text>}
           {ill ? <text x={x(FAULT)} y={130} fontSize={34} fontWeight={700} fontFamily={MONO} fill={C.bad} textAnchor="middle">+24d 20h 31m</text> : null}
         </svg>
       </At>
@@ -337,17 +351,21 @@ const Proof = ({cues, long}: Part) => {
 
 const End = ({cues}: Part) => (
   <>
-    <At x={200} y={150} style={{width: 1520}}>
-      <div style={{background: C.bar, border: `2px solid ${C.edge}`, borderRadius: 16, padding: "34px 46px", fontFamily: MONO, fontSize: 38, lineHeight: "62px"}}>
+    <At x={200} y={90} style={{width: 1520}}>
+      <div style={{height: 392, boxSizing: "border-box", background: C.bar, border: `2px solid ${C.edge}`, borderRadius: 16, padding: "28px 42px", fontFamily: MONO, fontSize: 36, lineHeight: "56px"}}>
         <div><span style={{color: C.dim}}>$ </span>git clone https://github.com/duongnq2798/later && cd later</div>
-        <div><span style={{color: C.dim}}>$ </span><span style={{color: C.time, fontWeight: 600}}>./try</span><span style={{color: C.dim, whiteSpace: "pre"}}>      # ./try undo takes it back</span></div>
+        <div><span style={{color: C.dim}}>$ </span><span style={{color: C.time, fontWeight: 600}}>./try</span></div>
+        <Come at={cues["It takes"]} up={0} style={{fontSize: 27, lineHeight: "42px", marginTop: 14, color: C.dim}}>
+          <span style={{color: C.bad}}>Node 10.8.0 is well an hour ahead, and not 24d21h12m ahead: its timer stopped after 2147483 s, which is 2^31 ms. That is a real fault of this version.</span>
+          <br /><span style={{color: C.good}}>Node 10.9.0, where it was mended, is well at both.</span>
+        </Come>
       </div>
     </At>
-    <At x={200} y={430} style={{width: 1520, display: "flex", alignItems: "center", gap: 70}}>
-      <Come at={cues["later. See"] - 0.1} style={{fontFamily: MONO, fontWeight: 700, fontSize: 190, letterSpacing: -7}}>later</Come>
+    <At x={200} y={540} style={{width: 1520, display: "flex", alignItems: "center", gap: 70}}>
+      <Come at={cues["later. See"] - 0.1} style={{fontFamily: MONO, fontWeight: 700, fontSize: 190, lineHeight: "210px", letterSpacing: -7}}>later</Come>
       <Come at={cues.See} style={{fontSize: 56, lineHeight: "72px"}}>See next month's<br />failure today.</Come>
     </At>
-    <At x={200} y={760} style={{width: 1520, fontSize: 32, color: C.dim}}>
+    <At x={200} y={800} style={{width: 1520, fontSize: 32, color: C.dim}}>
       <Come at={cues.See + 0.8}>github.com/duongnq2798/later<br />Made for the virtax holiday hackathon. virtax is boxd's.</Come>
     </At>
   </>
