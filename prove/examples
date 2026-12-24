@@ -2,7 +2,7 @@
 # The examples of README.md, one after the other and alone, and how much of
 # virtax's pool each takes. On a server where ./try has been, which leaves the
 # machine node-10.8.0:
-#   prove/examples
+#   prove/examples [haproxy] [node] [vault]
 . "$(dirname "$0")/lib.sh"
 work=$(mktemp -d)
 trap 'tidy; rm -rf "$work"' EXIT
@@ -21,9 +21,12 @@ seek() {
     timeout 100 "$prove/../later" rm "$name" > /dev/null
 }
 
-# HAProxy as it comes, that is to let in no more than 100 sessions a second.
 net=$(network examples)
-haproxy=$(machine haproxy "$(image haproxy:3.5.1-alpine)" --cpus 1 --memory 256M --net "eth0=$net" -- sh -c '
+
+# HAProxy as it comes, that is to let in no more than 100 sessions a second.
+haproxy() {
+    local haproxy visits
+    haproxy=$(machine haproxy "$(image haproxy:3.5.1-alpine)" --cpus 1 --memory 256M --net "eth0=$net" -- sh -c '
 cat > /tmp/haproxy.cfg <<END
 defaults
   mode http
@@ -36,17 +39,29 @@ frontend web
   http-request return status 200 content-type text/plain string ok
 END
 exec haproxy -f /tmp/haproxy.cfg')
-visits='for i in 1 2 3; do wget -T 2 -qO- 127.0.0.1:8080 || exit; sleep 0.7; done'
-soon 60 "HAProxy" inside "$haproxy" sh -c "$visits"
-seek haproxy --until 26d --ask "$visits"
+    visits='for i in 1 2 3; do wget -T 2 -qO- 127.0.0.1:8080 || exit; sleep 0.7; done'
+    soon 60 "HAProxy" inside "$haproxy" sh -c "$visits"
+    seek haproxy --until 26d --ask "$visits"
+}
 
-seek node-10.8.0 --until 26d --ask "$check"
+node() { seek node-10.8.0 --until 26d --ask "$check"; }
 
 # Vault as it comes, and somebody who logs in once.
-disk=$(vx disk from-image docker.io/hashicorp/vault:2.2 $(named disk vault) --json | field id)
-timeout 300 vx disk wait "$disk" > /dev/null
-vault=$(machine vault "$disk" --cpus 1 --memory 512M --net "eth0=$net" \
-    --env VAULT_DEV_ROOT_TOKEN_ID=root --env VAULT_ADDR=http://127.0.0.1:8200)
-soon 60 "Vault" inside "$vault" vault status
-inside "$vault" sh -c 'vault login -no-print "$(VAULT_TOKEN=root vault token create -policy=default -field=token)"'
-seek vault --until 40d --every 5d --ask 'vault token lookup'
+vault() {
+    local disk vault
+    disk=$(vx disk from-image docker.io/hashicorp/vault:2.2 $(named disk vault) --json | field id)
+    timeout 300 vx disk wait "$disk" > /dev/null
+    vault=$(machine vault "$disk" --cpus 1 --memory 512M --net "eth0=$net" \
+        --env VAULT_DEV_ROOT_TOKEN_ID=root --env VAULT_ADDR=http://127.0.0.1:8200)
+    soon 60 "Vault" inside "$vault" vault status
+    inside "$vault" sh -c 'vault login -no-print "$(VAULT_TOKEN=root vault token create -policy=default -field=token)"'
+    seek vault --until 40d --every 5d --ask 'vault token lookup'
+}
+
+[ $# -gt 0 ] || set -- haproxy node vault
+for example; do
+    case $example in
+        haproxy | node | vault) "$example" ;;
+        *) refuse "there is no example called $example" ;;
+    esac
+done

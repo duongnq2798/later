@@ -9,48 +9,61 @@ Whenever a fork only waits, a patched `virtax-vmm` moves its TSC, its armed time
 guest's kernel and the service are as they were. Setting the date would not do: timers and uptime go by the monotonic
 clock, which Linux lets nobody set.
 
-Node 10.8.0 has such a fault, which was met only [when a service had run for a
-month](https://github.com/nodejs/node/issues/22149): its timers stop for good after 2^31 ms, which is 24.8 days. This
-service on it has run for two minutes. It has a timer that goes off each second, and answers `ok` as long as that went
-off in the last 5 s:
+HAProxy has such a fault now. This is its makers' image of this month, told to let in no more than 100 new sessions a
+second. It has just begun, and three visitors have come to it, one after the other. The check has three more come:
 
 ```
-$ ./later find node-10.8.0 --until 26d --ask 'said=$(wget -qO- 127.0.0.1:8080); echo "$said"; [ "$said" = ok ]'
+$ ./later find haproxy --until 26d --ask 'for i in 1 2 3; do wget -T 2 -qO- 127.0.0.1:8080 || exit; sleep 0.7; done'
   ...
-+1d: reached in 2 s; date inside 2026-12-24 22:11:43; passed
++1d: reached in 5 s; date inside 2026-12-25 00:14:39; passed
   ...
-+24d: reached in 2 s; date inside 2027-01-16 22:11:43; passed
-+25d: reached in 2 s; date inside 2027-01-17 22:11:43; FAILED: its timer went off last at 2147344 s, 12799 s ago
++24d: reached in 5 s; date inside 2027-01-17 00:14:39; passed
++25d: reached in 5 s; date inside 2027-01-18 00:14:39; FAILED: wget: download timed out
   ...
-The check begins to fail between +24d20h29m4.8s and +24d20h29m5.6s, in 3 of 3 tries:
-  passed at +24d20h29m4.8s: uptime 2147488.06 s, date inside 2027-01-17T18:40:47Z
-  failed at +24d20h29m5.6s: uptime 2147488.77 s, date inside 2027-01-17T18:40:48Z: its timer went off last at 2147483 s, 5 s ago
+The check begins to fail between +24d20h31m24.6s and +24d20h31m27.4s, in 3 of 3 tries:
+  passed at +24d20h31m24.6s: uptime 2147487.90 s, date inside 2027-01-17T20:46:02Z
+  failed at +24d20h31m27.4s: uptime 2147490.60 s, date inside 2027-01-17T20:46:04Z: wget: download timed out
   ...
-FAILED: its timer went off last at 2147483 s, 5 s ago; timers fired up to 400 s late before the last good point: ...
+FAILED: wget: download timed out; a copy that was asked 15 s before that passed there, so it may be that this shows only
+when nobody asks for long; ...
 ```
 
-2^31 ms are 2147483.6 s, and the check needs 5 s more to notice: 2147488.6 s, which lies between the two. It took a
-minute and a half. The days went in steps, by which timers go off up to 400 s late: they only tell where to look. The
-last two hours went exactly, from timer to timer. A point from 10 s before is left, with the commands that make a
-machine from it. Node 10.9.0 has the fault mended, and passes after the same steps.
+That took three and a half minutes. The days went in steps, by which timers go off up to 400 s late: they only tell
+where to look. The last two hours went exactly, from timer to timer. A point from before the fault is left, with the
+commands that make a machine from it.
 
-It need not be a bug. Vault keeps the passwords of other services. One that logs in gets a token, and by Vault's
-defaults that ends [32 days](https://developer.hashicorp.com/vault/docs/concepts/tokens) after it was made, also when it
-is renewed on the way. In this machine somebody has logged in to Vault 2.2 once, and the check asks whether that is
-still so:
+2^31 ms are 24 days, 20 hours, 31 minutes and 23.6 s. HAProxy reads the age of a counter as a signed number of 32 bits,
+and so an older one looks new again. If the last visitors came in two seconds in a row, they are then taken for two
+million in a second, and whoever comes waits for an answer in vain, for 25 days more. [The cause was
+reported](https://www.mail-archive.com/haproxy@formilux.org/msg47916.html) on HAProxy's list on 14 December 2026, with a
+change that no release has yet, by somebody whose visitor was held up by the rates of a stick table. That a limit on new
+sessions stops all of a frontend this way we have found written nowhere. With that change the same HAProxy passes.
+
+[FreeUnit](https://github.com/freeunitorg/freeunit), which goes on with NGINX Unit, has one of which we have found no
+report at all. With no spare process and an `idle_timeout` of a week, version 1.37.3 answers nobody from day 42.7 of its
+machine's uptime to day 49.7: it takes the first process that it begins then for one that was idle all week, and ends
+it.
+
+Their sources made us suspect both, for how they compare two times. `later` showed that it is so, and when.
+[prove/real](prove/real) has it find them, beside the same programs with the one place mended, and
+[prove/without](prove/without) shows them without virtax and without `later`.
+
+What fails after weeks need not be a bug. Vault keeps the passwords of other services. One that logs in gets a token,
+and by Vault's defaults that ends [32 days](https://developer.hashicorp.com/vault/docs/concepts/tokens) after it was
+made, also when it is renewed on the way. In this machine somebody has logged in to Vault 2.2 once, and the check asks
+whether that is still so:
 
 ```
 $ ./later find vault --until 40d --every 5d --ask 'vault token lookup'
   ...
-The check begins to fail between +31d23h59m59.2s and +32d0.3s, in 3 of 3 tries:
-  passed at +31d23h59m59.2s: uptime 2764801.73 s, date inside 2027-01-24T22:13:33Z
-  failed at +32d0.3s: uptime 2764802.70 s, date inside 2027-01-24T22:13:34Z: * invalid token
+The check begins to fail between +31d23h59m58.1s and +31d23h59m59.9s, in 3 of 3 tries:
+  passed at +31d23h59m58.1s: uptime 2764800.90 s, date inside 2027-01-25T00:19:56Z
+  failed at +31d23h59m59.9s: uptime 2764802.61 s, date inside 2027-01-25T00:19:57Z: * invalid token
   ...
 ```
 
-That took thirteen minutes, as Vault wakes up far more often than this Node.
-[prove/examples](prove/examples) makes both machines and asks this of them, and [here is all that it
-printed](results/examples.txt).
+That took nine minutes, as Vault wakes up far more often. [prove/examples](prove/examples) makes these machines and asks
+this of them, and [here is all that it printed](results/examples.txt).
 
 ## What is new
 
@@ -66,15 +79,15 @@ new:
   seed, with patches to Firecracker, KVM and the guest's kernel. [Rewind VM](https://rewindvm.dev) does it on KVM as it
   is, with a patched guest kernel, and forks the runs that it has recorded. Both make a run repeatable, which `later`
   does not.
-- [libfaketime](https://github.com/wolfcw/libfaketime) gives a program another time, and by it Node's fault was shown
-  first. It has to be there when the program starts, and does nothing for a static one. A time namespace of Linux gives
+- [libfaketime](https://github.com/wolfcw/libfaketime) gives a program another time, and by it the fault of Node 10.8.0
+  that `./try` uses was shown first. It has to be there when the program starts, and does nothing for a static one. A time namespace of Linux gives
   another monotonic clock to new processes, and to none that already runs.
 
 ## Try it
 
-On an x86-64 server with KVM and Linux 6.17 or later, where
-`cat /sys/devices/system/clocksource/clocksource0/current_clocksource` says `tsc`. The server has virtax
-0.1.17, 0.1.18 or 0.1.19, or is an empty Ubuntu 26.04:
+On an x86-64 server with KVM and Linux 6.17 or later, where `cat
+/sys/devices/system/clocksource/clocksource0/current_clocksource` says `tsc`. The server has virtax 0.1.17, 0.1.18 or
+0.1.19, or is an empty Ubuntu 26.04:
 
 ```
 git clone https://github.com/duongnq2798/later && cd later
@@ -85,9 +98,12 @@ git clone https://github.com/duongnq2798/later && cd later
 ```
 
 It takes about three minutes, one more with `--install`, and some seven more with `--build`. It says what it will change
-and goes on, or refuses in one sentence. By `later fork` it takes the service above 24d21h12m ahead, on Node 10.8.0 and
-on 10.9.0, and leaves the `later find` to you. Then it skips the time of a machine whose clocks are watched from the
-inside, as it should be and with each of four faults planted in the skipping, and says whether the watcher found them.
+and goes on, or refuses in one sentence. By `later fork` it takes a small service 24d21h12m ahead: on Node 10.8.0, whose
+timers stop for good after 2^31 ms, as was met [when a service had run for a
+month](https://github.com/nodejs/node/issues/22149), and on 10.9.0, which has that mended. After it, `prove/examples
+haproxy` finds what is told of above, in some five minutes. Then it skips the time of a machine whose clocks are watched
+from the inside, as it should be and with each of four faults planted in the skipping, and says whether the watcher
+found them.
 
 What it changes: it fetches a `virtax-vmm` that GitHub Actions built from these patches, holds it against the sum in
 [vmm/](vmm), puts it in the place of virtax's own, and starts two machines. `--install` also puts virtax there, with
@@ -140,8 +156,8 @@ later rm MACHINE                                     removes all that later made
 ```
 
 `later` is one file of Python 3 with nothing but the standard library, and does everything by `vx`. It needs the patched
-`virtax-vmm`, which is in place from `./try` to `./try undo`. A TIME is at most 60 days. The `virtax-vmm` takes a machine
-at most 40 by one order, and so farther ones go by two.
+`virtax-vmm`, which is in place from `./try` to `./try undo`. A TIME is at most 60 days. The `virtax-vmm` takes a
+machine at most 40 by one order, and so farther ones go by two.
 
 `later fork` goes in steps of 400 s, but for the last two hours before each time. With `--exactly` it goes from timer to
 timer all the way, and so does `later find`. `later skip` goes on from there: exactly, unless `--steps` is given.
@@ -167,9 +183,10 @@ The exit code is the verdict: 0 passed, 1 failed, 2 refused, and 3 that it canno
 
 ## Fifty days on
 
-Counters of milliseconds run over after 2^31 ms, which is 24.9 days, or after 2^32 ms, which is 49.7. So twenty
-services, as their images are, were to go 25 and then 50 days ahead on each of the three releases: in steps, but for the
-last two hours of each half. Nineteen got there and do their work, and in none did the kernel complain on the way:
+Counters of milliseconds run over after 2^31 ms, which is 24.9 days, or after 2^32 ms, which is 49.7. `later find
+--until 50d` looks past both. Twenty services, as their images are, were to go 25 and then 50 days ahead on each of the
+three releases: in steps, but for the last two hours of each half. Nineteen got there and do their work, and in none did
+the kernel complain on the way:
 
 | | until day 50 |
 |---|---|
@@ -182,13 +199,12 @@ last two hours of each half. Nineteen got there and do their work, and in none d
 Those that keep things had to write one more and to have all that were written before, and the others to serve what they
 are there for. Each question fails where its service is not started. Caddy has made its 12-hour certificate anew by
 then. [prove/stock](prove/stock) says how each is started and asked. Only a service's first process is watched: one that
-starts a part of itself again and goes on would pass. Beside them went Node 10.8.0, whose fault was found each time. No
-fault that was not known has been found yet.
+starts a part of itself again and goes on would pass. Beside them went Node 10.8.0, whose fault was found each time.
 
 ## How it is proved
 
-A check that cannot fail proves nothing. So each check in [prove/](prove), but for that of speed, is made twice:
-as things are, and with something spoilt, which it has to notice. 26 times something is spoilt. In 12 of these it is the
+A check that cannot fail proves nothing. So each check in [prove/](prove), but for that of speed, is made twice: as
+things are, and with something spoilt, which it has to notice. 26 times something is spoilt. In 12 of these it is the
 skipping itself, such as a hop that goes 20 ms too far, a clock left behind or a refusal by KVM half way: the very
 `virtax-vmm` that is released can be ordered to have eight such faults, and refuses unless root has made
 `/run/virtax/skip-faults`. The others are done to the machine, such as a deleted row. `later find` has to find faults
@@ -216,7 +232,7 @@ answered every request, the slowest 1% at most 3.5 ms later.
   the fork on exactly, but a week, a quarter of an hour for an idle service, then takes hours.
 - **A fork stands alone.** It has no way out and another address, and what its service held open to others is lost to
   it. `later` counts these connections, and does not blame the time for a check that fails after.
-- **It needs room in virtax's storage pool.** To find a fault in 26 days takes about 6 GiB for a machine of 256 MiB, and
+- **It needs room in virtax's storage pool.** To find a fault in 26 days takes about 7 GiB for a machine of 256 MiB, and
   the point that is left holds them until `later rm` removes it. When less of the pool is free than virtax keeps for new
   disks, whatever is written waits, in every machine. So `later` looks before each point, and goes no further where the
   room may not do. virtax itself keeps some more for each machine that was captured: about 0.2 GiB for one of 256 MiB,
