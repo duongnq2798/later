@@ -67,6 +67,9 @@ while :; do
 done')
     soon 60 "$name" inside "${id[$name]}" true
     put() { vx machine fs write "${id[$name]}" "$1" --input "$2" --mode "$3" > /dev/null; }
+    # It does not start where no authority is known.
+    inside "${id[$name]}" mkdir -p /etc/ssl/certs
+    put /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt 644
     put /virtax-control "$control" 755
     put /vx "$work/vx" 755
     put /control.toml "$work/with" 600
