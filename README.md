@@ -85,9 +85,9 @@ new:
 
 ## Try it
 
-On an x86-64 server with KVM and Linux 6.17 or later, where `cat
-/sys/devices/system/clocksource/clocksource0/current_clocksource` says `tsc`. The server has virtax 0.1.17, 0.1.18 or
-0.1.19, or is an empty Ubuntu 26.04:
+On an x86-64 server with KVM and Linux 6.17 or later, where
+`cat /sys/devices/system/clocksource/clocksource0/current_clocksource` says `tsc`. The server has virtax
+0.1.17, 0.1.18 or 0.1.19, or is an empty Ubuntu 26.04:
 
 ```
 git clone https://github.com/duongnq2798/later && cd later
@@ -100,10 +100,10 @@ git clone https://github.com/duongnq2798/later && cd later
 It takes about three minutes, one more with `--install`, and some seven more with `--build`. It says what it will change
 and goes on, or refuses in one sentence. By `later fork` it takes a small service 24d21h12m ahead: on Node 10.8.0, whose
 timers stop for good after 2^31 ms, as was met [when a service had run for a
-month](https://github.com/nodejs/node/issues/22149), and on 10.9.0, which has that mended. After it, `prove/examples
-haproxy` finds what is told of above, in some five minutes. Then it skips the time of a machine whose clocks are watched
-from the inside, as it should be and with each of four faults planted in the skipping, and says whether the watcher
-found them.
+month](https://github.com/nodejs/node/issues/22149), and on 10.9.0, which has that mended. Then it skips the time of a
+machine whose clocks are watched from the inside, as it should be and with each of four faults planted in the skipping,
+and says whether the watcher found them. After it, `prove/examples haproxy` makes the HAProxy of above and has
+`later find` look for its fault, in some five minutes.
 
 What it changes: it fetches a `virtax-vmm` that GitHub Actions built from these patches, holds it against the sum in
 [vmm/](vmm), puts it in the place of virtax's own, and starts two machines. `--install` also puts virtax there, with
@@ -208,7 +208,8 @@ things are, and with something spoilt, which it has to notice. 26 times somethin
 skipping itself, such as a hop that goes 20 ms too far, a clock left behind or a refusal by KVM half way: the very
 `virtax-vmm` that is released can be ordered to have eight such faults, and refuses unless root has made
 `/run/virtax/skip-faults`. The others are done to the machine, such as a deleted row. `later find` has to find faults
-that come at a random second, which it is not told.
+that come at a random second, which it is not told, and the two of above in the seconds in which their sources say that
+they come. Of the same programs with the one place mended it has to say that all is well.
 
 What watches runs inside the machine and knows nothing of the skipping: the programs in [prove/guest](prove/guest) set a
 thousand timers, compare the TSC and five clocks of the kernel, read the disk, write to Postgres.
