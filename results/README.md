@@ -83,8 +83,8 @@ the machine seemed to move by 6 to 9 ms, and against the raw clock by less than 
 
 Two rounds of **find** failed as virtax's pool was full, the second of run 51481492908 and that of run 51481516210. In
 the one `later` found the end of Vault's token within 14 minutes in place of a second, and said that there was no room
-to go nearer. In the other it refused to begin with the last of the eight machines, and said the same. The group has had
-80 GiB in place of 40 since.
+to go nearer. In the other it was looking at a machine whose service is ill for a while and gets well again, had gone 6
+hours ahead with it, and said that there was no room for the next point. The group has had 80 GiB in place of 40 since.
 
 All that were set aside had a virtax-vmm that is still used, and bars that were changed since. Of those without a
 verdict
