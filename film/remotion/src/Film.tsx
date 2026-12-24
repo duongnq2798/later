@@ -18,7 +18,7 @@ export const Film = () => (
       return (
         <Sequence key={part.name} name={part.name} from={Math.round(part.from * FPS)} durationInFrames={Math.round((part.from + part.long) * FPS) - Math.round(part.from * FPS)} premountFor={FPS}>
           <Audio src={staticFile(`voice/${part.name}.mp3`)} />
-          <Fade long={part.long} last={part.name === "end"}>
+          <Fade long={part.long} first={part.name === "fail"} last={part.name === "end" || part.name === "find"}>
             <Scene {...part} />
           </Fade>
           <Captions {...part} />
@@ -34,9 +34,10 @@ const loudness = (now: number) => {
   return 0.34 - 0.21 * quiet;
 };
 
-const Fade = ({long, last, children}: {long: number; last: boolean; children: ReactNode}) => {
+// The run of HAProxy goes on from one scene to the next: no darkness between.
+const Fade = ({long, first, last, children}: {long: number; first: boolean; last: boolean; children: ReactNode}) => {
   const now = useSeconds();
-  const opacity = interpolate(now, [0, 0.35, long - 0.25, long], [0, 1, 1, last ? 1 : 0], {extrapolateLeft: "clamp", extrapolateRight: "clamp"});
+  const opacity = interpolate(now, [0, 0.35, long - 0.25, long], [first ? 1 : 0, 1, 1, last ? 1 : 0], {extrapolateLeft: "clamp", extrapolateRight: "clamp"});
   return <AbsoluteFill style={{opacity}}>{children}</AbsoluteFill>;
 };
 
@@ -110,6 +111,7 @@ const Open = ({cues}: Part) => {
           <text x={60} y={130} fontSize={30} fontWeight={600} fill={C.good}>today</text>
           {ill ? <Dot x={x(FAULT)} passed={false} size={19} fresh={rise(now, cues["and it stops"])} /> : <Dot x={x(gone)} passed size={11} />}
           {gone ? null : <text x={860} y={130} fontSize={30} fill={C.dim} textAnchor="middle">the next 26 days</text>}
+          <text x={860} y={134} fontSize={42} fontWeight={600} fill={C.time} textAnchor="middle" opacity={rise(now, cues["In less"])}>later got there in 3 min 41 s</text>
           {ill ? <text x={x(FAULT)} y={130} fontSize={34} fontWeight={700} fontFamily={MONO} fill={C.bad} textAnchor="middle">+24d 20h 31m</text> : null}
         </svg>
       </At>
@@ -149,13 +151,13 @@ const Name = ({cues}: Part) => {
   );
 };
 
-const Shown = ({title, children, run, way, until, every, closer, marks, height = 470}: {title: string; children?: ReactNode; run: typeof FIND; way: Way; until: number; every: number;
-  closer?: boolean; marks?: {words: string; from: number}[]; height?: number}) => (
+const Shown = ({title, children, run, way, until, every, closer, marks, bar = true, days = true}: {title: string; children?: ReactNode; run: typeof FIND; way: Way; until: number; every: number;
+  closer?: boolean; marks?: {words: string; from: number}[]; bar?: boolean; days?: boolean}) => (
   <>
     <Head right={children}>{title}</Head>
-    <At y={134} style={{width: 1720}}><Original way={way} /></At>
-    <At y={218} style={{width: 1720}}><Terminal run={run} way={way} height={height} marks={marks} /></At>
-    <At y={218 + height + 6}><Days run={run} way={way} until={until} every={every} closer={closer} /></At>
+    {bar ? <At y={134} style={{width: 1720}}><Original way={way} /></At> : null}
+    <At y={bar ? 218 : 134} style={{width: 1720}}><Terminal run={run} way={way} height={days ? (bar ? 470 : 554) : 350} marks={marks} /></At>
+    {days ? <At y={694}><Days run={run} way={way} until={until} every={every} closer={closer} /></At> : null}
   </>
 );
 
@@ -217,7 +219,7 @@ const How = ({cues}: Part) => {
     return {x, wide, wait: wait * gap(i), whole: wait};
   });
   const steps = [
-    {name: "Hold", text: "all processors, for some 0.07 ms", from: cues.holds - 0.1, on: held},
+    {name: "Hold", text: "the processor, 0.07 ms (median)", from: cues.holds - 0.1, on: held},
     {name: "Move", text: "TSC, timers and KVM's clock", from: cues["moves every"], on: moved},
     {name: "Let go", text: "the timer is due: the guest wakes", from: cues["lets go"], on: go},
   ];
@@ -238,6 +240,7 @@ const How = ({cues}: Part) => {
           ))}
           <rect x={at + 24} y={96} width={430} height={48} fill={C.back} opacity={rise(now, cues["moves every"] + 2)} />
           <text x={at + 40} y={132} fontSize={36} fontWeight={600} fill={C.good} opacity={rise(now, cues["moves every"] + 2)}>a day in 2 to 5 seconds</text>
+          <text x={at + 40} y={204} fontSize={27} fill={C.dim} opacity={rise(now, cues["moves every"] + 2.4)}>in steps of 400 s, timers on the way late; the last two hours go from timer to timer</text>
         </svg>
       </At>
       <At y={450} style={{width: 1720, display: "flex", gap: 36}}>
@@ -259,12 +262,36 @@ const How = ({cues}: Part) => {
   );
 };
 
-const Mend = ({cues, long}: Part) => (
-  <Shown title="Would the proposed change help?" run={MENDED} until={26 * 86400} every={2 * 86400}
-    way={[[0, MENDED.begins], [1.2, MENDED.runs], [cues.still + 0.3, MENDED.ends - 0.02], [cues.still + 0.35, MENDED.ends], [long, MENDED.ends + 3]]}>
-    a change from HAProxy's mailing list, December 2026
-  </Shown>
-);
+const Mend = ({cues, long}: Part) => {
+  const now = useSeconds();
+  const there = rise(now, cues.still + 0.35);
+  const x = 1560;
+  return (
+    <>
+      <Shown title="Would the proposed change help?" run={MENDED} until={26 * 86400} every={2 * 86400} bar={false} days={false}
+        way={[[0, MENDED.begins], [1.2, MENDED.runs], [cues.still + 0.3, MENDED.ends - 0.02], [cues.still + 0.35, MENDED.ends], [long, MENDED.ends + 3]]}>
+        a change from HAProxy's mailing list, December 2026
+      </Shown>
+      <At y={540}>
+        <svg width={1720} height={320} style={{overflow: "visible"}}>
+          {([["HAProxy 3.5.1", 70, false, 1], ["with the change", 210, true, there]] as const).map(([name, y, passed, come]) => (
+            <g key={name}>
+              <text x={0} y={y + 11} fontSize={34} fontWeight={600} fill={C.text}>{name}</text>
+              <line x1={320} x2={1620} y1={y} y2={y} stroke={C.edge} strokeWidth={4} />
+              <line x1={320} x2={320 + (x - 320) * (passed ? Math.min(1, Math.max(0, (now - 1.2) / (cues.still - 0.9))) : 1)} y1={y} y2={y} stroke={C.time} strokeWidth={6} />
+              <Dot x={320} y={y} passed size={13} />
+              <g opacity={come}>
+                <Dot x={x} y={y} passed={passed} size={17} fresh={come} />
+                <text x={x} y={y + 58} fontSize={32} fontWeight={600} fontFamily={MONO} fill={passed ? C.good : C.bad} textAnchor="middle">{passed ? "+25d passed" : "+25d FAILED"}</text>
+              </g>
+            </g>
+          ))}
+          <text x={320} y={128} fontSize={26} fill={C.dim} textAnchor="middle">now</text>
+        </svg>
+      </At>
+    </>
+  );
+};
 
 /** A page as a browser showed it, moved up slowly. */
 const Page = ({file, address, left, from, to, long, scale = 1, wide = 1640, height = 780}: {file: string; address: string; left: number; from: number; to: number; long: number; scale?: number; wide?: number; height?: number}) => {
@@ -286,8 +313,8 @@ const Unit = ({cues, long}: Part) => {
   const now = useSeconds();
   const turn = cues["We found"] - 0.25;
   return now < turn ? (
-    <Shown title="FreeUnit 1.37.3, idle_timeout of a week" run={UNIT} until={45 * 86400} every={5 * 86400} closer
-      way={[[0, UNIT.begins], [1.4, UNIT.runs], [cues["it stops"] - 0.4, 386.6], [turn - 1.2, 483.2], [turn - 1.1, UNIT.ends], [long, UNIT.ends + 3]]}>
+    <Shown bar={false} title="FreeUnit 1.37.3: spare 0, idle_timeout of a week" run={UNIT} until={45 * 86400} every={5 * 86400} closer
+      way={[[0, UNIT.begins], [1.4, UNIT.runs], [cues["it stops"] - 0.4, 386.6], [turn - 1.8, 483.2], [turn - 1.7, UNIT.ends], [long, UNIT.ends + 3]]}>
       the check: three requests in a row
     </Shown>
   ) : (
@@ -308,7 +335,7 @@ const Proof = ({cues, long}: Part) => {
       <>
         <Head right="four faults planted in the skipping itself">Break it, and see whether the checks notice</Head>
         <At y={160} style={{width: 1720}}>
-          <Terminal run={FAULTS} height={640} way={[[0, FAULTS.runs - 0.4], [0.3, FAULTS.runs], [2.6, 531.4], [count, FAULTS.ends]]} />
+          <Terminal run={FAULTS} height={640} way={[[0, FAULTS.runs], [0.4, 511.3], [0.9, 516.1], [1.5, 531.4], [count, FAULTS.ends]]} />
         </At>
       </>
     );
@@ -318,16 +345,19 @@ const Proof = ({cues, long}: Part) => {
     const noticed = Math.round(605 * rise(now, cues["And each"], 1.4));
     return (
       <>
-        <Head right="29 kinds of faults, in 260 rounds that count">Planted, and noticed</Head>
+        <Head right="29 kinds, in the 260 rounds judged by today's limits">Planted, and noticed</Head>
         <At y={190} style={{width: 1720, display: "flex", justifyContent: "center", gap: 110, fontFamily: MONO, fontWeight: 700}}>
           {([[all, "faults planted", C.bad], [noticed, "noticed", C.good]] as const).map(([value, word, colour]) => (
-            <div key={word} style={{textAlign: "center", width: 620}}>
+            <div key={word} style={{textAlign: "center", width: 620, opacity: word === "noticed" ? rise(now, cues["And each"] - 0.1, 0.3) : 1}}>
               <div style={{fontSize: 260, lineHeight: "270px", letterSpacing: -10, color: colour}}>{value}</div>
               <div style={{fontFamily: SANS, fontWeight: 400, fontSize: 46, color: C.text}}>{word}</div>
             </div>
           ))}
         </At>
-        <At y={620} style={{width: 1720}}>
+        <At y={842} style={{width: 1720, textAlign: "center", fontSize: 28, color: C.dim}}>
+          151 earlier rounds are set aside, as the limits have changed since. results/README.md says which failed, and why.
+        </At>
+        <At y={590} style={{width: 1720}}>
           <div style={{display: "flex", flexWrap: "wrap", gap: 5, width: 1655, margin: "0 auto"}}>
             {Array.from({length: 605}, (_, i) => (
               <div key={i} style={{width: 14.8, height: 26, borderRadius: 4, background: i < noticed ? C.good : i < all ? C.bad : C.bar}} />
@@ -349,26 +379,32 @@ const Proof = ({cues, long}: Part) => {
   );
 };
 
-const End = ({cues}: Part) => (
-  <>
-    <At x={200} y={90} style={{width: 1520}}>
-      <div style={{height: 392, boxSizing: "border-box", background: C.bar, border: `2px solid ${C.edge}`, borderRadius: 16, padding: "28px 42px", fontFamily: MONO, fontSize: 36, lineHeight: "56px"}}>
-        <div><span style={{color: C.dim}}>$ </span>git clone https://github.com/duongnq2798/later && cd later</div>
-        <div><span style={{color: C.dim}}>$ </span><span style={{color: C.time, fontWeight: 600}}>./try</span></div>
-        <Come at={cues["It takes"]} up={0} style={{fontSize: 27, lineHeight: "42px", marginTop: 14, color: C.dim}}>
-          <span style={{color: C.bad}}>Node 10.8.0 is well an hour ahead, and not 24d21h12m ahead: its timer stopped after 2147483 s, which is 2^31 ms. That is a real fault of this version.</span>
-          <br /><span style={{color: C.good}}>Node 10.9.0, where it was mended, is well at both.</span>
-        </Come>
-      </div>
-    </At>
-    <At x={200} y={540} style={{width: 1520, display: "flex", alignItems: "center", gap: 70}}>
-      <Come at={cues["later. See"] - 0.1} style={{fontFamily: MONO, fontWeight: 700, fontSize: 190, lineHeight: "210px", letterSpacing: -7}}>later</Come>
-      <Come at={cues.See} style={{fontSize: 56, lineHeight: "72px"}}>See next month's<br />failure today.</Come>
-    </At>
-    <At x={200} y={800} style={{width: 1520, fontSize: 32, color: C.dim}}>
-      <Come at={cues.See + 0.8}>github.com/duongnq2798/later<br />Made for the virtax holiday hackathon. virtax is boxd's.</Come>
-    </At>
-  </>
-);
+const End = ({cues}: Part) => {
+  const now = useSeconds();
+  const lift = rise(now, cues["later. See"] - 0.5, 0.6);
+  return (
+    <>
+      <At x={200} y={260 - 180 * lift} style={{width: 1520}}>
+        <div style={{background: C.bar, border: `2px solid ${C.edge}`, borderRadius: 16, padding: "28px 42px", fontFamily: MONO, fontSize: 36, lineHeight: "56px", whiteSpace: "pre"}}>
+          <div><span style={{color: C.dim}}>$ </span>git clone https://github.com/duongnq2798/later && cd later</div>
+          <div><span style={{color: C.dim}}>$ </span><span style={{color: C.time, fontWeight: 600}}>./try</span><span style={{color: C.dim, fontSize: 29}}>            # a test server with virtax</span></div>
+          <div><span style={{color: C.dim}}>$ </span><span style={{color: C.time, fontWeight: 600}}>./try --install</span><span style={{color: C.dim, fontSize: 29}}>  # or an empty Ubuntu 26.04: a minute more</span></div>
+          <Come at={cues["It takes"]} up={0} style={{fontSize: 27, lineHeight: "42px", marginTop: 16, color: C.dim, whiteSpace: "normal"}}>
+            It looks weeks ahead with an old Node.js, whose timers are known to stop:
+            <br /><span style={{color: C.bad}}>Node 10.8.0 is well an hour ahead, and not 24d21h12m ahead: its timer stopped after 2147483 s, which is 2^31 ms. That is a real fault of this version.</span>
+            <br /><span style={{color: C.good}}>Node 10.9.0, where it was mended, is well at both.</span>
+          </Come>
+        </div>
+      </At>
+      <At x={200} y={576} style={{width: 1520, display: "flex", alignItems: "center", gap: 70}}>
+        <Come at={cues["later. See"] - 0.1} style={{fontFamily: MONO, fontWeight: 700, fontSize: 180, lineHeight: "200px", letterSpacing: -7}}>later</Come>
+        <Come at={cues.See} style={{fontSize: 56, lineHeight: "72px"}}>See next month's<br />failure today.</Come>
+      </At>
+      <At x={200} y={820} style={{width: 1520, fontSize: 32, color: C.dim}}>
+        <Come at={cues.See + 0.8}>github.com/duongnq2798/later<br />Made for the virtax holiday hackathon. virtax is boxd's.</Come>
+      </At>
+    </>
+  );
+};
 
 const SCENES: Record<string, (part: Part) => ReactNode> = {open: Open, name: Name, find: Find, fail: Fail, why: Why, how: How, mend: Mend, unit: Unit, proof: Proof, end: End};

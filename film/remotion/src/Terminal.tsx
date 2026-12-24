@@ -89,7 +89,7 @@ const marked = (row: string, words: string[]) => {
 export const Original = ({way}: {way: Way}) => {
   const {at} = useRecorded(way);
   const count = Math.min(data.asked, Math.floor(at / data.every) + 1);
-  const bars = 64;
+  const bars = 44;
   return (
     <div style={{height: 64, display: "flex", alignItems: "center", gap: 26, padding: "0 26px", background: C.goodBox, border: `2px solid ${C.good}`, borderRadius: 14, fontSize: 27}}>
       <span style={{color: C.good, fontWeight: 600}}>The original HAProxy serves on</span>
@@ -98,7 +98,7 @@ export const Original = ({way}: {way: Way}) => {
           <div key={i} style={{width: 5, height: 26, borderRadius: 2, background: C.good, opacity: (count + i) % 8 === 0 ? 1 : 0.35}} />
         ))}
       </div>
-      <span style={{marginLeft: "auto", fontFamily: MONO, color: C.text}}>{count.toLocaleString("en-US")} of {count.toLocaleString("en-US")} requests answered</span>
+      <span style={{marginLeft: "auto", fontFamily: MONO, color: C.text}}>{count.toLocaleString("en-US")} of {data.asked.toLocaleString("en-US")} requests so far, all answered</span>
     </div>
   );
 };

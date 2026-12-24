@@ -1,5 +1,5 @@
 import {C, MONO, along, rise, useSeconds} from "./look";
-import {spoken, type Look, type Run} from "./data";
+import {span, spoken, type Look, type Run} from "./data";
 import {useRecorded, type Way} from "./Terminal";
 
 const DAY = 86400;
@@ -23,6 +23,11 @@ export const Days = ({run, way, until, closer = false, every}: {run: Run; way: W
       views.push({t: look.t, from: Math.max(0, good - wide * 0.35), to: ill + wide * 0.35});
     }
   }
+  // In the end the two times that the verdict names stand here, and no others.
+  const said = closer ? run.lines.map((one) => one.text.match(/^The check begins to fail between \+(\S+) and \+([^\s,]+)/)).find(Boolean) : null;
+  const ends: Look[] = said ? [{t: run.ends, at: span(said[1]), passed: true}, {t: run.ends, at: span(said[2]), passed: false}] : [];
+  if (said) views.push({t: run.ends, from: ends[0].at - 2, to: ends[1].at + 2});
+  const sure = said && at >= run.ends;
   // The recording goes faster than the film: how long half a second is in it.
   const speed = Math.max(1, (along(now + 0.05, way) - along(now - 0.05, way)) / 0.1);
   const n = views.findLastIndex((one) => one.t <= at);
@@ -34,8 +39,8 @@ export const Days = ({run, way, until, closer = false, every}: {run: Run; way: W
   const from = mix(before.from, view.from);
   const to = mix(before.to, view.to);
   const x = (when: number) => LEFT + ((when - from) / (to - from)) * (WIDE - 2 * LEFT);
-  const seen = run.looks.filter((one) => one.t <= at);
-  const near = [seen.filter((one) => one.passed).sort((a, b) => b.at - a.at).find((one) => one.at < Math.min(...seen.filter((two) => !two.passed).map((two) => two.at), Infinity)),
+  const seen = sure ? ends : run.looks.filter((one) => one.t <= at);
+  const near = sure ? ends : [seen.filter((one) => one.passed).sort((a, b) => b.at - a.at).find((one) => one.at < Math.min(...seen.filter((two) => !two.passed).map((two) => two.at), Infinity)),
     seen.filter((one) => !one.passed).sort((a, b) => a.at - b.at)[0]];
   const far = to - from > 3 * DAY;
   const step = [1, 5, 10, 60, 300, 900, 3600, 6 * 3600, DAY, every, 5 * DAY].find((one) => (to - from) / one < 9) ?? 5 * DAY;
