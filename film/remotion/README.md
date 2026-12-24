@@ -5,7 +5,7 @@ played again here, faster where the film says so. The voice and the music are ma
 `voice/voice.json`.
 
 ```
-npm ci
+npm install
 python prepare.py RECORDING     # after a new recording or voice: writes src/data.json and public/
 npx remotion studio             # look at it
 npx remotion render Film out/later.mp4

@@ -21,7 +21,8 @@ jobs:
         with:
           node-version: 24
       - run: sudo apt-get install -y -q ffmpeg libnss3 libatk-bridge2.0-0t64 libgbm1 libasound2t64 libxkbcommon0 libxcomposite1 libxdamage1 libxrandr2 libcups2t64 libpango-1.0-0 libcairo2 > /dev/null
-      - run: npm ci --no-audit --no-fund
+      # Not npm ci: the lock was written on Windows, and lacks what only Linux wants.
+      - run: npm install --no-audit --no-fund
       - run: npx tsc -p .
       - run: npx remotion render Film out/raw.mp4 --crf 17 --concurrency 4 --log warn
       # To the loudness that the web is used to, by one even gain, and so that
