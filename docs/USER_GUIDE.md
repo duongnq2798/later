@@ -26,7 +26,8 @@ or is an empty Ubuntu 26.04 with an ssh server.
 
 `later` needs the patched `virtax-vmm`, which is in place from `./try` to `./try undo`. After `--install`, run
 `. ~/later-virtax/env` in each new shell: it sets `VIRTAX_API` and `VIRTAX_API_KEY`, by which `vx` reaches virtax, and puts
-`vx` on the PATH. `later` itself has no settings and no file of its own.
+`vx` on the PATH. `later` has no file of its own. A big machine may need one setting: `LATER_LIMITS='{"point": 900}'` lets a
+capture take 900 s in place of 300.
 
 What it changes: it fetches a `virtax-vmm` that GitHub Actions built from these patches, checks it against the sum in
 [vmm/](../vmm), puts it in the place of virtax's own, and starts two machines. `--install` also puts virtax there, with
@@ -52,7 +53,7 @@ A TIME is written like `26d`, `24d21h12m` or `90s`, and is at most 60 days. MACH
 
 | Option | Of | What it does |
 |---|---|---|
-| `--every TIME` | `find` | how often to ask on the way: a day, unless given |
+| `--every TIME` | `find` | how often to ask on the way: a day, unless given, and less often when it looks more than 40 days ahead or the check takes longer |
 | `--ask CMD` | `find`, `fork` | the check |
 | `--ask-within TIME` | `find`, `fork` | how long the check may take: 30 s, unless given |
 | `--exactly` | `find`, `fork` | goes from timer to timer all the way: slower, but no timer fires late |
@@ -61,14 +62,16 @@ A TIME is written like `26d`, `24d21h12m` or `90s`, and is at most 60 days. MACH
 | `--json` | `find`, `fork`, `skip` | prints for programs |
 
 `later fork` goes in steps of 400 s, except for the last two hours before each time. Its forks run on until `later rm`, so
-that you can look into them: `vx machine exec FORK -- date`.
+that you can look into them. `vx` wants an id for that and not the name, and `vx machine list` shows both: `vx machine exec
+ID -- date`.
 
 ## Write a good check
 
 The check is a command for `sh` in the fork, and passes when it ends with 0 within 30 s. It runs inside the machine, so it
 can use only what is there: `wget` in an Alpine image, `curl` in others, or the service's own client.
 
-- **Ask for the work, not for the port.** `redis-cli get key` says more than a port that is open.
+- **Ask for the work, not for the port.** `[ "$(redis-cli get key)" = value ]` says more than a port that is open. Only the
+  exit code counts: `redis-cli get key` alone passes also when the key is gone.
 - **Give it a time limit of its own**, such as `wget -T 2`. A service that hangs is then named sooner and more exactly.
 - **Ask more than once if one answer can be luck.** FreeUnit still answered now and then on the days in which it was ill.
 
@@ -87,7 +90,7 @@ a new copy from the last good point and asks it once, on arrival. So nobody has 
 gone as soon as somebody asks is found too: `later` then says that it may show only when nobody asks for long. The day
 in which the check fails is halved, in steps down to two hours and then exactly, until the last check that passed and
 the first that failed begin about a second apart. The time that the failing one took is added to what `later` names:
-above, `wget` waited 2 s. Then, twice more, one copy has to pass 3 s before that stretch and another to fail at its end.
+in [the run on HAProxy](../README.md#the-solution), `wget` waited 2 s. Then, twice more, one copy has to pass 3 s before that stretch and another to fail at its end.
 
 If the fault is at most three days ahead, these last copies go exactly all the way from day 0. Farther ahead they go
 exactly only from the last good point, and `later` says that timers which were late before may have a part in what it
@@ -111,10 +114,12 @@ make a machine from it. `later rm MACHINE` removes that point too.
 
 ## For scripts
 
-`--json` prints one object for each fork, and `later find --json` one at the end. In CI the exit code is enough:
+`--json` prints one object for each fork, and `later find --json` one at the end. What is refused prints none: look at the
+exit code first, and for the reason on standard error. In CI the exit code is enough:
 
 ```
-./later fork web --to 7d,30d --ask 'wget -T 2 -qO- 127.0.0.1:8080' ; verdict=$?
+verdict=0
+./later fork web --to 7d,30d --ask 'wget -T 2 -qO- 127.0.0.1:8080' || verdict=$?
 ./later rm web
 exit $verdict
 ```
@@ -124,11 +129,12 @@ exit $verdict
 It says why in a sentence, with exit code 2, and leaves nothing behind. Most often:
 
 - **The patched `virtax-vmm` is not in place**: run `./try`.
-- **The machine is itself a fork that `later` made**: name the original.
-- **The storage pool has too little room**: `later rm` what you no longer need. To find a fault in 26 days takes about
-  7 GiB for a machine of 256 MiB.
+- **`later skip` was given a machine that `later` did not make**: it takes only its own forks, as there is no way back.
+- **The storage pool has too little room for the first point**: `later rm` what you no longer need. If the room runs out on
+  the way, `later find` ends with 3.
 
-Exit code 3 after a trip often means that the machine wakes too often to go in steps. `--exactly` gets it there, slowly.
+With exit code 3 `later` says what was in the way. If the machine wakes too often to go in steps, `--exactly` may get it
+there, slowly.
 
 ## Limits
 

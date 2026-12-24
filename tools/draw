@@ -219,7 +219,7 @@ def banner():
 
 def user_flow():
     p = Picture("user-flow", 748, "How later find closes in on a fault",
-                "Four steps of one run on HAProxy 3.5.1. A point is taken of the running machine. Copies are looked at each day, and day 25 fails."
+                "Five steps of one run on HAProxy 3.5.1. A point is taken of the running machine. Copies are looked at each day, and day 25 fails."
                 " The day in which it fails is halved down to an hour and a half. That is gone through exactly, down to 2.8 seconds,"
                 " and the end is tried twice more.")
     left, right = 292, 916
@@ -445,11 +445,11 @@ def component_architecture():
                 "Above, the command later: the search uses trips, trips use points and copies, and all of it goes through the class Vx. Below, the modules that"
                 " the patches add to virtax-vmm or change: the order, the trip, the rules, the question whether all sleep, the hold, the clocks, the disks,"
                 " the date that a machine keeps, and planted faults.")
-    p.zone(32, 28, 896, 214, "later", "one file of Python 3; line by line: the search, the trips, the copies, vx", stroke="new")
+    p.zone(32, 28, 896, 214, "later", "one file of Python 3; from its top: vx, the copies, the trips, the search", stroke="new")
     p.box(48, 66, 200, 76, "find: Finder", ("sans", "days, halves, exact end,"), ("sans", "twice more, the verdict"), kind="new")
-    p.box(48, 156, 200, 70, "fork, skip, rm", ("sans", "to given times, farther,"), ("sans", "and all taken away again"), kind="new")
+    p.box(48, 156, 200, 70, "fork, skip", ("sans", "to the times that you"), ("sans", "give, or farther still"), kind="new")
     p.box(300, 104, 200, 88, "A trip and its Outcome", ("sans", "steps, then exactly; looks"), ("sans", "before and after; the check"), ("sans", "passed, failed, or unproven"), kind="new")
-    p.box(552, 104, 160, 88, "Points and copies", ("sans", "capture, disks, a net"), ("sans", "with no way out, and"), ("sans", "labels on all of it"), kind="new")
+    p.box(552, 104, 160, 88, "Points and copies", ("sans", "capture, disks, a net"), ("sans", "with no way out, and"), ("sans", "labels that rm finds"), kind="new")
     p.box(764, 104, 148, 88, "Vx", ("sans", "each command with a"), ("sans", "time limit; can be"), ("sans", "called off"), kind="new", mono=True)
     p.arrow((248, 104), (274, 104), (274, 134), (300, 134), kind="new")
     p.arrow((248, 191), (274, 191), (274, 162), (300, 162), kind="new")
@@ -499,8 +499,8 @@ def data_flow():
     p.arrow((849, 214), (849, 326))
     p.label(838, 304, "a row, passed or not", anchor="end")
 
-    p.zone(32, 326, 896, 194, "The repository", "nothing here is typed by hand but the reasons for what failed")
-    p.box(712, 372, 200, 88, "results/*.jsonl", ("sans", "every round that was made,"), ("sans", "with a link to its run;"), ("sans", "those that failed too"), mono=True)
+    p.zone(32, 326, 896, 194, "The repository", "no figure in the table is typed by hand")
+    p.box(712, 372, 200, 88, "results/*.jsonl", ("sans", "rows of each run as it gave"), ("sans", "them, with a link; those"), ("sans", "that failed too"), mono=True)
     p.box(462, 372, 184, 88, "tools/table", ("sans", "the worst figure of all"), ("sans", "rounds, and how many"), ("sans", "faults were noticed"), kind="new", mono=True)
     p.box(212, 372, 184, 88, "results/README.md", ("sans", "the table that anyone"), ("sans", "can read, beside the"), ("sans", "bars"), mono=True)
     p.box(48, 372, 116, 88, "each push", ("sans", "fails if these"), ("sans", "no longer say"), ("sans", "the same"))
@@ -510,7 +510,7 @@ def data_flow():
     p.arrow((106, 460), (106, 492), (812, 492), (812, 460), dash="4,3")
     p.label(459, 508, "tools/table --check", face="mono")
     p.legend(("mine", "has to pass"), ("dashed", "checked on each push"), ("new", "decides and counts"))
-    p.text(32, 548, "605 of 605 planted faults were noticed. Four rounds were not right, and the page says why.", 13, "bold", "new")
+    p.text(32, 548, "605 of 605 planted faults were noticed in the 260 rounds that count. Four were not right: the page says why.", 13, "bold", "new")
     return p
 
 
@@ -525,7 +525,7 @@ def deployment():
     p.box(48, 472, 238, 70, "./try", ("sans", "says what it will change, or"), ("sans", "refuses in one sentence"), kind="new", mono=True)
 
     p.zone(346, 28, 270, 380, "GitHub", "started by hand")
-    p.box(362, 70, 238, 88, "prove.yml: build", ("sans", "virtax's source at its tag, the"), ("sans", "patches, cargo build, and all"), ("sans", "tests, those with KVM too"), mono=True)
+    p.box(362, 70, 238, 88, "prove.yml: build", ("sans", "virtax's source at its tag, the"), ("sans", "patches, cargo build, the vmm's"), ("sans", "tests, those with KVM too"), mono=True)
     p.box(362, 196, 238, 70, "release.yml", ("sans", "the same patches as were tested?"), ("sans", "Then it packs that very build"), mono=True)
     p.box(362, 304, 238, 80, "A release", ("mono", "later-vmm-x86_64.tar.gz"), ("sans", "named by its own sum"))
     p.arrow((286, 105), (362, 105))

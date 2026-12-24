@@ -9,7 +9,7 @@
 <text class="s" x="109.23" y="50" font-size="12" fill="#57606c">started by hand, on a fresh runner of GitHub for each</text>
 <rect x="32" y="326" width="896" height="194" rx="8" fill="#fafbfc" stroke="#b4bbc6" stroke-width="1"/>
 <text class="s" x="46" y="348" font-size="13" fill="#57606c" font-weight="600">The repository</text>
-<text class="s" x="162.47" y="348" font-size="12" fill="#57606c">nothing here is typed by hand but the reasons for what failed</text>
+<text class="s" x="162.47" y="348" font-size="12" fill="#57606c">no figure in the table is typed by hand</text>
 <path d="M196 140L221 140Q229 140 229 132L229 112Q229 104 237 104L262 104" fill="none" stroke="#7b8492" stroke-width="1.5" marker-end="url(#line)"/>
 <path d="M196 172L221 172Q229 172 229 180L229 211Q229 219 237 219L262 219" fill="none" stroke="#7b8492" stroke-width="1.5" marker-end="url(#line)"/>
 <path d="M506 104L531 104Q539 104 539 112L539 132Q539 140 547 140L572 140" fill="none" stroke="#7b8492" stroke-width="1.5" marker-end="url(#line)"/>
@@ -53,9 +53,9 @@
 <text class="s" x="798" y="157" font-size="12" fill="#57606c">against bars in</text>
 <text class="m" x="798" y="175" font-size="12" fill="#1b1f27">bars.json</text>
 <text class="m" x="724" y="395" font-size="14" fill="#1b1f27" font-weight="600">results/*.jsonl</text>
-<text class="s" x="724" y="413" font-size="12" fill="#57606c">every round that was made,</text>
-<text class="s" x="724" y="431" font-size="12" fill="#57606c">with a link to its run;</text>
-<text class="s" x="724" y="449" font-size="12" fill="#57606c">those that failed too</text>
+<text class="s" x="724" y="413" font-size="12" fill="#57606c">rows of each run as it gave</text>
+<text class="s" x="724" y="431" font-size="12" fill="#57606c">them, with a link; those</text>
+<text class="s" x="724" y="449" font-size="12" fill="#57606c">that failed too</text>
 <text class="m" x="474" y="395" font-size="14" fill="#8a5a00" font-weight="600">tools/table</text>
 <text class="s" x="474" y="413" font-size="12" fill="#57606c">the worst figure of all</text>
 <text class="s" x="474" y="431" font-size="12" fill="#57606c">rounds, and how many</text>
@@ -75,5 +75,5 @@
 <text class="s" x="181.94" y="598" font-size="12" fill="#57606c">checked on each push</text>
 <rect x="334.74" y="587" width="18" height="13" rx="3" fill="#fff5da" stroke="#8a5a00" stroke-width="1"/>
 <text class="s" x="362.74" y="598" font-size="12" fill="#57606c">decides and counts</text>
-<text class="s" x="32" y="548" font-size="13" fill="#8a5a00" font-weight="600">605 of 605 planted faults were noticed. Four rounds were not right, and the page says why.</text>
+<text class="s" x="32" y="548" font-size="13" fill="#8a5a00" font-weight="600">605 of 605 planted faults were noticed in the 260 rounds that count. Four were not right: the page says why.</text>
 </svg>

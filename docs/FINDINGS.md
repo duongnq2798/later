@@ -1,8 +1,7 @@
 # What was found
 
-`later` found two faults in programs that people run today, and it showed that most stock services are well after 50 days.
-[results/examples.txt](../results/examples.txt) keeps what it printed, and [prove/examples](../prove/examples) makes these
-machines.
+`later` showed two faults in programs that people run today. We had suspected both from their source; it showed that the
+published images fail, and when. Of twenty stock services that were sent 50 days ahead, nineteen got there and did their work.
 
 ## HAProxy and FreeUnit
 
@@ -41,7 +40,7 @@ printed](../results/examples.txt).
 ## Fifty days on
 
 Counters of milliseconds overflow after 2^31 ms (24.9 days) or 2^32 ms (49.7 days). `later find --until 50d` looks past
-both. Twenty services, as their images are, were sent 25 and then 50 days ahead on each of the three releases, in steps
+both. Twenty services, as their images are, were sent 25 and then 50 days ahead on each of virtax 0.1.17, 0.1.18 and 0.1.19, in steps
 except for the last two hours of each half. Nineteen got there and do their work, and in none did the kernel complain
 on the way:
 
@@ -56,7 +55,8 @@ on the way:
 Services that store data had to write one more item and still have all earlier ones; the others had to do their usual
 work. Each question fails where its service is not started. Caddy has renewed its 12-hour certificate by then.
 [prove/stock](../prove/stock) says how each is started and asked. Only a service's first process is watched: one that
-restarts a part of itself and goes on would pass. Node 10.8.0 went beside them, and its fault was found each time.
+restarts a part of itself and goes on would pass. Node 10.8.0, whose [timers
+stop after 2^31 ms](https://github.com/nodejs/node/issues/22149), went beside them, and its fault was found each time.
 
 virtax's own control node goes there too. [prove/itself](../prove/itself) runs one alone in a machine, a cluster of one
 that has issued a certificate for 30 days. `later find --until 50d --every 5d` says in some three minutes that all is

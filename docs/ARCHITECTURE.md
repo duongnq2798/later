@@ -1,7 +1,7 @@
 # Architecture
 
 What runs where, how one order to skip goes through it, which code does what, how it is proved, and how it gets to a server.
-Every picture here is drawn by [tools/draw](../tools/draw) from what the code does.
+The pictures are drawn by [tools/draw](../tools/draw), a script in this repository.
 
 - [What runs where](#what-runs-where)
 - [How time is skipped](#how-time-is-skipped)
@@ -50,8 +50,10 @@ KVM's words:
 - **Not taken for a hang.** After a long step `KVM_KVMCLOCK_CTRL` tells the guest's kernel that its host had stopped
   it.
 
-Time is skipped in two
-ways:
+[hop.md](hop.md) goes through what can come during a hop, such as a wake-up between "asleep" and "held", says why it is not
+lost, and which of it no check covers.
+
+Time is skipped in two ways:
 
 - **Exactly** is from timer to timer, some ten in a second of an idle service. None goes off early, and none is passed
   over. Idle Postgres and Node went at least 447 times as fast as real time.
@@ -62,8 +64,7 @@ A skipped machine keeps its own time. virtax sets a machine's date to the host's
 sleep or a capture, but no longer does so for one that was skipped.
 
 `later` skips only copies, as there is no way back. The vmm refuses a machine that it does not know to be a copy,
-unless the order says `own_risk`. The order goes to the vmm like any call to a guest service, by `vx machine call`. No
-other program of virtax is touched.
+unless the order says `own_risk`.
 
 ## The order to skip
 
@@ -78,7 +79,7 @@ unread; the patched vmm answers it itself. Its messages are in `later.proto`, in
 
 | SkipRequest | |
 |---|---|
-| `span_ns` | how far to go; 0 only asks whether a trip is under way |
+| `span_ns` | how far to go; 0 only asks whether a trip is under way, and gets one answer, `GOING` or `IDLE` |
 | `stride_ns` | 0: from timer to timer. Or steps of 10 ms to 400 s, past timers, which then go off late |
 | `within_ms` | how long the trip may take; 0 stands for half an hour |
 | `own_risk` | takes a machine that is not known to be a copy |
@@ -147,7 +148,7 @@ patches have not changed since. A push checks that the patches still fit each re
 
 | Choice | Instead of | Why | Cost |
 |---|---|---|---|
-| Move the guest's clocks from the vmm | a changed guest kernel, a preloaded library | works on any service that already runs, static ones too | a patched `virtax-vmm`, for each release |
+| Move the guest's clocks from the vmm | a changed guest kernel, a preloaded library | works on a service that already runs, a static program too, as long as it is idle most of the time | a patched `virtax-vmm`, for each release |
 | Only copies | the machine itself | there is no way back in time | room in the storage pool |
 | Steps for days, exact at the end | exact all the way | an idle day takes seconds | timers on the way fire late, so steps only show where to look |
 | A new copy for each look | one copy that is asked daily | a fault that is gone once somebody asks is found too | what builds up with requests is not found |

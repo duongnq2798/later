@@ -6,7 +6,7 @@
 <rect x="0.5" y="0.5" width="959" height="747" rx="10" fill="#101216" stroke="#2c333e"/>
 <rect x="32" y="28" width="896" height="214" rx="8" fill="#14171d" stroke="#ffd479" stroke-width="1"/>
 <text class="s" x="46" y="50" font-size="13" fill="#ffd479" font-weight="600">later</text>
-<text class="s" x="94.03" y="50" font-size="12" fill="#a3abb8">one file of Python 3; line by line: the search, the trips, the copies, vx</text>
+<text class="s" x="94.03" y="50" font-size="12" fill="#a3abb8">one file of Python 3; from its top: vx, the copies, the trips, the search</text>
 <rect x="32" y="300" width="896" height="372" rx="8" fill="#14171d" stroke="#ffd479" stroke-width="1"/>
 <text class="s" x="46" y="322" font-size="13" fill="#ffd479" font-weight="600">virtax-vmm</text>
 <text class="s" x="132.05" y="322" font-size="12" fill="#a3abb8">what the six patches add or change, under worker/vmm/src</text>
@@ -42,9 +42,9 @@
 <text class="s" x="60" y="89" font-size="14" fill="#ffd479" font-weight="600">find: Finder</text>
 <text class="s" x="60" y="107" font-size="12" fill="#a3abb8">days, halves, exact end,</text>
 <text class="s" x="60" y="125" font-size="12" fill="#a3abb8">twice more, the verdict</text>
-<text class="s" x="60" y="179" font-size="14" fill="#ffd479" font-weight="600">fork, skip, rm</text>
-<text class="s" x="60" y="197" font-size="12" fill="#a3abb8">to given times, farther,</text>
-<text class="s" x="60" y="215" font-size="12" fill="#a3abb8">and all taken away again</text>
+<text class="s" x="60" y="179" font-size="14" fill="#ffd479" font-weight="600">fork, skip</text>
+<text class="s" x="60" y="197" font-size="12" fill="#a3abb8">to the times that you</text>
+<text class="s" x="60" y="215" font-size="12" fill="#a3abb8">give, or farther still</text>
 <text class="s" x="312" y="127" font-size="14" fill="#ffd479" font-weight="600">A trip and its Outcome</text>
 <text class="s" x="312" y="145" font-size="12" fill="#a3abb8">steps, then exactly; looks</text>
 <text class="s" x="312" y="163" font-size="12" fill="#a3abb8">before and after; the check</text>
@@ -52,7 +52,7 @@
 <text class="s" x="564" y="127" font-size="14" fill="#ffd479" font-weight="600">Points and copies</text>
 <text class="s" x="564" y="145" font-size="12" fill="#a3abb8">capture, disks, a net</text>
 <text class="s" x="564" y="163" font-size="12" fill="#a3abb8">with no way out, and</text>
-<text class="s" x="564" y="181" font-size="12" fill="#a3abb8">labels on all of it</text>
+<text class="s" x="564" y="181" font-size="12" fill="#a3abb8">labels that rm finds</text>
 <text class="m" x="776" y="127" font-size="14" fill="#ffd479" font-weight="600">Vx</text>
 <text class="s" x="776" y="145" font-size="12" fill="#a3abb8">each command with a</text>
 <text class="s" x="776" y="163" font-size="12" fill="#a3abb8">time limit; can be</text>

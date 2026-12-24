@@ -1,7 +1,7 @@
 # Measured once
 
 These are not rounds of a group: no bar judges them, and nothing here is counted in [the table](README.md). They are
-what [README.md](../README.md) says of other releases, with the scripts that measured it and what these said.
+what [the findings](../docs/FINDINGS.md) and [the user guide](../docs/USER_GUIDE.md#limits) say of other releases, with the scripts that measured it and what these said.
 
 ## HAProxy
 

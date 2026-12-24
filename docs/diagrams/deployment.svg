@@ -53,7 +53,7 @@
 <text class="s" x="60" y="531" font-size="12" fill="#57606c">refuses in one sentence</text>
 <text class="m" x="374" y="93" font-size="14" fill="#1b1f27" font-weight="600">prove.yml: build</text>
 <text class="s" x="374" y="111" font-size="12" fill="#57606c">virtax's source at its tag, the</text>
-<text class="s" x="374" y="129" font-size="12" fill="#57606c">patches, cargo build, and all</text>
+<text class="s" x="374" y="129" font-size="12" fill="#57606c">patches, cargo build, the vmm's</text>
 <text class="s" x="374" y="147" font-size="12" fill="#57606c">tests, those with KVM too</text>
 <text class="m" x="374" y="219" font-size="14" fill="#1b1f27" font-weight="600">release.yml</text>
 <text class="s" x="374" y="237" font-size="12" fill="#57606c">the same patches as were tested?</text>
