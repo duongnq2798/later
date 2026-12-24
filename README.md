@@ -12,8 +12,8 @@ Two faults that it shows in current programs:
 
 - **HAProxy 3.5.1** with `rate-limit sessions` stops answering once nobody has come for 24.9 days, if its last visitors
   came in two consecutive seconds.
-- **FreeUnit 1.37.3**, which continues NGINX Unit, answers nobody from day 42.7 to day 49.7 of its machine's uptime, if
-  it has no spare process and an `idle_timeout` of a week. We have found no report of that.
+- **FreeUnit 1.37.3**, which continues NGINX Unit, stops answering from day 42.7 to day 49.7 of its machine's uptime,
+  if it has no spare process and an `idle_timeout` of a week. We have found no report of that.
 
 This is Docker's official image of HAProxy, just started and limited to 100 new sessions a second. Three visitors have
 come, one after the other. What if nobody comes for 26 days? The check is three more visits:
@@ -48,8 +48,9 @@ proposed](https://www.mail-archive.com/haproxy@formilux.org/msg47915.html), for 
 had it by 24 December: 3.5.2 fails as well. We have found no report that `rate-limit sessions` alone stops a whole
 frontend.
 
-FreeUnit takes each process that it starts in those days for one that was idle all week, and ends it. Its master of 24
-December has the same comparison, but starts the next one then, over and over: [of 600 requests in those
+FreeUnit takes each process that it starts in those days for one that was idle all week, and ends it. Now and then one
+still answers first, so a single request is a weak check. Its master of 24 December has the same comparison, but starts
+the next process then, over and over: [of 600 requests in those
 days](https://github.com/duongnq2798/later/actions/runs/51500082811) 205 got no answer within 5 s.
 
 We suspected both from how their sources compare two times, and `later` showed when it happens.

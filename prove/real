@@ -86,7 +86,8 @@ cat > /docker-entrypoint.d/conf.json <<END
   \"processes\": {\"max\": 1, \"spare\": 0, \"idle_timeout\": 604800}}}}
 END
 exec docker-entrypoint.sh unitd --no-daemon --control unix:/var/run/control.unit.sock")
-    until[$1]=45d ask[$1]='[ "$(curl -s -m 3 127.0.0.1:8080)" = ok ]'
+    # Now and then a process still answers before it is ended, so one visitor is not enough.
+    until[$1]=45d ask[$1]='for i in 1 2 3; do [ "$(curl -s -m 3 127.0.0.1:8080)" = ok ] || exit; done'
 }
 freeunit freeunit ''
 own='until /tmp/unitd --version; do sleep 0.2; done > /dev/null 2>&1; cp /tmp/unitd /usr/sbin/unitd'
