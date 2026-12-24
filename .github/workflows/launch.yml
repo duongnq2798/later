@@ -1,0 +1,65 @@
+# Makes the launch film. Its world is drawn without a graphics card here, which is
+# slow, so that many machines draw a part of it each.
+name: launch
+on:
+  push:
+    branches: [wip-film]
+    paths: ['film/remotion/src/launch/**', 'film/remotion/public/launch/**', .github/workflows/launch.yml]
+permissions:
+  contents: read
+concurrency:
+  group: launch
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+    working-directory: film/remotion
+env:
+  # Pictures in the film, and into how many parts it is cut.
+  LONG: 2790
+  PARTS: 18
+jobs:
+  part:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: sudo apt-get install -y -q ffmpeg libnss3 libatk-bridge2.0-0t64 libgbm1 libasound2t64 libxkbcommon0 libxcomposite1 libxdamage1 libxrandr2 libcups2t64 libpango-1.0-0 libcairo2 > /dev/null
+      - run: npm install --no-audit --no-fund
+      - run: npx tsc -p .
+      - run: |
+          first=$((${{ matrix.part }} * LONG / PARTS)) last=$(((${{ matrix.part }} + 1) * LONG / PARTS - 1))
+          npx remotion render Launch "out/$(printf %02d ${{ matrix.part }}).mp4" --frames "$first-$last" --muted --crf 15 --gl swangle --concurrency 4 --timeout 180000 --log warn
+      - uses: actions/upload-artifact@v4
+        with:
+          name: part-${{ matrix.part }}
+          path: film/remotion/out
+  whole:
+    needs: part
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {pattern: "part-*", merge-multiple: true, path: film/remotion/parts}
+      - run: sudo apt-get install -y -q ffmpeg > /dev/null
+      - run: |
+          mkdir -p out
+          for one in parts/*.mp4; do echo "file '$PWD/$one'"; done > list
+          [ "$(wc -l < list)" = "$PARTS" ]
+          heard() { ffmpeg -hide_banner -nostats -i "$1" -af ebur128=peak=true -f null - 2>&1 | awk '/^ +I:/ {i = $2} /Peak:/ {p = $2} END {print i, p}'; }
+          read -r loud peak < <(heard public/launch/sound.mp3)
+          gain=$(python3 -c "print(round(min(-14 - $loud, -1.2 - $peak), 2))")
+          ffmpeg -hide_banner -loglevel error -f concat -safe 0 -i list -i public/launch/sound.mp3 -map 0:v -map 1:a -c:v libx264 -preset slow -crf 17 -pix_fmt yuv420p -r 60 -af "volume=${gain}dB" -c:a aac -b:a 256k -shortest -movflags +faststart out/launch.mp4
+          echo "it was $loud LUFS with a peak of $peak, and is now $(heard out/launch.mp4)"
+          ffprobe -hide_banner -v error -count_packets -show_entries format=duration,size:stream=codec_name,width,height,r_frame_rate,nb_read_packets out/launch.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: launch
+          path: film/remotion/out

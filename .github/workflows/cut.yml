@@ -4,7 +4,7 @@ name: cut
 on:
   push:
     branches: [wip-film]
-    paths: ['film/remotion/**', .github/workflows/cut.yml]
+    paths: ['film/remotion/**', '!film/remotion/src/launch/**', '!film/remotion/public/launch/**', '!film/remotion/voice/launch.mp3', '!film/remotion/stills.mjs', '!film/remotion/src/Root.tsx', .github/workflows/cut.yml]
 permissions:
   contents: read
 jobs:
