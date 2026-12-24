@@ -40,14 +40,17 @@ fault, and prints the commands that make a machine from it.
 
 2^31 ms are 24 days, 20 hours, 31 minutes and 23.6 s. HAProxy reads the age of a counter as a signed 32-bit number, so
 an older one looks new again. The last visitors then count as millions in a second, and whoever comes waits in vain,
-for 25 days more. Parts of this were known. [In
+for 25 days more. Parts of this were known. [In 2022](https://github.com/haproxy/haproxy/issues/1701) one of HAProxy's
+developers explained why its statistics show a wrong rate when nothing has read or changed it for 24.8 days. [In
 2024](https://github.com/haproxy/haproxy/issues/2704#issuecomment-2342894851) a user wrote that a rule which rejects by
-a frontend's rate always rejects after 24.8 days. On 14 December 2026 [the cause was
-reported](https://www.mail-archive.com/haproxy@formilux.org/msg47915.html) for the rates of a stick table. No release
-had the proposed change by 24 December: 3.5.2 fails as well. We have found no report that `rate-limit sessions` alone
-stops a whole frontend.
+a frontend's rate always rejects after 24.8 days. On 14 December 2026 [a change was
+proposed](https://www.mail-archive.com/haproxy@formilux.org/msg47915.html), for the rates of a stick table. No release
+had it by 24 December: 3.5.2 fails as well. We have found no report that `rate-limit sessions` alone stops a whole
+frontend.
 
-FreeUnit takes each process that it starts in those days for one that was idle all week, and ends it.
+FreeUnit takes each process that it starts in those days for one that was idle all week, and ends it. Its master of 24
+December has the same comparison, but starts the next one then, over and over: [of 600 requests in those
+days](https://github.com/duongnq2798/later/actions/runs/51500082811) 205 got no answer within 5 s.
 
 We suspected both from how their sources compare two times, and `later` showed when it happens.
 [prove/real](prove/real) has it find them, and pass the same programs with that one place mended.
