@@ -18,7 +18,8 @@ music, out = read(sys.argv[1]), np.zeros((int(LONG * SR), 2))
 # From where to where in the music, and to where in the film. The beat is half a
 # second, so that each cut is on one.
 OFF = 0.03
-for begin, end, to in [(0, 12.5, 0), (28.5, 32.5, 12.5), (32.5, 44.5, 16.5), (36.5, 44.5, 28.5), (40.5, 50.0, 36.5)]:
+for begin, end, to in [(0, 12.5, 0), (28.5, 32.5, 12.5), (32.5, 44.5, 16.5), (36.5, 44.5, 28.5), (40.5, 50.0, 36.5),
+                       (16.5, 20.5, 42.5)]:
     fade = int(0.012 * SR)
     first = 0 if begin == 0 else int((begin + OFF) * SR) - fade
     piece = music[first:int((end + OFF) * SR)].astype(float).copy()
@@ -29,6 +30,9 @@ for begin, end, to in [(0, 12.5, 0), (28.5, 32.5, 12.5), (32.5, 44.5, 16.5), (36
     start = 0 if begin == 0 else int((to + OFF) * SR) - fade
     piece = piece[: len(out) - start]
     out[start:start + len(piece)] += piece
+# The music begins far below the rest, too far for a telephone.
+quiet = int(8.45 * SR)
+out[:quiet] *= np.linspace(3.4, 2.4, quiet)[:, None]
 out *= 0.82
 
 

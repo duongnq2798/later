@@ -29,12 +29,28 @@ export const alone = (now: number) => FAILS * go(now, T.alone, T.dead, 0, 1, (x)
 
 /** How bright the picture is behind the words while nobody comes, from 0 to 1. */
 export const bright = (now: number) => {
-  const {day, swept} = world(now);
+  const {day, swept, whole} = world(now);
+  if (whole > 0.6) return 1;
   const hours = Array.from({length: 12}, (_, i) => Math.sin((day - (swept * i) / 12 - 0.25) * 2 * Math.PI));
   return hours.reduce((all, high) => all + Math.min(1, Math.max(0, (high + 0.1) / 0.3)), 0) / 12;
 };
 
+/** How many days go by in a second, and what part of them is one light. */
+const pace = (now: number) => Math.max(0, (alone(now + 0.02) - alone(now - 0.02)) / 0.04);
+const oneLight = (now: number) => go(pace(now), 1.1, 2.6, 0, 1, (x) => x * x * (3 - 2 * x));
+/** The shadow goes with the hour, but for its haste: three rounds a second can be
+ * followed, and fifteen cannot. */
+const START = 0.34;
+const rounds = (now: number) => Math.min(pace(now), 1.4 + Math.max(0, now - 5.4) * 0.6);
+const hands = (() => {
+  const all = [START];
+  for (let i = 0; i < (T.dead - T.alone) * 240; i++) all.push(all[i] + rounds(T.alone + i / 240) / 240);
+  return all;
+})();
+const hand = (now: number) => hands[Math.min(hands.length - 1, Math.max(0, Math.round((now - T.alone) * 240)))];
+
 export const world = (now: number): World => {
+  let whole = 0;
   let where = place([0, 1, 6], [0, 0.8, 0], 30);
   let day = 0.33;
   let swept = 0;
@@ -48,17 +64,15 @@ export const world = (now: number): World => {
     const slow = go(now, 0, T.alone + 0.8, 0, 1, (x) => x);
     const near = mix(place([-0.9, 0.62, 4.3], [-1.02, 0.86, 0], 34), place([-0.25, 0.72, 4.7], [-1.0, 0.88, 0], 34), slow);
     const far = place([1.5, 3.4, 8.2], [0, 0.62, 0.35], 32);
-    where = mix(near, far, go(now, T.alone - 0.4, T.dead, 0, 1, BOTH));
+    where = mix(near, far, go(now, T.alone - 0.4, T.dead + 0.9, 0, 1, (x) => x * x * (3 - 2 * x)));
     // The hour is a quarter past eight in the morning.
-    const start = 0.34;
-    day = start + go(now, 0, T.alone, -0.035, 0, (x) => x) + alone(now);
+    day = START + go(now, 0, T.alone, -0.035, 0, (x) => x) + alone(now);
     // Days that go by faster than about two a second are not shown one by one:
-    // that would flash. All hours of a day are then in each picture.
-    const speed = Math.max(0, (alone(now + 0.02) - alone(now - 0.02)) / 0.04);
-    const whole = go(speed, 1.2, 3, 0, 1, (x) => x * x * (3 - 2 * x));
-    swept = (speed / 60) * (1 - whole) + whole;
+    // that would flash. The light stays as it is then, and the shadow turns.
+    whole = oneLight(now);
+    swept = (pace(now) / 60) * (1 - whole);
     if (swept < 0.0021) swept = 0;
-    light = go(now, 0, 0.9, 0, 1) * go(now, T.dead - 1.2, T.dead, 1, 0.75);
+    light = go(now, 0, 0.9, 0, 1) * go(now, T.dead - 0.9, T.dead, 1, 0.8);
     const visits = [0, 1, 2].map((i) => Math.max(0, 1 - Math.abs(now - (T.visitors + 0.12 + i * 0.5)) * 5));
     lamp = [times(OK, 0.75 + 1.4 * Math.max(...visits))];
   } else if (now < T.wait) {
@@ -120,5 +134,5 @@ export const world = (now: number): World => {
     lamp = [times(OK, 1)];
     light = go(now, T.over - 0.9, T.over - 0.1, 1, 0, (y) => y);
   }
-  return {day, swept, spread, eye: where.eye, at: where.at, fov: where.fov, count, up, lamp, light, names};
+  return {day, swept, whole, hand: hand(now), turned: rounds(now) / 75, spread, eye: where.eye, at: where.at, fov: where.fov, count, up, lamp, light, names};
 };

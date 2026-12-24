@@ -10,6 +10,11 @@ export type World = {
   day: number;
   /** How many days go by while one picture is taken. */
   swept: number;
+  /** From 0 to 1: the light is that of a whole day, and only the shadow turns. */
+  whole: number;
+  /** How far that shadow has turned, in rounds, and how far in one picture. */
+  hand: number;
+  turned: number;
   /** By how much of a day each next slab is ahead of the one before it. */
   spread: number;
   eye: [number, number, number];
@@ -32,6 +37,7 @@ const FRAGMENT = `#version 300 es
 precision highp float;
 out vec4 colour;
 uniform vec2 size;
+uniform float whole, hand, turned;
 uniform float day, swept, spread, fov, light, seed;
 uniform vec3 eye, aim;
 uniform int count, fine;
@@ -99,6 +105,20 @@ Sky sky(float when) {
   return Sky(to, sun, air, far);
 }
 
+// The sky of an hour, or where days fly by, that of all hours at once.
+Sky seen(float when, float part) {
+  Sky s = sky(when);
+  if (whole < .001) return s;
+  vec3 sun = vec3(0.), air = vec3(0.), far = vec3(0.);
+  for (int i = 0; i < 8; i++) { Sky one = sky((float(i) + .5) / 8.); sun += one.sun / 8.; air += one.air / 8.; far += one.far / 8.; }
+  float a = (hand - turned * part - .25) * TAU;
+  s.to = normalize(mix(s.to, normalize(vec3(cos(a), .40, -sin(a))), whole));
+  s.sun = mix(s.sun, sun * 1.5, whole);
+  s.air = mix(s.air, air, whole);
+  s.far = mix(s.far, far, whole);
+  return s;
+}
+
 float worldday(float x) { return day + clamp(x / S, 0., float(count - 1)) * spread; }
 
 vec3 lamps(vec3 p, vec3 n) {
@@ -124,9 +144,9 @@ vec3 look(vec3 o, vec3 d, float noise) {
     }
   }
   float ground = d.y < -.0001 ? -o.y / d.y : 1e5;
-  int subs = swept > .002 ? 14 : 1;
+  int subs = swept > .002 || whole > .001 ? 6 : 1;
   vec3 back = vec3(0.);
-  for (int k = 0; k < subs; k++) back += sky(worldday(o.x + d.x * min(ground, 30.)) - swept * (float(k) + noise) / float(subs)).far;
+  for (int k = 0; k < subs; k++) back += seen(worldday(o.x + d.x * min(ground, 30.)) - swept * (float(k) + noise) / float(subs), 0.).far;
   back /= float(subs);
   back *= 1. - .30 * smoothstep(.0, .5, d.y);
   vec3 c;
@@ -150,9 +170,10 @@ vec3 look(vec3 o, vec3 d, float noise) {
     }
     c = vec3(0.);
     for (int k = 0; k < subs; k++) {
-      Sky s = sky(worldday(p.x) - swept * (float(k) + noise) / float(subs));
+      Sky s = seen(worldday(p.x) - swept * (float(k) + noise) / float(subs), (float(k) + noise) / float(subs));
       float in2 = max(dot(n, s.to), 0.);
       if (in2 > 0.) in2 *= shade(p + n * .004, s.to);
+      in2 *= 1. - .72 * whole;
       vec3 h = normalize(s.to - d);
       float edge = pow(1. - max(dot(n, -d), 0.), 5.);
       vec3 r = reflect(d, n);
@@ -168,7 +189,7 @@ vec3 look(vec3 o, vec3 d, float noise) {
     // The slabs have a room of their own only where they are up.
     c = vec3(0.);
     for (int k = 0; k < subs; k++) {
-      Sky s = sky(worldday(p.x) - swept * (float(k) + noise) / float(subs));
+      Sky s = seen(worldday(p.x) - swept * (float(k) + noise) / float(subs), (float(k) + noise) / float(subs));
       vec3 base = vec3(.60, .515, .405);
       c += base * (s.sun * s.to.y * .62 * shade(p + vec3(0., .003, 0.), s.to) + s.air * ao * .85) + s.far * .07;
     }
@@ -250,7 +271,7 @@ export const drawer = (canvas: HTMLCanvasElement): Drawer => {
     write(world.names);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.uniform2f(at("size"), canvas.width, canvas.height);
-    for (const name of ["day", "swept", "spread", "fov", "light"] as const) gl.uniform1f(at(name), world[name]);
+    for (const name of ["day", "swept", "whole", "hand", "turned", "spread", "fov", "light"] as const) gl.uniform1f(at(name), world[name]);
     gl.uniform1f(at("seed"), frame % 64);
     gl.uniform3f(at("eye"), ...world.eye);
     gl.uniform3f(at("aim"), ...world.at);

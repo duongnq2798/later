@@ -242,8 +242,8 @@ const Closer = () => {
         })}
         <rect x={960 - half + 17} width={half * 2 - 34} y={734} height={8} fill={AMBER} opacity={0.95} />
       </svg>
-      <At x={340} y={830} center><Small colour={GREEN} size={30}>{`${done ? verdict[1] : `+${spoken(all[n].good, all[n].ill - all[n].good < 600)}`}`}<br />passed</Small></At>
-      <At x={1580} y={830} center><Small colour={RED} size={30}>{`${done ? verdict[2] : `+${spoken(all[n].ill, all[n].ill - all[n].good < 600)}`}`}<br />FAILED</Small></At>
+      <At x={340} y={830} center><Small colour={GREEN} size={30} style={{opacity: go(now, T.closer + 0.2, T.closer + 0.5)}}>{`${done ? verdict[1] : `+${spoken(all[n].good, all[n].ill - all[n].good < 600)}`}`}<br />passed</Small></At>
+      <At x={1580} y={830} center><Small colour={RED} size={30} style={{opacity: go(now, T.closer + 0.2, T.closer + 0.5)}}>{`${done ? verdict[2] : `+${spoken(all[n].ill, all[n].ill - all[n].good < 600)}`}`}<br />FAILED</Small></At>
       <At x={960} y={948} center><Piece at={T.closer + 0.35 + all.length * each} until={T.serves}><Small size={34} colour={AMBER}>{`${verdict[3]} tries, found in under four minutes`}</Small></Piece></At>
     </AbsoluteFill>
   );
@@ -298,6 +298,7 @@ const Same = () => (
       <At key={text} x={130} y={250 + i * 140}><Words text={text} at={T.same + 0.03 + i * 0.5} until={T.end} size={124} colour={INK} /></At>
     ))}
     <At x={136} y={760}><Words text={"Only the waiting is gone."} at={T.same + 2} until={T.end} size={66} colour={INK} /></At>
+    <At x={138} y={862}><Piece at={T.same + 2.5} until={T.end}><Small colour={INK} size={26} style={{opacity: 0.75}}>changed: one program of virtax on the host, virtax-vmm</Small></Piece></At>
   </>
 );
 

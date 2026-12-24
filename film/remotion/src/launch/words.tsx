@@ -39,7 +39,7 @@ export const Words = ({text, at, until, size, colour = PAPER, step = 0.07, weigh
   let n = 0;
   return (
     <div style={{fontFamily: FACE, fontSize: size, fontWeight: weight, letterSpacing: "-0.035em", lineHeight: 1.04, color: colour,
-      opacity: 1 - gone, filter: gone ? `blur(${gone * 18}px)` : undefined, translate: `0 ${-gone * 26}px`, ...style}}>
+      opacity: 1 - gone, filter: gone ? `blur(${gone * 18}px)` : undefined, translate: `0 ${-gone * 26}px`, scale: String(1 + (now - at) * 0.008), transformOrigin: style?.transformOrigin ?? "0 50%", ...style}}>
       {text.split("\n").map((line, l) => (
         <div key={l} style={{whiteSpace: "nowrap"}}>
           {line.split(" ").map((word, w) => {
