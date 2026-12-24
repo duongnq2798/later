@@ -137,6 +137,16 @@
     },
     "at least": {"failed_of_3": 3, "lead_s": 8}
   },
+  "itself": {
+    "ends with": {"control": 0, "control-no-issuer": 1},
+    "says that late timers have no part in it": {"control-no-issuer": false},
+    "fails with": {"control-no-issuer": "the certificate is issued until"},
+    "at most": {
+      "the stretch": {"outside_s": 0, "wide_s": 3},
+      "the originals": {"silent": 0, "lives_apart_s": 1}
+    },
+    "at least": {"failed_of_3": 3, "lead_s": 8}
+  },
   "stock": {
     "cannot be taken on in strides": {"mysql": "wakes it all the time"},
     "counts what it keeps": [

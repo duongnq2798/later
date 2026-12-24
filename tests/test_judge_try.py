@@ -159,7 +159,7 @@ class Summary(unittest.TestCase):
         said, well = judge.summary(self.rows)
         self.assertTrue(well)
         said = "\n".join(said)
-        for one in ("after 2147483 s, which is 2^31 ms", "Asked 380 times", "502 times as fast", "98% of the timers", "68% of its answers"):
+        for one in ("after 2147483 s, which is 2^31 ms", "Asked 380 times", "502 times as fast", "98% of the timers", "68% of the reads"):
             self.assertIn(one, said)
 
     def test_a_group_that_failed_says_only_why(self):

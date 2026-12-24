@@ -1,0 +1,136 @@
+#!/bin/bash
+# Group itself: virtax's own control node, which `later find` takes 50 days ahead. It
+# runs alone in a machine, a cluster of one. It has issued a certificate for 30 days, and
+# has to make it anew on the way, twice. Where its issuer was taken out of its
+# configuration, nobody makes it anew: `later find` has to name the second in which it
+# ends, which it is not told.
+#   prove/itself OUT
+# $VMM is the vmm in place, with the patches; the originals run on virtax's own.
+out=${1:?prove/itself OUT}
+. "$(dirname "$0")/lib.sh"
+: "${VMM:?the vmm to put back in place}"
+
+work=$(mktemp -d)
+leave() {
+    set +e
+    trap - ERR
+    end_begun
+    {
+        put_back
+        for id in $(made machine); do timeout -k 10 120 "$prove/../later" rm "$id"; done
+    } > /dev/null 2>&1
+    tidy
+    rm -rf "$work"
+}
+trap leave EXIT
+mkdir -p "$out"
+report=$out/itself.jsonl
+: > "$report"
+
+say "the originals, on virtax's own vmm"
+net=$(network originals)
+take_out
+# An authority of its own, whose certificates are for 30 days.
+openssl genpkey -algorithm ed25519 -out "$work/key" 2> /dev/null
+openssl req -x509 -new -key "$work/key" -subj /CN=later -days 3650 -out "$work/ca" 2> /dev/null
+hex() { openssl rand -hex 32; }
+cat > "$work/without" <<T
+[common]
+controls = [{ name = "ctl-0", at = "127.0.0.1" }]
+kek = "$(hex)"
+node_key = "$(hex)"
+
+[own]
+name = "ctl-0"
+at = "127.0.0.1"
+listen = "127.0.0.1"
+keep = "/var/lib/virtax"
+report_to = "http://127.0.0.1:9/"
+T
+{
+    cat "$work/without"
+    printf '\n[[common.issuers]]\nkind = "ca"\nname = "own"\ndays = 30\ncertificate = """\n%s\n"""\nkey = """\n%s\n"""\n' \
+        "$(< "$work/ca")" "$(< "$work/key")"
+} > "$work/with"
+debian=$(image debian:13-slim)
+# It asks as a user does: whether the node takes something new and keeps it, and whether
+# the certificate that it says is issued is still good by the machine's date.
+cat > "$work/ask" <<'T'
+#!/bin/sh
+export VIRTAX_API=127.0.0.1 VIRTAX_API_KEY=$(cat /key)
+new=asked-$(date +%s)
+/vx network create --name "$new" --json > /dev/null || exit 3
+/vx network list --json | grep -q "$new" || { echo "it did not keep what it was given"; exit 4; }
+said=$(/vx certificate get "$(cat /certificate)" --json) || exit 5
+of() { echo "$said" | sed -n "s/.*\"$1\": *\"\([^\"]*\)\".*/\1/p"; }
+echo "the certificate is $(of state) until $(of expires), and it is $(date -u +%FT%TZ)"
+[ "$(date -d "$(of expires)" +%s)" -gt "$(date +%s)" ]
+T
+declare -A id
+# put NAME FILE FROM MODE
+put() { vx machine fs write "${id[$1]}" "$2" --input "$3" --mode "$4" > /dev/null; }
+all=(control control-no-issuer)
+for name in "${all[@]}"; do
+    id[$name]=$(machine "$name" "$debian" --cpus 1 --memory 512M --net "eth0=$net" -- sh -c '
+mkdir -p /var/lib/virtax /etc/ssl/certs
+touch /made
+until [ -e /ready ]; do sleep 0.2; done
+# Begun anew when it ends, as systemd does it on a host.
+while :; do
+    VIRTAX_LOG=info /virtax-control --config /control.toml >> /log 2>&1 &
+    echo $! > /pid
+    wait $!
+    sleep 1
+done')
+    soon 60 "$name" inside "${id[$name]}" test -e /made
+    put "$name" /virtax-control /usr/local/bin/virtax-control 755
+    put "$name" /vx "$(command -v vx)" 755
+    put "$name" /ask "$work/ask" 755
+    put "$name" /control.toml "$work/with" 600
+    # It does not start where no authority is known.
+    put "$name" /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt 644
+    inside "${id[$name]}" touch /ready
+    # Its first key is made with the key of the nodes, by who has its configuration.
+    soon 60 "the first key of $name" inside "${id[$name]}" sh -c '
+        [ -s /key ] || /virtax-control --config /control.toml key --name first > /key; [ -s /key ]'
+    inside "${id[$name]}" sh -c 'VIRTAX_API=127.0.0.1 VIRTAX_API_KEY=$(cat /key) /vx certificate issue own app.example.com --json' |
+        field id > "$work/certificate"
+    put "$name" /certificate "$work/certificate" 644
+    soon 60 "the certificate of $name" inside "${id[$name]}" /ask
+done
+# Of this one the issuer is gone from now on.
+name=control-no-issuer
+put "$name" /control.toml "$work/without" 600
+inside "${id[$name]}" sh -c 'kill $(cat /pid)'
+sleep 3
+soon 60 "$name, begun anew" inside "${id[$name]}" /ask
+ends=$(inside "${id[$name]}" sh -c 'VIRTAX_API=127.0.0.1 VIRTAX_API_KEY=$(cat /key) /vx certificate get $(cat /certificate) --json' | field expires)
+declare -A truth=([$name]=$(date -d "$ends" "+[%s, %s]"))
+put_back
+lived=$(lives "${id[@]}")
+
+# seek NAME: has `later` find it, and puts down what it says and how it ends.
+seek() {
+    local code=0 from=$SECONDS files=$out/itself-$1
+    timeout -k 10 1200 "$prove/../later" find "$1" --until 50d --every 5d --ask /ask --json > "$files.json" 2> "$files.txt" || code=$?
+    echo "$code $((SECONDS - from))" > "$files.end"
+}
+say "later find, both at a time"
+seeks=()
+for name in "${all[@]}"; do
+    seek "$name" &
+    seeks+=($!)
+done
+wait "${seeks[@]}" || true
+for name in "${all[@]}"; do
+    read -r code took < "$out/itself-$name.end"
+    told=$(tail -1 "$out/itself-$name.json")
+    say "$name: it ended with $code after $took s, and its certificate ends at ${truth[$name]:-no time}"
+    cat "$out/itself-$name.txt" "$out/itself-$name.json"
+    keep "$report" "$name" "$(object code:="$code" took_s:="$took" truth:="${truth[$name]:-null}" told:="${told:-null}")" ''
+done
+row=$(object before:="$lived" after:="$(lives "${id[@]}")")
+echo "$row"
+keep "$report" originals "$row" ''
+
+judge itself 1 "$report" "$out"

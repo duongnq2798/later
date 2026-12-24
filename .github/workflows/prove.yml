@@ -45,7 +45,7 @@ jobs:
       # What README.md says was proved is what the rows in results/ say.
       - run: tools/table --check
       - run: |
-          for script in prove/lib.sh $(grep -lE '^#!/bin/bash' prove/* tools/* try 2> /dev/null); do bash -n "$script"; done
+          for script in prove/lib.sh $(grep -lE '^#!/bin/bash' prove/* prove/trials/* tools/* try 2> /dev/null); do bash -n "$script"; done
           for program in prove/guest/*.c; do
             gcc -O2 -Wall -Wextra -Werror -static -pthread -o "/tmp/$(basename "$program" .c)" "$program"
           done

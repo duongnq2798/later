@@ -65,6 +65,8 @@ FILES = ["files-right", "files-captured", "fault-journal", "fault-files"]
 DISKS = ["right", "fault-disk", "captured", *SPOILT, *COLD, *FILES]
 # The machines of the group find that begin to fail.
 FOUND = ["by-uptime", "by-date", "by-its-end", "node-10.8.0", "vault-token"]
+# By the date they fail, and not by their uptime.
+BY_DATE = ["by-date", "control-no-issuer"]
 # Those of the group real, of which all but two are well, and the two that are built here as they are.
 REAL = (
     "haproxy haproxy-one-visitor haproxy-no-limit haproxy-mended freeunit freeunit-mended haproxy-rebuilt"
@@ -90,6 +92,7 @@ RUNS = {
     "disks": {1: DISKS},
     "find": {1: [*FOUND, "node-10.9.0", "heals", "nervous", "typed", "left", "originals"]},
     "real": {1: [*REAL, "originals"]},
+    "itself": {1: ["control", "control-no-issuer", "originals"]},
     **{group: {1: [*services, "originals"]} for group, services in STOCK.items()},
     "try": {1: ["node-10.8.0", "node-10.9.0", "originals"]},
     # Those of clocks that ./try has the time for, by the bars of clocks.
@@ -339,7 +342,7 @@ def find(run, _cpus, _maker, bars):
         raise ProvesNothing("when it begins to fail is not known here")
     passed, failed = told["passed_at"], told["failed_at"]
     first, last = saw["truth"]
-    if name == "by-date":
+    if name in BY_DATE:
         # Whole seconds are told of the date, and so the last look that was well
         # may have been a second later than it says.
         ends = [datetime.datetime.fromisoformat(end["date_inside"].replace("Z", "+00:00")).timestamp() for end in (passed, failed)]
@@ -373,6 +376,16 @@ def real(run, cpus, maker, bars):
     must = bars["says that it shows only when nobody asks"].get(name)
     if must is not None and (says := told["only_when_nobody_asks"]) is not must:
         wrong.append(f"of whether it shows only when nobody asks, only_when_nobody_asks says {says}, and {must} is right")
+    return measured, wrong
+
+
+def itself(run, cpus, maker, bars):
+    """Whether virtax's own control node is well all the way, and `later find` named
+    the second in which a certificate ends that nobody makes anew."""
+    measured, wrong = find(run, cpus, maker, bars)
+    told, way = run["saw"].get("told"), bars["fails with"].get(run["run"])
+    if way and not wrong and not told["why"].startswith(way):
+        wrong.append(f"it fails in another way: {told['why']}, and not: {way}")
     return measured, wrong
 
 
@@ -811,6 +824,7 @@ def verdict(group, runs, cpus, maker, bars, cores=4):
         "try": tried,
         "find": find,
         "real": real,
+        "itself": itself,
         **dict.fromkeys(STOCK, stock),
     }
     judged = judges[group]

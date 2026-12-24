@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300" width="960" height="300" role="img" aria-labelledby="banner-title banner-desc">
+<title id="banner-title">later</title>
+<desc id="banner-desc">The word later over a line of 26 days. From today, where the machine keeps serving, copies of it go ahead day by day. On day 25 a copy no longer answers: the fault begins 24 days, 20 hours and 31 minutes from now.</desc>
+<style>.s{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif}.m{font-family:ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace}</style>
+<defs><marker id="line" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="#7b8492"/></marker><marker id="new" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="#8a5a00"/></marker><marker id="good" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="#1a7238"/></marker><marker id="bad" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="#c0262e"/></marker></defs>
+<rect x="0.5" y="0.5" width="959" height="299" rx="10" fill="#ffffff" stroke="#d5dae1"/>
+<path d="M56 216H912" fill="none" stroke="#7b8492" stroke-width="1.5"/>
+<path d="M56 216C62 182 82.6 182 88.6 216" fill="none" stroke="#8a5a00" stroke-width="2"/>
+<path d="M88.6 216C94.6 182 115.2 182 121.2 216" fill="none" stroke="#8a5a00" stroke-width="2"/>
+<path d="M121.2 216C127.2 182 147.8 182 153.8 216" fill="none" stroke="#8a5a00" stroke-width="2"/>
+<path d="M153.8 216C159.8 182 180.4 182 186.4 216" fill="none" stroke="#8a5a00" stroke-width="2"/>
+<path d="M186.4 216C192.4 182 213 182 219 216" fill="none" stroke="#8a5a00" stroke-width="2"/>
+<path d="M219 216C225 182 245.6 182 251.6 216" fill="none" stroke="#8a5a00" stroke-width="2"/>
+<path d="M251.6 216C257.6 182 278.2 182 284.2 216" fill="none" stroke="#8a5a00" stroke-width="2"/>
+<path d="M284.2 216C290.2 182 310.8 182 316.8 216" fill="none" stroke="#8a5a00" stroke-width="2"/>
+<path d="M316.8 216C322.8 182 343.4 182 349.4 216" fill="none" stroke="#8a5a00" stroke-width="2"/>
+<path d="M349.4 216C355.4 182 376 182 382 216" fill="none" stroke="#8a5a00" stroke-width="2"/>
+<path d="M382 216C388 182 408.6 182 414.6 216" fill="none" stroke="#8a5a00" stroke-width="2"/>
+<path d="M414.6 216C420.6 182 441.2 182 447.2 216" fill="none" stroke="#8a5a00" stroke-width="2"/>
+<path d="M447.2 216C453.2 182 473.8 182 479.8 216" fill="none" stroke="#8a5a00" stroke-width="2"/>
+<path d="M479.8 216C485.8 182 506.4 182 512.4 216" fill="none" stroke="#8a5a00" stroke-width="2"/>
+<path d="M512.4 216C518.4 182 539 182 545 216" fill="none" stroke="#8a5a00" stroke-width="2"/>
+<path d="M545 216C551 182 571.6 182 577.6 216" fill="none" stroke="#8a5a00" stroke-width="2"/>
+<path d="M577.6 216C583.6 182 604.2 182 610.2 216" fill="none" stroke="#8a5a00" stroke-width="2"/>
+<path d="M610.2 216C616.2 182 636.8 182 642.8 216" fill="none" stroke="#8a5a00" stroke-width="2"/>
+<path d="M642.8 216C648.8 182 669.4 182 675.4 216" fill="none" stroke="#8a5a00" stroke-width="2"/>
+<path d="M675.4 216C681.4 182 702 182 708 216" fill="none" stroke="#8a5a00" stroke-width="2"/>
+<path d="M708 216C714 182 734.6 182 740.6 216" fill="none" stroke="#8a5a00" stroke-width="2"/>
+<path d="M740.6 216C746.6 182 767.2 182 773.2 216" fill="none" stroke="#8a5a00" stroke-width="2"/>
+<path d="M773.2 216C779.2 182 799.8 182 805.8 216" fill="none" stroke="#8a5a00" stroke-width="2"/>
+<path d="M805.8 216C811.8 182 832.4 182 838.4 216" fill="none" stroke="#8a5a00" stroke-width="2"/>
+<path d="M838.4 216C844.4 182 860.28 182 866.28 216" fill="none" stroke="#c0262e" stroke-width="2"/>
+<text class="m" x="48" y="88" font-size="58" fill="#1b1f27" font-weight="600">later</text>
+<text class="s" x="48" y="126" font-size="21" fill="#1b1f27">See your service fail weeks from now, in minutes.</text>
+<text class="s" x="912" y="74" font-size="13" fill="#57606c" text-anchor="end">HAProxy 3.5.1, a real fault</text>
+<text class="s" x="912" y="94" font-size="13" fill="#8a5a00" font-weight="600" text-anchor="end">found in 3 min 29 s</text>
+<circle cx="88.6" cy="216" r="4" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="121.2" cy="216" r="4" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="153.8" cy="216" r="4" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="186.4" cy="216" r="4" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="219" cy="216" r="4" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="251.6" cy="216" r="4" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="284.2" cy="216" r="4" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="316.8" cy="216" r="4" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="349.4" cy="216" r="4" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="382" cy="216" r="4" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="414.6" cy="216" r="4" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="447.2" cy="216" r="4" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="479.8" cy="216" r="4" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="512.4" cy="216" r="4" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="545" cy="216" r="4" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="577.6" cy="216" r="4" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="610.2" cy="216" r="4" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="642.8" cy="216" r="4" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="675.4" cy="216" r="4" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="708" cy="216" r="4" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="740.6" cy="216" r="4" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="773.2" cy="216" r="4" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="805.8" cy="216" r="4" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="838.4" cy="216" r="4" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="866.28" cy="216" r="8.5" fill="#c0262e" stroke="#ffffff" stroke-width="1.5"/>
+<path d="M863.34 213.06L869.22 218.94M869.22 213.06L863.34 218.94" stroke="#ffffff" stroke-width="1.6" fill="none"/>
+<circle cx="56" cy="216" r="8" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<text class="s" x="48" y="246" font-size="14" fill="#1a7238" font-weight="600">today</text>
+<text class="s" x="48" y="266" font-size="13" fill="#57606c">your machine keeps serving</text>
+<text class="s" x="463.5" y="246" font-size="13" fill="#8a5a00" text-anchor="middle">copies of it, a day farther each time</text>
+<text class="m" x="912" y="246" font-size="14" fill="#c0262e" font-weight="600" text-anchor="end">+24d 20h 31m</text>
+<text class="s" x="912" y="266" font-size="13" fill="#57606c" text-anchor="end">here it stops answering</text>
+</svg>

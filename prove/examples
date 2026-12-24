@@ -1,5 +1,5 @@
 #!/bin/bash
-# The examples of README.md, one after the other and alone, and how much of
+# The examples of README.md and docs/FINDINGS.md, one after the other and alone, and how much of
 # virtax's pool each takes. On a server where ./try has been, which leaves the
 # machine node-10.8.0:
 #   prove/examples [haproxy] [node] [vault]

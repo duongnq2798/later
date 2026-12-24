@@ -26,7 +26,7 @@ mkdir -p "$out"
 [[ $groups != *stock-* ]] || export POOL=40GiB
 # Two or three finds at a time, and some of machines of 512 MiB. With 40 GiB two
 # rounds of find ran out of room.
-[[ +$groups+ != *+find+* && $groups != *real* ]] || export POOL=80GiB
+[[ +$groups+ != *+find+* && $groups != *real* && $groups != *itself* ]] || export POOL=80GiB
 say "virtax"
 time install_virtax "$VIRTAX_VERSION"
 

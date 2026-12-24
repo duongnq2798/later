@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 806" width="960" height="806" role="img" aria-labelledby="sequence-title sequence-desc">
+<title id="sequence-title">One order to skip, from later to KVM and back</title>
+<desc id="sequence-desc">later sends one order through vx, the control node and the worker, which only pass it on. The patched vmm takes it, checks it and starts the thread virtax-skip. That thread repeats hops: asleep, hold, disks, look, decide, move, let go. A word comes back each second, and a last one when the time is reached.</desc>
+<style>.s{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif}.m{font-family:ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace}</style>
+<defs><marker id="line" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="#7b8492"/></marker><marker id="new" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="#8a5a00"/></marker><marker id="good" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="#1a7238"/></marker><marker id="bad" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="#c0262e"/></marker></defs>
+<rect x="0.5" y="0.5" width="959" height="805" rx="10" fill="#ffffff" stroke="#d5dae1"/>
+<path d="M96 76V744" fill="none" stroke="#b4bbc6" stroke-width="1" stroke-dasharray="3,4"/>
+<path d="M286 76V744" fill="none" stroke="#b4bbc6" stroke-width="1" stroke-dasharray="3,4"/>
+<path d="M478 76V744" fill="none" stroke="#b4bbc6" stroke-width="1" stroke-dasharray="3,4"/>
+<path d="M666 76V744" fill="none" stroke="#b4bbc6" stroke-width="1" stroke-dasharray="3,4"/>
+<path d="M858 76V744" fill="none" stroke="#b4bbc6" stroke-width="1" stroke-dasharray="3,4"/>
+<rect x="568" y="236" width="376" height="398" rx="8" fill="#fafbfc" stroke="#8a5a00" stroke-width="1"/>
+<text class="s" x="580" y="256" font-size="12" fill="#8a5a00" font-weight="600">again and again: one hop</text>
+<path d="M96 118L286 118" fill="none" stroke="#7b8492" stroke-width="1.5" marker-end="url(#line)"/>
+<path d="M286 150L478 150" fill="none" stroke="#7b8492" stroke-width="1.5" marker-end="url(#line)"/>
+<path d="M478 172L492 172Q500 172 500 180L500 180Q500 188 492 188L478 188" fill="none" stroke="#8a5a00" stroke-width="1.5" marker-end="url(#new)"/>
+<path d="M478 218L666 218" fill="none" stroke="#8a5a00" stroke-width="1.5" marker-end="url(#new)"/>
+<path d="M666 278L680 278Q688 278 688 286L688 286Q688 294 680 294L666 294" fill="none" stroke="#8a5a00" stroke-width="1.5" marker-end="url(#new)"/>
+<path d="M666 340L858 340" fill="none" stroke="#8a5a00" stroke-width="1.5" marker-end="url(#new)"/>
+<path d="M666 362L680 362Q688 362 688 370L688 370Q688 378 680 378L666 378" fill="none" stroke="#8a5a00" stroke-width="1.5" marker-end="url(#new)"/>
+<path d="M666 422L858 422" fill="none" stroke="#8a5a00" stroke-width="1.5" marker-end="url(#new)"/>
+<path d="M666 444L680 444Q688 444 688 452L688 452Q688 460 680 460L666 460" fill="none" stroke="#8a5a00" stroke-width="1.5" marker-end="url(#new)"/>
+<path d="M666 510L858 510" fill="none" stroke="#8a5a00" stroke-width="1.5" marker-end="url(#new)"/>
+<path d="M666 532L680 532Q688 532 688 540L688 540Q688 548 680 548L666 548" fill="none" stroke="#8a5a00" stroke-width="1.5" marker-end="url(#new)"/>
+<path d="M666 610L858 610" fill="none" stroke="#8a5a00" stroke-width="1.5" marker-end="url(#new)"/>
+<path d="M666 676L478 676" fill="none" stroke="#7b8492" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#line)"/>
+<path d="M478 676L286 676" fill="none" stroke="#7b8492" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#line)"/>
+<path d="M286 676L96 676" fill="none" stroke="#7b8492" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#line)"/>
+<path d="M666 722L478 722" fill="none" stroke="#1a7238" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#good)"/>
+<path d="M478 722L286 722" fill="none" stroke="#1a7238" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#good)"/>
+<path d="M286 722L96 722" fill="none" stroke="#1a7238" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#good)"/>
+<rect x="122.6" y="97" width="136.8" height="17" rx="2" fill="#ffffff"/>
+<text class="s" x="191" y="109" font-size="12" fill="#57606c" text-anchor="middle">vx machine call FORK</text>
+<rect x="336.49" y="129" width="91.02" height="17" rx="2" fill="#ffffff"/>
+<text class="s" x="382" y="141" font-size="12" fill="#57606c" text-anchor="middle">one gRPC call</text>
+<rect x="507" y="165" width="110.64" height="17" rx="2" fill="#ffffff"/>
+<text class="s" x="510" y="177" font-size="12" fill="#57606c">a copy? running?</text>
+<rect x="539.57" y="197" width="64.86" height="17" rx="2" fill="#ffffff"/>
+<text class="s" x="572" y="209" font-size="12" fill="#57606c" text-anchor="middle">starts it</text>
+<rect x="695" y="271" width="130.26" height="17" rx="2" fill="#ffffff"/>
+<text class="s" x="698" y="283" font-size="12" fill="#57606c">asleep? only a hint</text>
+<rect x="695" y="288" width="112.48" height="16" rx="2" fill="#ffffff"/>
+<text class="m" x="698" y="299" font-size="11" fill="#1b1f27">KVM_GET_STATS_FD</text>
+<rect x="693.6" y="319" width="136.8" height="17" rx="2" fill="#ffffff"/>
+<text class="s" x="762" y="331" font-size="12" fill="#57606c" text-anchor="middle">hold: out of KVM_RUN</text>
+<rect x="695" y="355" width="117.18" height="17" rx="2" fill="#ffffff"/>
+<text class="s" x="698" y="367" font-size="12" fill="#57606c">do the disks owe?</text>
+<rect x="680.52" y="401" width="162.96" height="17" rx="2" fill="#ffffff"/>
+<text class="s" x="762" y="413" font-size="12" fill="#57606c" text-anchor="middle">look: halted, timer, IRR</text>
+<rect x="695" y="437" width="182.58" height="17" rx="2" fill="#ffffff"/>
+<text class="s" x="698" y="449" font-size="12" fill="#57606c">rules.rs: hop, and how far?</text>
+<rect x="706.68" y="473" width="110.64" height="17" rx="2" fill="#ffffff"/>
+<text class="s" x="762" y="485" font-size="12" fill="#57606c" text-anchor="middle">TSC offset, then</text>
+<rect x="683.79" y="489" width="156.42" height="17" rx="2" fill="#ffffff"/>
+<text class="s" x="762" y="501" font-size="12" fill="#57606c" text-anchor="middle">the same deadline again</text>
+<rect x="695" y="525" width="149.88" height="17" rx="2" fill="#ffffff"/>
+<text class="s" x="698" y="537" font-size="12" fill="#57606c">KVM's clock, read back</text>
+<rect x="695" y="542" width="92.52" height="16" rx="2" fill="#ffffff"/>
+<text class="m" x="698" y="553" font-size="11" fill="#1b1f27">KVM_SET_CLOCK</text>
+<rect x="709.95" y="589" width="104.1" height="17" rx="2" fill="#ffffff"/>
+<text class="s" x="762" y="601" font-size="12" fill="#57606c" text-anchor="middle">let go: KVM_RUN</text>
+<rect x="510.14" y="655" width="123.72" height="17" rx="2" fill="#ffffff"/>
+<text class="s" x="572" y="667" font-size="12" fill="#57606c" text-anchor="middle">each second: GOING</text>
+<rect x="343.03" y="655" width="77.94" height="17" rx="2" fill="#ffffff"/>
+<text class="s" x="382" y="667" font-size="12" fill="#57606c" text-anchor="middle">as a stream</text>
+<rect x="145.49" y="655" width="91.02" height="17" rx="2" fill="#ffffff"/>
+<text class="s" x="191" y="667" font-size="12" fill="#57606c" text-anchor="middle">how far it is</text>
+<rect x="513.41" y="701" width="117.18" height="17" rx="2" fill="#ffffff"/>
+<text class="s" x="572" y="713" font-size="12" fill="#57606c" text-anchor="middle">at the end: THERE</text>
+<rect x="346.3" y="701" width="71.4" height="17" rx="2" fill="#ffffff"/>
+<text class="s" x="382" y="713" font-size="12" fill="#57606c" text-anchor="middle">or why not</text>
+<rect x="116.06" y="701" width="149.88" height="17" rx="2" fill="#ffffff"/>
+<text class="s" x="191" y="713" font-size="12" fill="#57606c" text-anchor="middle">then it asks the check</text>
+<rect x="14" y="24" width="164" height="52" rx="6" fill="#fff5da" stroke="#8a5a00" stroke-width="1.5"/>
+<rect x="204" y="24" width="164" height="52" rx="6" fill="#f5f6f8" stroke="#b4bbc6" stroke-width="1"/>
+<rect x="396" y="24" width="164" height="52" rx="6" fill="#fff5da" stroke="#8a5a00" stroke-width="1.5"/>
+<rect x="584" y="24" width="164" height="52" rx="6" fill="#fff5da" stroke="#8a5a00" stroke-width="1.5"/>
+<rect x="776" y="24" width="164" height="52" rx="6" fill="#f5f6f8" stroke="#b4bbc6" stroke-width="1"/>
+<text class="s" x="96" y="47" font-size="13" fill="#8a5a00" font-weight="600" text-anchor="middle">later</text>
+<text class="s" x="96" y="65" font-size="12" fill="#57606c" text-anchor="middle">the command</text>
+<text class="s" x="286" y="47" font-size="13" fill="#1b1f27" font-weight="600" text-anchor="middle">vx, control, worker</text>
+<text class="s" x="286" y="65" font-size="12" fill="#57606c" text-anchor="middle">pass it on unread</text>
+<text class="s" x="478" y="47" font-size="13" fill="#8a5a00" font-weight="600" text-anchor="middle">orders/later.rs</text>
+<text class="s" x="478" y="65" font-size="12" fill="#57606c" text-anchor="middle">in virtax-vmm</text>
+<text class="s" x="666" y="47" font-size="13" fill="#8a5a00" font-weight="600" text-anchor="middle">virtax-skip</text>
+<text class="s" x="666" y="65" font-size="12" fill="#57606c" text-anchor="middle">a thread of virtax-vmm</text>
+<text class="s" x="858" y="47" font-size="13" fill="#1b1f27" font-weight="600" text-anchor="middle">virtax-cpu-N</text>
+<text class="s" x="858" y="65" font-size="12" fill="#57606c" text-anchor="middle">one thread a vCPU</text>
+<text class="s" x="32" y="778" font-size="13" fill="#57606c">If any look says no, all is let go and no clock was changed. A move that fails half way ends the copy: it never runs again.</text>
+</svg>

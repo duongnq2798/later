@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 748" width="960" height="748" role="img" aria-labelledby="user-flow-title user-flow-desc">
+<title id="user-flow-title">How later find closes in on a fault</title>
+<desc id="user-flow-desc">Five steps of one run on HAProxy 3.5.1. A point is taken of the running machine. Copies are looked at each day, and day 25 fails. The day in which it fails is halved down to an hour and a half. That is gone through exactly, down to 2.8 seconds, and the end is tried twice more.</desc>
+<style>.s{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif}.m{font-family:ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace}</style>
+<defs><marker id="line" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="#7b8492"/></marker><marker id="new" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="#8a5a00"/></marker><marker id="good" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="#1a7238"/></marker><marker id="bad" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="#c0262e"/></marker></defs>
+<rect x="0.5" y="0.5" width="959" height="747" rx="10" fill="#ffffff" stroke="#d5dae1"/>
+<path d="M868 238L892 238L892 246L916 298H292L868 246z" fill="#fdedbf" opacity="0.75"/>
+<path d="M799 344L838 344L838 352L916 404H292L799 352z" fill="#fdedbf" opacity="0.75"/>
+<path d="M710.54 450L724.54 450L724.54 458L916 510H292L710.54 458z" fill="#fdedbf" opacity="0.75"/>
+<path d="M617.93 524H797.07" fill="none" stroke="#8a5a00" stroke-width="5"/>
+<path d="M292 206H916" fill="none" stroke="#7b8492" stroke-width="1.5"/>
+<path d="M292 312H916" fill="none" stroke="#7b8492" stroke-width="1.5"/>
+<path d="M292 418H916" fill="none" stroke="#7b8492" stroke-width="1.5"/>
+<path d="M292 524H916" fill="none" stroke="#7b8492" stroke-width="1.5"/>
+<path d="M460 116L580 116" fill="none" stroke="#8a5a00" stroke-width="1.5" marker-end="url(#new)"/>
+<rect x="494.11" y="94" width="51.78" height="17" rx="2" fill="#ffffff"/>
+<text class="s" x="520" y="106" font-size="12" fill="#8a5a00" text-anchor="middle">capture</text>
+<rect x="32" y="28" width="896" height="40" rx="6" fill="#f5f6f8" stroke="#b4bbc6" stroke-width="1"/>
+<rect x="292" y="90" width="168" height="52" rx="6" fill="#e5f5ea" stroke="#1a7238" stroke-width="1.5"/>
+<rect x="580" y="90" width="336" height="52" rx="6" fill="#fff5da" stroke="#8a5a00" stroke-width="1.5"/>
+<rect x="32" y="588" width="896" height="86" rx="6" fill="#f5f6f8" stroke="#b4bbc6" stroke-width="1"/>
+<text class="m" x="48" y="53" font-size="14" fill="#1b1f27">$ later find haproxy --until 26d --ask 'three visits, one after the other'</text>
+<circle cx="44" cy="107" r="13" fill="#fdedbf" stroke="#ffffff" stroke-width="1.5"/>
+<text class="s" x="44" y="112" font-size="14" fill="#8a5a00" font-weight="600" text-anchor="middle">1</text>
+<text class="s" x="68" y="112" font-size="15" fill="#1b1f27" font-weight="600">Take a point</text>
+<text class="s" x="68" y="132" font-size="12" fill="#57606c">of the machine while it runs, and</text>
+<text class="s" x="68" y="149" font-size="12" fill="#57606c">ask a first copy: all well today?</text>
+<text class="s" x="304" y="113" font-size="14" fill="#1a7238" font-weight="600">your machine</text>
+<text class="s" x="304" y="131" font-size="12" fill="#57606c">serves on</text>
+<text class="s" x="592" y="113" font-size="14" fill="#8a5a00" font-weight="600">a point: its memory and disk</text>
+<text class="s" x="592" y="131" font-size="12" fill="#57606c">each copy starts from one</text>
+<circle cx="44" cy="201" r="13" fill="#fdedbf" stroke="#ffffff" stroke-width="1.5"/>
+<text class="s" x="44" y="206" font-size="14" fill="#8a5a00" font-weight="600" text-anchor="middle">2</text>
+<text class="s" x="68" y="206" font-size="15" fill="#1b1f27" font-weight="600">Look at each day</text>
+<text class="s" x="68" y="226" font-size="12" fill="#57606c">Copies go on in steps of 400 s,</text>
+<text class="s" x="68" y="243" font-size="12" fill="#57606c">5 s of real time for a day.</text>
+<circle cx="316" cy="206" r="5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="340" cy="206" r="5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="364" cy="206" r="5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="388" cy="206" r="5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="412" cy="206" r="5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="436" cy="206" r="5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="460" cy="206" r="5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="484" cy="206" r="5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="508" cy="206" r="5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="532" cy="206" r="5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="556" cy="206" r="5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="580" cy="206" r="5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="604" cy="206" r="5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="628" cy="206" r="5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="652" cy="206" r="5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="676" cy="206" r="5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="700" cy="206" r="5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="724" cy="206" r="5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="748" cy="206" r="5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="772" cy="206" r="5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="796" cy="206" r="5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="820" cy="206" r="5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="844" cy="206" r="5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="868" cy="206" r="5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="892" cy="206" r="6.5" fill="#c0262e" stroke="#ffffff" stroke-width="1.5"/>
+<path d="M889.9 203.9L894.1 208.1M894.1 203.9L889.9 208.1" stroke="#ffffff" stroke-width="1.6" fill="none"/>
+<text class="m" x="292" y="231" font-size="12" fill="#57606c">now</text>
+<text class="m" x="580" y="231" font-size="12" fill="#57606c" text-anchor="middle">+12d</text>
+<text class="m" x="853.6" y="231" font-size="12" fill="#1a7238" text-anchor="end">+24d</text>
+<text class="m" x="892" y="231" font-size="12" fill="#c0262e" text-anchor="middle">+25d</text>
+<circle cx="44" cy="307" r="13" fill="#fdedbf" stroke="#ffffff" stroke-width="1.5"/>
+<text class="s" x="44" y="312" font-size="14" fill="#8a5a00" font-weight="600" text-anchor="middle">3</text>
+<text class="s" x="68" y="312" font-size="15" fill="#1b1f27" font-weight="600">Halve the failing day</text>
+<text class="s" x="68" y="332" font-size="12" fill="#57606c">until the stretch in which it</text>
+<text class="s" x="68" y="349" font-size="12" fill="#57606c">fails is at most two hours.</text>
+<circle cx="604" cy="312" r="5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="760" cy="312" r="5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="838" cy="312" r="6.5" fill="#c0262e" stroke="#ffffff" stroke-width="1.5"/>
+<path d="M835.9 309.9L840.1 314.1M840.1 309.9L835.9 314.1" stroke="#ffffff" stroke-width="1.6" fill="none"/>
+<circle cx="799" cy="312" r="5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<text class="m" x="292" y="337" font-size="12" fill="#57606c">+24d</text>
+<text class="m" x="604" y="337" font-size="12" fill="#1a7238" text-anchor="middle">12h</text>
+<text class="m" x="760" y="337" font-size="12" fill="#1a7238" text-anchor="end">18h</text>
+<text class="m" x="799" y="337" font-size="12" fill="#1a7238" text-anchor="middle">19h30</text>
+<text class="m" x="846.67" y="337" font-size="12" fill="#c0262e">21h</text>
+<text class="m" x="916" y="337" font-size="12" fill="#57606c" text-anchor="end">+25d</text>
+<circle cx="44" cy="413" r="13" fill="#fdedbf" stroke="#ffffff" stroke-width="1.5"/>
+<text class="s" x="44" y="418" font-size="14" fill="#8a5a00" font-weight="600" text-anchor="middle">4</text>
+<text class="s" x="68" y="418" font-size="15" fill="#1b1f27" font-weight="600">Go through it exactly</text>
+<text class="s" x="68" y="438" font-size="12" fill="#57606c">from timer to timer now, so that</text>
+<text class="s" x="68" y="455" font-size="12" fill="#57606c">no timer fires late. Halve again.</text>
+<circle cx="604.01" cy="418" r="5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="760" cy="418" r="6.5" fill="#c0262e" stroke="#ffffff" stroke-width="1.5"/>
+<path d="M757.9 415.9L762.1 420.1M762.1 415.9L757.9 420.1" stroke="#ffffff" stroke-width="1.6" fill="none"/>
+<circle cx="682.01" cy="418" r="5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="916" cy="418" r="6.5" fill="#c0262e" stroke="#ffffff" stroke-width="1.5"/>
+<path d="M913.9 415.9L918.1 420.1M918.1 415.9L913.9 420.1" stroke="#ffffff" stroke-width="1.6" fill="none"/>
+<circle cx="292" cy="418" r="5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="717.54" cy="418" r="5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<text class="m" x="292" y="443" font-size="12" fill="#1a7238">19h30</text>
+<text class="m" x="603.88" y="443" font-size="12" fill="#1a7238" text-anchor="middle">20h15</text>
+<text class="m" x="683.58" y="443" font-size="12" fill="#1a7238" text-anchor="middle">20h26</text>
+<text class="m" x="759.93" y="443" font-size="12" fill="#c0262e" text-anchor="middle">20h37</text>
+<text class="m" x="916" y="443" font-size="12" fill="#c0262e" text-anchor="end">21h</text>
+<circle cx="44" cy="519" r="13" fill="#fdedbf" stroke="#ffffff" stroke-width="1.5"/>
+<text class="s" x="44" y="524" font-size="14" fill="#8a5a00" font-weight="600" text-anchor="middle">5</text>
+<text class="s" x="68" y="524" font-size="15" fill="#1b1f27" font-weight="600">Try the end twice more</text>
+<text class="s" x="68" y="544" font-size="12" fill="#57606c">Copies must pass before it and</text>
+<text class="s" x="68" y="561" font-size="12" fill="#57606c">fail after it: 3 times of 3.</text>
+<circle cx="402.93" cy="524" r="5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="610.93" cy="524" r="5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="805.07" cy="524" r="6.5" fill="#c0262e" stroke="#ffffff" stroke-width="1.5"/>
+<path d="M802.97 521.9L807.17 526.1M807.17 521.9L802.97 526.1" stroke="#ffffff" stroke-width="1.6" fill="none"/>
+<text class="m" x="402.93" y="549" font-size="12" fill="#1a7238" text-anchor="middle">20h31m21.6s</text>
+<text class="m" x="610.93" y="549" font-size="12" fill="#1a7238" text-anchor="middle">24.6s</text>
+<text class="m" x="805.07" y="549" font-size="12" fill="#c0262e" text-anchor="middle">27.4s</text>
+<text class="m" x="48" y="614" font-size="14" fill="#8a5a00" font-weight="600">The check begins to fail between +24d20h31m24.6s and +24d20h31m27.4s, in 3 of 3 tries</text>
+<text class="s" x="48" y="638" font-size="13" fill="#57606c">Exit code 1, after 3 min 29 s. The point from 12 s before the fault is kept, with the commands that</text>
+<text class="s" x="48" y="658" font-size="13" fill="#57606c">make a machine from it, so that you can look at the fault as often as you like.</text>
+<path d="M32 702H928" fill="none" stroke="#d5dae1" stroke-width="1"/>
+<circle cx="40" cy="722" r="5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
+<text class="s" x="60" y="726" font-size="12" fill="#57606c">the check passed in a copy</text>
+<circle cx="260.04" cy="722" r="6.5" fill="#c0262e" stroke="#ffffff" stroke-width="1.5"/>
+<path d="M257.94 719.9L262.14 724.1M262.14 719.9L257.94 724.1" stroke="#ffffff" stroke-width="1.6" fill="none"/>
+<text class="s" x="280.04" y="726" font-size="12" fill="#57606c">it failed</text>
+<rect x="360.9" y="715" width="18" height="13" rx="3" fill="#fdedbf" stroke="#fdedbf" stroke-width="1"/>
+<text class="s" x="388.9" y="726" font-size="12" fill="#57606c">the stretch that is looked at more closely</text>
+</svg>
