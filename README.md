@@ -203,15 +203,18 @@ thousand timers, compare the TSC and five clocks of the kernel, read the disk, w
 
 [prove/bars.json](prove/bars.json) holds the limits by which a round is right. Each group is run at GitHub, on a machine
 that is made for it and at most two others. [results](results) keeps the rounds, also those that failed, says why they
-did, and shows the worst figures of all that had the present `virtax-vmm` and limits. One of these was not right, for
-how it was measured. In none was a timer lost or early, did a clock go back or was a committed row lost. While up to
-four copies were skipped, the machine itself answered every request, the slowest 1% at most 3.5 ms later.
+did, and shows the worst figures of all that had the present `virtax-vmm` and limits. Two of these were not right: one
+for how it was measured, and one as virtax's pool was full. In none was a timer lost or early, did a clock go back or
+was a committed row lost. While up to four copies were skipped, the machine itself answered every request, the slowest
+1% at most 3.5 ms later.
 
 ## What it does not do
 
 - **It has not run on a server of its own yet**, only on GitHub's runners, which are virtual machines themselves.
 - **Days ahead go in steps, with timers late.** A fault that builds up a little at each tick, such as a slow leak, is
-  not found that way, unless `--exactly` is given.
+  not found that way, unless `--exactly` is given. HAProxy 2.4, 2.8 and 3.0 take a late timer for a clock that was set,
+  and pass day 25 in steps. [Taken there exactly](https://github.com/duongnq2798/later/actions/runs/51475691832), in
+  some 48 minutes, they fail like 3.5.1. A pass in steps says that this can be so.
 - **`later find` asks each copy once.** What builds up with each request is not found.
 - **A machine that is busy is not skipped.** One that reads 4 MiB from its disk every 20 ms gets ahead 9 to 24 times as
   fast as real time, and one that computes gets ahead no faster than it would. What wakes up more often than every 10
