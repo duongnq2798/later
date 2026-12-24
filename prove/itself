@@ -88,7 +88,11 @@ T
     put /ask "$work/ask" 755
     inside "${id[$name]}" touch /ready
     # Its first key is made beside the API, with the key of the nodes.
-    soon 60 "$name's first key" inside "${id[$name]}" sh -c '[ -s /key ] || /virtax-control --config /control.toml key --name first > /key; [ -s /key ]'
+    inside "${id[$name]}" /virtax-control --config /control.toml check-config || true
+    soon 40 "$name's first key" inside "${id[$name]}" sh -c '[ -s /key ] || /virtax-control --config /control.toml key --name first > /key 2> /key-said; [ -s /key ]' || {
+        inside "${id[$name]}" sh -c 'cat /key-said; tail -20 /log; ls -l / /var/lib/virtax; ps ax || true' || true
+        exit 1
+    }
     inside "${id[$name]}" sh -c 'export VIRTAX_API=127.0.0.1 VIRTAX_API_KEY=$(cat /key)
         /vx certificate issue own app.example.com --json | tee /issued | sed -n "s/.*\"id\": *\"\(crt_[^\"]*\)\".*/\1/p" | head -1 > /certificate; cat /issued; cat /certificate'
     soon 60 "$name's certificate" inside "${id[$name]}" /ask
