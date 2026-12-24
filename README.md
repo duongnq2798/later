@@ -34,15 +34,16 @@ commands that make a machine from it.
 
 2^31 ms are 24 days, 20 hours, 31 minutes and 23.6 s. HAProxy reads the age of a counter as a signed number of 32 bits,
 and so an older one looks new again. The last visitors are then taken for millions in a second, and whoever comes waits
-for an answer in vain, for 25 days more. [The cause was
-reported](https://www.mail-archive.com/haproxy@formilux.org/msg47915.html) on HAProxy's list on 14 December 2026, by
-somebody whose visitor was held up by the rates of a stick table, with a change that no release had by 24 December:
-3.5.2 fails as well. That a limit on new sessions stops a whole frontend this way we have found written nowhere.
-FreeUnit takes the first process that it begins in those days for one that was idle all week, and ends it.
+for an answer in vain, for 25 days more. Parts of this were known: that a rule which rejects by a frontend's rate locks
+all out after 24.8 days [was said in 2024](https://github.com/haproxy/haproxy/issues/2704), and on 14 December 2026 [the
+cause was reported](https://www.mail-archive.com/haproxy@formilux.org/msg47915.html) on HAProxy's list for the rates of
+a stick table, with a change that no release had by 24 December: 3.5.2 fails as well. That `rate-limit sessions` alone
+stops a whole frontend we have found written nowhere.
 
-We suspected both from how their sources compare two times, and `later` showed when it happens.
-[prove/real](prove/real) has it find them, and say that all is well of the same programs with that one place mended.
-[prove/without](prove/without) shows both without virtax and without `later`.
+FreeUnit takes the first process that it begins in those days for one that was idle all week, and ends it. We suspected
+both from how their sources compare two times, and `later` showed when it happens. [prove/real](prove/real) has it find
+them, and say that all is well of the same programs with that one place mended. [prove/without](prove/without) shows
+both without virtax and without `later`.
 
 What fails need not be a bug. A login to Vault 2.2 ends [32
 days](https://developer.hashicorp.com/vault/docs/concepts/tokens) after it was made, also when it is renewed on the way:
