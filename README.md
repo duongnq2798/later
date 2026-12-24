@@ -203,8 +203,8 @@ thousand timers, compare the TSC and five clocks of the kernel, read the disk, w
 
 [prove/bars.json](prove/bars.json) holds the limits by which a round is right. Each group is run at GitHub, on a machine
 that is made for it and at most two others. [results](results) keeps the rounds, also those that failed, says why they
-did, and shows the worst figures of all that had the present `virtax-vmm` and limits. Two of these were not right: one
-for how it was measured, and one as virtax's pool was full. In none was a timer lost or early, did a clock go back or
+did, and shows the worst figures of all that had the present `virtax-vmm` and limits. Three of these were not right:
+one for how it was measured, and two as virtax's pool was full. In none was a timer lost or early, did a clock go back or
 was a committed row lost. While up to four copies were skipped, the machine itself answered every request, the slowest
 1% at most 3.5 ms later.
 

@@ -24,8 +24,8 @@ mkdir -p "$out"
 # with a machine of 256 MiB takes some 6 GiB. The images of ten services take as
 # much. The file takes up what is written.
 [[ $groups != *stock-* ]] || export POOL=40GiB
-# Two or three finds at a time, and some of machines of 512 MiB. With 40 GiB a round
-# of find ran out of room before it knew the second.
+# Two or three finds at a time, and some of machines of 512 MiB. With 40 GiB two
+# rounds of find ran out of room.
 [[ +$groups+ != *+find+* && $groups != *real* ]] || export POOL=80GiB
 say "virtax"
 time install_virtax "$VIRTAX_VERSION"
