@@ -33,8 +33,9 @@ take_out
 declare -A id until ask
 
 # HAProxy lets no more than 100 sessions a second begin, when it is told so. From
-# 2^31 ms after its last visitors on it takes them for millions a second, and lets
-# nobody in. That needs visitors in two seconds next to each other.
+# 2^31 ms after its last visitors on it takes them for millions a second, and who
+# comes then waits for an answer in vain. That needs last visitors in two seconds in
+# a row.
 haproxy=$(image haproxy:3.5.1-alpine)
 visit='wget -T 2 -qO- 127.0.0.1:8080'
 # When somebody was here last, a copy keeps for its own copies.

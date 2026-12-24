@@ -4,8 +4,9 @@ the visitors of its last second are taken for millions in a second.
 
 This is the change that was proposed on HAProxy's list on 14 December 2026, as
 "[PATCH v2] BUG/MEDIUM: freq_ctr: fix signed overflow of remain after 24.8 days of
-inactivity", without its unit test. It is not `later`'s. It names rates of
-stick tables, and not the limits by which HAProxy takes visitors in.
+inactivity", without its unit test. It is not `later`'s. That mail speaks of the
+rates of stick tables. The limits of a frontend, as `rate-limit sessions`, are read
+by the same function.
 https://www.mail-archive.com/haproxy@formilux.org/msg47916.html
 
 diff --git a/src/freq_ctr.c b/src/freq_ctr.c
