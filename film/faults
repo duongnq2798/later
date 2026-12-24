@@ -19,6 +19,7 @@ report = out / "clocks-short-1.jsonl"
 with open(out / "log", "w") as log:
     ran = subprocess.Popen([here / "prove/clocks", out, os.environ["PROGRAMS"], "short"], stdout=log, stderr=log)
 told = set()
+print("Time is skipped in a machine, and a program inside it watches its clocks ...", flush=True)
 while True:
     ended = ran.poll() is not None
     rows = report.read_text().splitlines(keepends=True) if report.exists() else []

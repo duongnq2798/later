@@ -103,8 +103,8 @@ SHOWN = {
     "node-10.9.0": "Node 10.9.0, where it was mended, is well at both.",
     "originals": "The two machines they were forked from ran on in the same processes and by virtax's own virtax-vmm."
     " Asked {answers:.0f} times meanwhile, they answered each time.",
-    "right": "A machine's clocks went {hops:.0f} times ahead, {times:.0f} times as fast as real time: {missed} of its"
-    " timers were lost, {early} were early and {late_share:.1%} came 1 ms late or more.",
+    "right": "A machine's idle time was skipped {hops:,.0f} times, from timer to timer, {times:.0f} times as fast as real"
+    " time: {missed} of its timers were lost, {early} were early and {late_share:.1%} came 1 ms late or more.",
     "fault-overshoot": "Four faults were planted in the skipping, and the same look at the clocks found each:\n"
     "  a hop goes 20 ms too far: {late_share:.0%} of the timers were late",
     "fault-kvm-clock": "  KVM's clock is left behind: the kernel's log clock lost {log_apart_share:.0%} of the time",

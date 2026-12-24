@@ -21,7 +21,7 @@ import threading
 import time
 import urllib.request
 
-COLUMNS, ROWS = 112, 23
+COLUMNS, ROWS = 94, 20
 TYPED_IN = 1.2
 
 out, address = pathlib.Path(sys.argv[1]), sys.argv[2]
@@ -52,7 +52,7 @@ def keep_asking(over):
 
 
 def play(scene, note):
-    note(kind="scene", say=scene["say"], within=scene["within"], days=scene.get("days"))
+    note(kind="scene", say=scene["say"], then=scene.get("then"), within=scene["within"], days=scene.get("days"))
     for letter in scene["run"]:
         note(kind="typed", text=letter)
         time.sleep(TYPED_IN / len(scene["run"]))
