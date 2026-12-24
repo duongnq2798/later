@@ -105,11 +105,11 @@ SHOWN = {
     " Asked {answers:.0f} times meanwhile, they answered each time.",
     "right": "A machine's idle time was skipped {hops:,.0f} times, from timer to timer, {times:.0f} times as fast as real"
     " time: {missed} of its timers were lost, {early} were early and {late_share:.1%} came 1 ms late or more.",
-    "fault-overshoot": "Four faults were planted in the skipping, and the same look at the clocks found each:\n"
+    "fault-overshoot": "Four faults were planted in the skipping, and the programs inside found each:\n"
     "  a hop goes 20 ms too far: {late_share:.0%} of the timers were late",
     "fault-kvm-clock": "  KVM's clock is left behind: the kernel's log clock lost {log_apart_share:.0%} of the time",
     "fault-timers": "  timers are not set again: {late_share:.0%} of them were late or lost",
-    "fault-disk": "  the disk is not waited for: in {disk_skipped_share:.0%} of its answers time was skipped",
+    "fault-disk": "  the disk is not waited for: time was skipped during {disk_skipped_share:.0%} of the reads from it",
 }
 # A copy that is skipped wants a core, and its trip another. On a host of fewer
 # than these the run is not made, and the row says so.

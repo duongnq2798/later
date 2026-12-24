@@ -3,7 +3,7 @@
 
     render OUT FILM.mp4
 
-Nothing is cut. What a command takes longer than its scene gives it goes by
+No time is cut. What a command takes longer than its scene gives it goes by
 faster, and the film says how much faster."""
 
 import bisect
@@ -26,7 +26,7 @@ LEFT, LINE, TOP = 52, 40, 234
 # Of the line of time, and how many rows of the terminal stand above it.
 AXIS, ABOVE = 966, 15
 # How many seconds the first picture stands, and the last.
-FIRST, LAST = 10, 14
+FIRST, LAST = 13, 16
 
 out, film = pathlib.Path(sys.argv[1]), sys.argv[2]
 rows = [json.loads(line) for line in open(out / "terminal.jsonl")]
@@ -109,13 +109,16 @@ class Track:
             draw.line((x(bad), AXIS, ends, AXIS), fill=BAD, width=6)
         for ats, colour in ((self.passed, GOOD), (self.failed, BAD)):
             for at in ats:
-                if begin <= at <= end:
+                # Nobody was asked at 0 itself.
+                if at and begin <= at <= end:
                     draw.ellipse((x(at) - 11, AXIS - 11, x(at) + 11, AXIS + 11), fill=colour)
         if bad is None:
-            draw.text((begins, AXIS - 82), f"{self.end // 86400} days ahead: does it ever fail?", font=plain, fill=TEXT)
+            draw.text((begins, AXIS - 82), f"{self.end // 86400} days ahead: when does it begin to fail?", font=plain, fill=TEXT)
         else:
-            words = f"in {self.answered} tries it begins to fail within these" if self.answered else "the search is down to"
-            draw.text((begins, AXIS - 82), f"{words} {wide(bad - good)}", font=plain, fill=SPEED)
+            # The answer is wider than the last step of the search: it has the time that the check itself takes, too.
+            words = (f"it begins to fail within these {wide(bad - good)}, and failed in {self.answered} tries" if self.answered
+                     else f"the search is down to {wide(bad - good)}" if bad - good >= 9.5 else "the search is down to seconds")
+            draw.text((begins, AXIS - 82), words, font=plain, fill=SPEED)
             # Under their dots, but never one over the other.
             left, right = f"+{self.passed[good]}", f"+{self.failed[bad]}"
             half, other = small.getlength(left) / 2, small.getlength(right) / 2
@@ -161,7 +164,7 @@ class Screen:
 
     def shown(self):
         """The lines that are to be seen, folded between words, and of each what it is: a command, the
-        answer, what is said after it, or nothing of these."""
+        answer, what is said after it, or nothing of these. The head of a table stays above its rows."""
         folds, kind = [], ""
         for line in self.lines:
             answer = Track.ANSWER.match(line)
@@ -170,16 +173,20 @@ class Screen:
                       textwrap.wrap(line, COLUMNS, subsequent_indent="    ", drop_whitespace=False, replace_whitespace=False) or [""]]
         many = ABOVE if self.track else ROWS
         answer = next((at for at, (_, kind) in enumerate(folds) if kind == "answer"), None)
-        if answer is None or len(folds) - many <= answer - 2:
-            return folds[-many:]
-        # The answer stays where it can be read, and of what comes after it the end does not show.
-        return folds[max(0, answer - 2):][:many - 1] + [("...", "after")]
+        head = next((at for at, (line, _) in enumerate(folds) if line.split()[:2] == ["reached", "in"]), len(folds))
+        if answer is None:
+            return folds[-many:] if head >= len(folds) - many else [folds[head]] + folds[1 - many:]
+        # The answer stays where it can be read, with the lines that say when it passed and when it
+        # failed. What later says after these is long, and does not show.
+        ends = next((at for at in range(answer + 1, len(folds)) if not folds[at][0].startswith("  ")), len(folds))
+        return [folds[head]] + folds[max(head + 1, answer - 6):ends] + ([("...", "after")] if ends < len(folds) - 1 else [])
 
 
 mono, bold = ImageFont.truetype(MONO, 32), ImageFont.truetype(BOLD, 32)
 plain, small = ImageFont.truetype(PLAIN, 38), ImageFont.truetype(PLAIN, 30)
 # Of a row of a table, and of the lines that sum a find up; not in the midst of a sentence.
-MARKS = re.compile(r"(?:(?<=\d {4})|^)(?: {2})?(passed$|passed(?= at )|failed(?= at )|FAILED(?=:))")
+MARKS = re.compile(r"(?:(?<=\d {4})|^)(?: {2})?(passed$|passed(?= at )|failed(?= at )|FAILED(?=:))"
+                   r"|(\d+ of its timers were lost, \d+ were early|found each(?=:))")
 
 
 def folded(text, font, width):
@@ -206,10 +213,10 @@ def drawn(screen):
         y, font = TOP + at * LINE, bold if kind in ("command", "answer") else mono
         draw.text((LEFT, y), line, font=font, fill={"command": TEXT, "answer": SPEED, "after": DIM}.get(kind, "#c9ced6"))
         if mark := MARKS.search(line):
-            word = mark[1]
-            x = LEFT + font.getlength(line[:mark.start(1)])
+            word = mark[mark.lastindex]
+            x = LEFT + font.getlength(line[:mark.start(mark.lastindex)])
             draw.rectangle((x, y, x + font.getlength(word), y + LINE - 2), fill=BACK)
-            draw.text((x, y), word, font=font, fill=GOOD if word == "passed" else BAD)
+            draw.text((x, y), word, font=font, fill=BAD if word.lower() == "failed" else GOOD)
     return image
 
 
@@ -235,12 +242,12 @@ def card(*texts):
     """A picture of words alone: of each its font and its colour."""
     image = Image.new("RGB", (WIDE, HIGH), BACK)
     draw = ImageDraw.Draw(image)
-    y = 170
+    y = 130
     for text, font, fill in texts:
         for line in folded(text, font, WIDE - 2 * 150):
             draw.text((150, y), line, font=font, fill=fill)
             y += round(font.size * 1.5)
-        y += 38
+        y += 32
     if y > HIGH:
         raise SystemExit(f"no room for: {texts[-1][0]}")
     return image.tobytes()
@@ -252,10 +259,10 @@ def first():
         next(at for at, row in enumerate(rows) if row["kind"] == "scene" and row.get("days"))] for kind in ("run", "ended"))
     return card(
         ("later", name, TEXT),
-        ("Takes copies of a running virtax machine weeks ahead, and finds when its service begins to fail.", big, TEXT),
-        (f"First: HAProxy, which stops answering after 25 days without visitors. later found that in {(ended - began) / 60:.1f}"
-         " minutes, while the original went on serving.", plain, GOOD),
-        ("Nothing is cut. Where the film goes faster than it was, it says how much.", plain, DIM))
+        ("Runs copies of a live virtax machine weeks into the future, in minutes, and finds when its service begins to fail.", big, TEXT),
+        (f"HAProxy with a session rate limit stops answering after 24.9 days without visitors. Found in {(ended - began) / 60:.1f}"
+         " minutes, while the original served on.", plain, GOOD),
+        ("No time is cut. Where the film goes faster, it says so.", plain, DIM))
 
 
 def last():
@@ -264,13 +271,16 @@ def last():
     slowest = max(one.get("took_s", 0) for one in asked) * 1000
     return card(
         ("later", name, TEXT),
-        ("HAProxy 3.5.1 with a limit on sessions: silent after 24.9 days without visitors.", plain, TEXT),
-        ("FreeUnit 1.37.3 with no spare process: silent from day 42.7 of uptime on.", plain, TEXT),
-        (f"Meanwhile the original was asked {many:,} times and answered {many - none:,}, the slowest in {slowest:.0f} ms."
-         " Its own time was never skipped.", plain, BAD if none else GOOD),
-        ("Only idle time is skipped, and only in copies, which stand alone. So far run on GitHub's runners only.", plain, DIM),
-        ("github.com/duongnq2798/later", ImageFont.truetype(MONO, 40), TEXT),
-        ("./try --install", ImageFont.truetype(MONO, 40), TEXT))
+        ("HAProxy 3.5.1 with rate-limit sessions: silent after 24.9 days without visitors, if the last ones came in two"
+         " consecutive seconds.", plain, TEXT),
+        ("FreeUnit 1.37.3 with no spare process and an idle_timeout of a week: silent from day 42.7 to day 49.7 of uptime."
+         " We found no earlier report.", plain, TEXT),
+        (f"Meanwhile the original HAProxy was asked {many:,} times and answered {many - none:,}, the slowest in {slowest:.0f} ms.",
+         plain, BAD if none else GOOD),
+        ("github.com/duongnq2798/later", ImageFont.truetype(MONO, 44), TEXT),
+        ("./try --install", ImageFont.truetype(MONO, 44), TEXT),
+        ("Only idle time is skipped, and only in copies, which have no way out to the network. So far run on GitHub's"
+         " runners only.", small, DIM))
 
 
 name, big = ImageFont.truetype(BOLD, 84), ImageFont.truetype(PLAIN, 50)
