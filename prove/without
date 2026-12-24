@@ -4,7 +4,7 @@
 # by ahead.c, which stands between it and its C library. FreeUnit is begun where the
 # kernel says that the machine is up for so many days (man 7 time_namespaces).
 #   prove/without
-# Needs Linux on x86-64, docker and curl. It takes some four minutes.
+# Needs Linux on x86-64, docker and curl. It takes some six minutes.
 set -Eeuo pipefail
 prove=$(cd "$(dirname "$0")" && pwd)
 haproxy=haproxy:3.5.1-alpine

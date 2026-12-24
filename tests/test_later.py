@@ -1606,6 +1606,39 @@ class Find(Case):
         ))
         self.assertOnlyThePointLeft(ran.answer)
 
+    def test_whether_it_shows_only_when_nobody_asks_cannot_be_told(self):
+        """The stretch is known all the same, and nothing is said that nobody knows."""
+        fault = fate(check=[{"unasked": 3600 + 1234.5, "code": 1}])
+        self.play(**fault)
+        self.find("--json", until="3h", every="1h")
+        number = len(self.commands("machine", "create")) - 4
+        busy = {"failure": "conflict", "reason": "the machine's processors are throttled"}
+        away = {"failure": "unavailable", "reason": "no control node answers"}
+        for refusal, words in ((busy, "refused: .*throttled"), (away, "no control node answers")):
+            with self.subTest(refusal["reason"]):
+                self.cluster.unlink()
+                order = f"machine call later-*-copy-{number} *"
+                self.play(commands=[{"words": order, "refuse": refusal}], **fault)
+                ran = self.find("--json", until="3h", every="1h")
+                self.fails(ran, self.assertOnlyThePointLeft(ran.answer)["asked"] / S + 3600 + 1234.5)
+                self.assertIs(ran.answer["only_when_nobody_asks"], None)
+                self.assertRegex(ran.answer["why"], (
+                    rf"; whether it shows only when nobody asks for long cannot be told: [^;]*{words}"
+                ))
+                self.assertNotIn("a copy that was asked", ran.answer["why"])
+
+    def test_steps_do_not_work(self):
+        """The first copy goes a second only, which is no way for steps, and the second goes by them."""
+        held = {"later-*-copy-2": {"trips": [{"times": 1, "end": "NO_PROGRESS"}]}}
+        self.play(machines=held)
+        ran = self.find("--json", until="3d", every="1d")
+        self.assertEqual(ran.code, 3, ran)
+        self.assertRegex(ran.answer["why"], "NO_PROGRESS: .*; --exactly goes from timer to timer, which is slower$")
+        self.cluster.unlink()
+        self.play(machines=held)
+        ran = self.find("--json", "--exactly", until="3d", every="1d")
+        self.assertNotIn("--exactly", ran.answer["why"])
+
     def test_copies_that_need_a_while_to_be_well(self):
         """What fails then does not fail for the time, and each copy is waited for once that is known."""
         fault, slow = {"from": self.AGE, "code": 1}, {"times": 2, "code": 1}

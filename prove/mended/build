@@ -1,6 +1,6 @@
 #!/bin/bash
 # The two programs of the group real, each built as it is and with its one place
-# changed, by containers of their makers' images.
+# changed, by containers of their published images.
 #   prove/mended/build OUT
 # leaves OUT/haproxy-rebuilt, OUT/haproxy-mended, OUT/freeunit-rebuilt and
 # OUT/freeunit-mended. Needs docker and curl.

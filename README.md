@@ -1,16 +1,16 @@
 # later
 
-Some faults show only after weeks: a clock counter that overflows, a timer that dies, a certificate that runs out.
-`later` forks a [virtax](https://github.com/boxd-sh/virtax) machine that is serving, takes the forks weeks ahead, a day
-of an idle one in two seconds, and asks each of them there whether all is well. The machine itself serves on. When
-something fails, `later` finds the second in which it begins to.
+Some faults show only after weeks: a counter that overflows, a timer that dies, a certificate that runs out. `later`
+takes copies of a running [virtax](https://github.com/boxd-sh/virtax) machine weeks ahead in minutes, and finds the
+second in which its service begins to fail. The machine itself serves on. Two that it shows in programs of today:
 
-Whenever a fork only waits, a patched `virtax-vmm` moves its TSC, its armed timers and KVM's clock on together. KVM, the
-guest's kernel and the service are as they were. Setting the date would not do: timers and uptime go by the monotonic
-clock, which Linux lets nobody set.
+- **HAProxy 3.5.1** with `rate-limit sessions` answers nobody any more from 24.9 days after its last visitors on, if
+  these came in two seconds in a row.
+- **FreeUnit 1.37.3**, which goes on with NGINX Unit, answers nobody from day 42.7 of its machine's uptime to day 49.7,
+  with no spare process and an `idle_timeout` of a week. We have found no report of that.
 
-HAProxy has such a fault now. This is its makers' image of this month, told to let in no more than 100 new sessions a
-second. It has just begun, and three visitors have come to it, one after the other. The check has three more come:
+This is Docker's official image of HAProxy. It has just begun, lets in no more than 100 new sessions a second, and three
+visitors have come to it, one after the other. The check has three more come:
 
 ```
 $ ./later find haproxy --until 26d --ask 'for i in 1 2 3; do wget -T 2 -qO- 127.0.0.1:8080 || exit; sleep 0.7; done'
@@ -33,37 +33,25 @@ where to look. The last two hours went exactly, from timer to timer. A point fro
 commands that make a machine from it.
 
 2^31 ms are 24 days, 20 hours, 31 minutes and 23.6 s. HAProxy reads the age of a counter as a signed number of 32 bits,
-and so an older one looks new again. If the last visitors came in two seconds in a row, they are then taken for two
-million in a second, and whoever comes waits for an answer in vain, for 25 days more. [The cause was
-reported](https://www.mail-archive.com/haproxy@formilux.org/msg47916.html) on HAProxy's list on 14 December 2026, with a
-change that no release has yet, by somebody whose visitor was held up by the rates of a stick table. That a limit on new
-sessions stops all of a frontend this way we have found written nowhere. With that change the same HAProxy passes.
+and so an older one looks new again. The last visitors are then taken for millions in a second, and whoever comes waits
+for an answer in vain, for 25 days more. [The cause was
+reported](https://www.mail-archive.com/haproxy@formilux.org/msg47915.html) on HAProxy's list on 14 December 2026, by
+somebody whose visitor was held up by the rates of a stick table, with a change that no release had by 24 December:
+3.5.2 fails as well. That a limit on new sessions stops a whole frontend this way we have found written nowhere.
+FreeUnit takes the first process that it begins in those days for one that was idle all week, and ends it.
 
-[FreeUnit](https://github.com/freeunitorg/freeunit), which goes on with NGINX Unit, has one of which we have found no
-report at all. With no spare process and an `idle_timeout` of a week, version 1.37.3 answers nobody from day 42.7 of its
-machine's uptime to day 49.7: it takes the first process that it begins then for one that was idle all week, and ends
-it.
+We suspected both from how their sources compare two times, and `later` showed when it happens.
+[prove/real](prove/real) has it find them, and say that all is well of the same programs with that one place mended.
+[prove/without](prove/without) shows both without virtax and without `later`.
 
-Their sources made us suspect both, for how they compare two times. `later` showed that it is so, and when.
-[prove/real](prove/real) has it find them, beside the same programs with the one place mended, and
-[prove/without](prove/without) shows them without virtax and without `later`.
+What fails need not be a bug. A login to Vault 2.2 ends [32
+days](https://developer.hashicorp.com/vault/docs/concepts/tokens) after it was made, also when it is renewed on the way:
+`later find vault --until 40d --every 5d --ask 'vault token lookup'` named the two seconds in which it does, in nine
+minutes. [prove/examples](prove/examples) makes these machines, and [here is all that it printed](results/examples.txt).
 
-What fails after weeks need not be a bug. Vault keeps the passwords of other services. One that logs in gets a token,
-and by Vault's defaults that ends [32 days](https://developer.hashicorp.com/vault/docs/concepts/tokens) after it was
-made, also when it is renewed on the way. In this machine somebody has logged in to Vault 2.2 once, and the check asks
-whether that is still so:
-
-```
-$ ./later find vault --until 40d --every 5d --ask 'vault token lookup'
-  ...
-The check begins to fail between +31d23h59m58.1s and +31d23h59m59.9s, in 3 of 3 tries:
-  passed at +31d23h59m58.1s: uptime 2764800.90 s, date inside 2027-01-25T00:19:56Z
-  failed at +31d23h59m59.9s: uptime 2764802.61 s, date inside 2027-01-25T00:19:57Z: * invalid token
-  ...
-```
-
-That took nine minutes, as Vault wakes up far more often. [prove/examples](prove/examples) makes these machines and asks
-this of them, and [here is all that it printed](results/examples.txt).
+How it does that: whenever a copy only waits, a patched `virtax-vmm` moves its TSC, its armed timers and KVM's clock on
+together. KVM, the guest's kernel and the service are as they were. A day of an idle service takes two to five seconds.
+Setting the date would not do: timers and uptime go by the monotonic clock, which Linux lets nobody set.
 
 ## What is new
 
@@ -80,14 +68,13 @@ new:
   is, with a patched guest kernel, and forks the runs that it has recorded. Both make a run repeatable, which `later`
   does not.
 - [libfaketime](https://github.com/wolfcw/libfaketime) gives a program another time, and by it the fault of Node 10.8.0
-  that `./try` uses was shown first. It has to be there when the program starts, and does nothing for a static one. A time namespace of Linux gives
-  another monotonic clock to new processes, and to none that already runs.
+  that `./try` uses was shown first. It has to be there when the program starts, and does nothing for a static one. A
+  time namespace of Linux gives another monotonic clock to new processes, and to none that already runs.
 
 ## Try it
 
-On an x86-64 server with KVM and Linux 6.17 or later, where
-`cat /sys/devices/system/clocksource/clocksource0/current_clocksource` says `tsc`. The server has virtax
-0.1.17, 0.1.18 or 0.1.19, or is an empty Ubuntu 26.04:
+On an x86-64 server with KVM, Linux 6.17 or later, and the TSC as its clock. It has virtax 0.1.17, 0.1.18 or 0.1.19, or
+is an empty Ubuntu 26.04:
 
 ```
 git clone https://github.com/duongnq2798/later && cd later
@@ -103,14 +90,16 @@ timers stop for good after 2^31 ms, as was met [when a service had run for a
 month](https://github.com/nodejs/node/issues/22149), and on 10.9.0, which has that mended. Then it skips the time of a
 machine whose clocks are watched from the inside, as it should be and with each of four faults planted in the skipping,
 and says whether the watcher found them. After it, `prove/examples haproxy` makes the HAProxy of above and has
-`later find` look for its fault, in some five minutes.
+`later find` look for its fault, in some five minutes. To use `later` yourself after `--install`, run
+`. ~/later-virtax/env` first.
 
 What it changes: it fetches a `virtax-vmm` that GitHub Actions built from these patches, holds it against the sum in
 [vmm/](vmm), puts it in the place of virtax's own, and starts two machines. `--install` also puts virtax there, with
-packages and a kernel module, and starts the ssh server: that stays. Machines that run meanwhile are left alone, in the
-same process and program. One that is started, woken or restarted by virtax from then on runs on the patched one, until
-it is stopped and started again after `./try undo`. Run `./try undo` before the next `virtax-install up`, which else
-finds a file that is not its own, and refuses while machines run.
+packages, a kernel module and the ssh server, which stay, and a key in `~/.ssh/authorized_keys`, which `./try undo`
+takes away. Machines that run meanwhile are left alone, in the same process and program. One that is started, woken or
+restarted by virtax from then on runs on the patched one, until it is stopped and started again after `./try undo`. Run
+`./try undo` before the next `virtax-install up`, which else finds a file that is not its own, and refuses while
+machines run.
 
 ## How time is skipped
 
@@ -134,8 +123,7 @@ decides all of it and knows nothing of KVM. Time is skipped in two ways:
 - **Exactly** is from timer to timer, some ten in a second of an idle service. None goes off early, and none is passed
   over. Idle Postgres and Node went at least 447 times as fast as real time.
 - **In steps**, of 400 s at most, is for days, and takes about 2 s for each: the guest's kernel can go some 440 s
-  without a look at its clock. Timers that are passed go off late. It shows what comes with uptime or with the date, and
-  not what builds up a little at each tick.
+  without a look at its clock. Timers that are passed go off late.
 
 A skipped machine keeps its own time: virtax sets a machine's date to the host's whenever it comes back from a pause, a
 sleep or a capture, and this is left out for one that was skipped.
@@ -143,8 +131,8 @@ sleep or a capture, and this is left out for one that was skipped.
 `later` skips only copies, as there is no way back. The vmm refuses a machine that it does not know to be a copy, unless
 the order says `own_risk`.
 
-The patches fit virtax v0.1.17, v0.1.18 and v0.1.19 as they are, and touch no other program of virtax. The order to skip
-goes the way of any call to a guest service, by `vx machine call`.
+The order to skip goes the way of any call to a guest service, by `vx machine call`. No other program of virtax is
+touched.
 
 ## Use it
 
@@ -156,11 +144,10 @@ later rm MACHINE                                     removes all that later made
 ```
 
 `later` is one file of Python 3 with nothing but the standard library, and does everything by `vx`. It needs the patched
-`virtax-vmm`, which is in place from `./try` to `./try undo`. A TIME is at most 60 days. The `virtax-vmm` takes a
-machine at most 40 by one order, and so farther ones go by two.
+`virtax-vmm`, which is in place from `./try` to `./try undo`. A TIME is at most 60 days.
 
 `later fork` goes in steps of 400 s, but for the last two hours before each time. With `--exactly` it goes from timer to
-timer all the way, and so does `later find`. `later skip` goes on from there: exactly, unless `--steps` is given.
+timer all the way, and so does `later find`.
 
 The check is a command for `sh` in the fork, and passes when it ends with 0 within 30 s (`--ask-within`). `later fork`
 asks it in each fork before any time is skipped too, and `later find` in its first copy: what fails there fails for
@@ -168,10 +155,9 @@ being a copy, and not for its age.
 
 `later find` goes ahead a day at a time (`--every`), or a day and a half to look 60 days ahead, each time with a new
 copy, made from the last good point and asked once, when it is there. So nobody has asked since day 0, and what is gone
-as soon as somebody asks is found too: `later` then says that it may show only when nobody asks for long. Days go in
-steps, which make timers late, and so they only tell where to look. The leg in which the check fails is halved in steps
-too, to two hours. From there on copies go exactly, until about a second is left. Then, twice over, one copy has to pass
-3 s before it and another to fail at its end.
+as soon as somebody asks is found too: `later` then says that it may show only when nobody asks for long. The day in
+which the check fails is halved in steps too, to two hours. From there on copies go exactly, until about a second is
+left. Then, twice over, one copy has to pass 3 s before it and another to fail at its end.
 
 Up to three days ahead, all of the way from day 0 is gone exactly for this. Farther ahead only what is near is, and
 `later` says that timers which were late before may have a part in what it found. A check that fails after steps and
@@ -204,22 +190,21 @@ starts a part of itself again and goes on would pass. Beside them went Node 10.8
 ## How it is proved
 
 A check that cannot fail proves nothing. So each check in [prove/](prove), but for that of speed, is made twice: as
-things are, and with something spoilt, which it has to notice. 26 times something is spoilt. In 12 of these it is the
-skipping itself, such as a hop that goes 20 ms too far, a clock left behind or a refusal by KVM half way: the very
-`virtax-vmm` that is released can be ordered to have eight such faults, and refuses unless root has made
+things are, and with something spoilt, which it has to notice: [a table](results/README.md) shows each. Half of the time
+that is the skipping itself, such as a hop that goes 20 ms too far, a clock left behind or a refusal by KVM half way:
+the very `virtax-vmm` that is released can be ordered to have eight such faults, and refuses unless root has made
 `/run/virtax/skip-faults`. The others are done to the machine, such as a deleted row. `later find` has to find faults
 that come at a random second, which it is not told, and the two of above in the seconds in which their sources say that
-they come. Of the same programs with the one place mended it has to say that all is well.
+they come.
 
 What watches runs inside the machine and knows nothing of the skipping: the programs in [prove/guest](prove/guest) set a
 thousand timers, compare the TSC and five clocks of the kernel, read the disk, write to Postgres.
 
-[prove/bars.json](prove/bars.json) says what is right and what is caught. Each group is run at GitHub, each round on a
-fresh machine, but for the second round of `./try` on each release, which goes on where the first has ended.
-[results](results) keeps the rounds, also those that failed, says why they did, and shows the worst figures of all that
-had the present `virtax-vmm` and bars. One of these was not right, for how it was measured. In none was a timer lost or
-early, did a clock go back or was a committed row lost. While up to four copies were skipped, the machine itself
-answered every request, the slowest 1% at most 3.5 ms later.
+[prove/bars.json](prove/bars.json) holds the limits by which a round is right. Each group is run at GitHub, on a machine
+that is made for it and at most two others. [results](results) keeps the rounds, also those that failed, says why they
+did, and shows the worst figures of all that had the present `virtax-vmm` and limits. One of these was not right, for
+how it was measured. In none was a timer lost or early, did a clock go back or was a committed row lost. While up to
+four copies were skipped, the machine itself answered every request, the slowest 1% at most 3.5 ms later.
 
 ## What it does not do
 
@@ -229,17 +214,16 @@ answered every request, the slowest 1% at most 3.5 ms later.
 - **`later find` asks each copy once.** What builds up with each request is not found.
 - **A machine that is busy is not skipped.** One that reads 4 MiB from its disk every 20 ms gets ahead 9 to 24 times as
   fast as real time, and one that computes gets ahead no faster than it would. What wakes up more often than every 10
-  ms, as MySQL 9 does, keeps a machine from going in steps: `later find` and `later fork` end with 3. `later skip` takes
-  the fork on exactly, but a week, a quarter of an hour for an idle service, then takes hours.
+  ms, as MySQL 9 does, keeps a machine from going in steps: `later find` and `later fork` end with 3, unless `--exactly`
+  is given. A week then takes hours, and a quarter of an hour for an idle service.
 - **A fork stands alone.** It has no way out and another address, and what its service held open to others is lost to
   it. `later` counts these connections, and does not blame the time for a check that fails after.
 - **It needs room in virtax's storage pool.** To find a fault in 26 days takes about 7 GiB for a machine of 256 MiB, and
   the point that is left holds them until `later rm` removes it. When less of the pool is free than virtax keeps for new
   disks, whatever is written waits, in every machine. So `later` looks before each point, and goes no further where the
-  room may not do. virtax itself keeps some more for each machine that was captured: about 0.2 GiB for one of 256 MiB,
-  and 0.5 GiB for one of 512 MiB.
-- **One worker, x86-64, virtax's own guest kernel**, and no `put_away`. Machines of 2 processors were tried only in the
-  groups clocks and odd, of 4 only in clocks, and of more not at all.
+  room may not do.
+- **One worker, x86-64, virtax's own guest kernel**, and no `put_away`. Machines of 2 and 4 processors were tried less
+  than those of 1, as [results](results/README.md) shows, and of more not at all.
 
 <details><summary>Smaller limits</summary>
 

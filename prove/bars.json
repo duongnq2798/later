@@ -127,6 +127,10 @@
     },
     "says that late timers have no part in it": {"haproxy": false, "freeunit": false},
     "says that it shows only when nobody asks": {"haproxy": true},
+    "fails with": {
+      "haproxy": "wget: download timed out", "haproxy-rebuilt": "wget: download timed out",
+      "freeunit": "it ended with code 1", "freeunit-rebuilt": "it ended with code 1"
+    },
     "at most": {
       "the stretch": {"outside_s": 0, "wide_s": 6},
       "the originals": {"silent": 0, "lives_apart_s": 1}

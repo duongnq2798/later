@@ -7,19 +7,32 @@ import unittest
 from tests.test_judge_find import BARS, LATE, end, found, judge, nothing
 
 
+TIMED_OUT = "wget: download timed out"
+ASKED = (
+    "; copies were slow to pass and so were asked at their beginning too: what shows only when nobody asks for long was"
+    " not looked for"
+)
+
+
 def when(saw, only_when_nobody_asks):
     saw["told"]["only_when_nobody_asks"] = only_when_nobody_asks
+    return saw
+
+
+def says(saw, why):
+    saw["told"]["why"] = why
     return saw
 
 
 def runs():
     """What was seen when all is right, anew each time."""
     saw = {
-        "haproxy": when(found(2147500.1, 2147501.3, end(2147499.8), end(2147502.9), ruled_out=False), True),
-        "freeunit": when(found(3690167.2, 3690168.3, end(3690166.4), end(3690170.2), ruled_out=False), True),
+        "haproxy": says(when(found(
+            2147500.1, 2147501.3, end(2147499.8), end(2147502.9), ruled_out=False), True), f"{TIMED_OUT}; a copy that"),
+        "freeunit": when(found(3690167.2, 3690167.4, end(3690166.4), end(3690170.2), ruled_out=False), True),
         **{name: nothing(0, f"checked every 1d, all passed{LATE}") for name in (
             "haproxy-one-visitor", "haproxy-no-limit", "haproxy-mended", "freeunit-mended")},
-        **{name: nothing(1, "it ended with code 1") for name in ("haproxy-rebuilt", "freeunit-rebuilt")},
+        "haproxy-rebuilt": nothing(1, TIMED_OUT), "freeunit-rebuilt": nothing(1, "it ended with code 1"),
         "originals": {"before": {"mch_1": [10.0, 100.0]}, "after": {"mch_1": [910.2, 1000.0]}},
     }
     return [{"run": name, "saw": one, "told": None} for name, one in saw.items()]
@@ -60,9 +73,22 @@ class Real(unittest.TestCase):
                     self.wrong(name, lambda saw: saw | {"code": code}, f"ended with {code}, and {must} is right")
 
     def test_whether_it_shows_only_when_nobody_asks(self):
-        for says in (None, False):
-            with self.subTest(says=says):
-                self.wrong("haproxy", lambda saw: when(saw, says), "only when nobody asks")
+        for told in (None, False):
+            with self.subTest(told):
+                self.wrong("haproxy", lambda saw: when(saw, told), "only when nobody asks")
+
+    def test_it_fails_in_another_way(self):
+        """As one that was built wrong would."""
+        gone = "the service ended on the way, and virtax does not say with what code"
+        for name in ("haproxy", "haproxy-rebuilt", "freeunit", "freeunit-rebuilt"):
+            with self.subTest(name):
+                self.wrong(name, lambda saw: says(saw, gone), "it fails in another way: the service ended on the way")
+
+    def test_all_is_well_of_copies_that_were_asked_on_the_way(self):
+        """HAProxy's fault is gone then, and so a 0 says nothing."""
+        for name in ("haproxy-one-visitor", "haproxy-no-limit", "haproxy-mended"):
+            with self.subTest(name):
+                self.wrong(name, lambda saw: says(saw, "checked every 1d, all passed" + ASKED), "proves nothing")
 
     def test_when_the_last_visitor_came_is_not_known(self):
         self.wrong("haproxy", lambda saw: saw | {"truth": None}, "proves nothing")

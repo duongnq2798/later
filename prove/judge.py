@@ -362,9 +362,17 @@ def real(run, cpus, maker, bars):
     """Whether `later find` named the seconds in which a program of today begins to
     fail, and says that all is well of one that is mended, or used in another way."""
     measured, wrong = find(run, cpus, maker, bars)
-    must = bars["says that it shows only when nobody asks"].get(run["run"])
-    if must is not None and not wrong and (says := run["saw"]["told"]["only_when_nobody_asks"]) is not must:
-        wrong = [f"of whether it shows only when nobody asks, only_when_nobody_asks says {says}, and {must} is right"]
+    name, told = run["run"], run["saw"].get("told")
+    if wrong or not told:
+        return measured, wrong
+    # HAProxy's fault is hidden by each question.
+    if run["saw"]["code"] == 0 and "was not looked for" in told["why"]:
+        raise ProvesNothing(f"its copies were asked on the way too: {told['why']}")
+    if not told["why"].startswith(way := bars["fails with"].get(name, "")):
+        wrong.append(f"it fails in another way: {told['why']}, and not: {way}")
+    must = bars["says that it shows only when nobody asks"].get(name)
+    if must is not None and (says := told["only_when_nobody_asks"]) is not must:
+        wrong.append(f"of whether it shows only when nobody asks, only_when_nobody_asks says {says}, and {must} is right")
     return measured, wrong
 
 

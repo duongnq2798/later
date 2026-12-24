@@ -676,8 +676,9 @@ class Outcome:
     over: Moment | None = None
     # Whether it was the check that failed, and not its service that ended or began again.
     ill: bool = False
-    # For `later find`, whether it went by strides since the last good point.
+    # For `later find`, whether it went by strides since the last good point, and whether steps are what does not work.
     strode: bool = False
+    stepless: bool = False
 
     @property
     def verdict(self):
@@ -728,7 +729,7 @@ def judged(outcome, way, *more):
         else:
             outcome.why += "; but the fork had lost its connections to other machines, which may be why"
     except Unproven as why:
-        outcome.why = str(why)
+        outcome.why, outcome.stepless = str(why), isinstance(why, NoSteps)
     except Refusal:
         raise
     except Exception as wrong:
@@ -1130,6 +1131,8 @@ class Finder:
         self.late = None
         # Why the last stretch is wider than it was to be, if it is.
         self.wide = ""
+        # Why it is not known whether the fault shows only when nobody asks, if it is not.
+        self.untold = ""
         # The uptime of all copies on day 0, and how long before its check a point is taken.
         self.began, self.lead = 0, LEAD
         # How many copies there were, and the most connections that one had lost: in a
@@ -1313,11 +1316,12 @@ class Finder:
             " its own may come up to one period of that timer earlier or later, and much earlier if it builds up each"
             " time that the timer goes off"
         )
-        asked = (
+        asked_too = (
             f"; a copy that was asked {(bad.over.at - look.moment.at) // S} s before that passed there, so it may be"
             " that this shows only when nobody asks for long"
         )
-        return self.ended("failed", bad.why + self.wide + asked * bool(self.unasked) + late * self.late, good, bad, failed)
+        when_asked = asked_too if self.unasked else self.untold if self.unasked is None else ""
+        return self.ended("failed", bad.why + self.wide + when_asked + late * self.late, good, bad, failed)
 
     def ended(self, verdict, why, good=None, bad=None, failed=None):
         """Leaves the last good point alone behind, if there is one, says how
@@ -1344,7 +1348,7 @@ class Finder:
             "passed_at": good and end(good.began), "failed_at": bad and end(bad.over, self.not_before),
             "point": kept and {"id": kept["id"], "name": kept["name"], **end(self.good.look.moment)},
             "late_timers_ruled_out": None if self.late is None else not self.late, "connections_lost": self.others,
-            "only_when_nobody_asks": bool(self.unasked) if verdict == "failed" else None,
+            "only_when_nobody_asks": self.unasked if verdict == "failed" else None,
         }
         print(json.dumps(document), flush=True)
 
@@ -1378,7 +1382,7 @@ class Finder:
         if not outcome.passed:
             self.next = None
         if outcome.passed is None:
-            raise Unproven(outcome.why)
+            raise Unproven(outcome.why + "; --exactly goes from timer to timer, which is slower" * outcome.stepless)
         if not outcome.passed and self.good.look and not self.compared:
             # Before minutes are spent on when it began.
             slow = self.slow
@@ -1415,7 +1419,8 @@ class Finder:
     def compare(self, on=None):
         """Has a copy of the last good point asked at once, and raises unless it passes:
         one that fails there does so for being a copy, and not for the time. Says too
-        whether it passes at the uptime `on` as well, now that it was asked before."""
+        whether it passes at the uptime `on` as well, now that it was asked before, or
+        None when that cannot be told."""
         self.compared = True
         outcome = self.another(self.ahead(self.good.look.moment.at), self.begin)
         if not outcome.passed:
@@ -1423,8 +1428,15 @@ class Finder:
             raise Unproven(outcome.why)
         if on is None:
             return None
-        outcome.passed = None
-        judged(outcome, self.goes_on, on)
+        outcome.passed, outcome.why = None, ""
+        try:
+            judged(outcome, self.goes_on, on)
+        except Refusal as why:
+            outcome.why = f"refused: {why}"
+        if outcome.passed is False and self.wide:
+            outcome.passed, outcome.why = None, "it had the time to begin to fail once more"
+        if outcome.passed is None:
+            self.untold = f"; whether it shows only when nobody asks for long cannot be told: {outcome.why}"
         return outcome.passed
 
     def goes_on(self, outcome, at):

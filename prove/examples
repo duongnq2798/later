@@ -3,6 +3,7 @@
 # virtax's pool each takes. On a server where ./try has been, which leaves the
 # machine node-10.8.0:
 #   prove/examples [haproxy] [node] [vault]
+export LAB=${LAB:-$HOME/later-virtax}
 . "$(dirname "$0")/lib.sh"
 work=$(mktemp -d)
 trap 'tidy; rm -rf "$work"' EXIT

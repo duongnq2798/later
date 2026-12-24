@@ -1,6 +1,6 @@
 HAProxy keeps the date of a counter in 32 bits of milliseconds, and reads its age
 as a signed number: 2^31 ms after the last visitor an old counter looks new, and
-the visitors of its last second are taken for millions in a second.
+the visitors of the second before its last are taken for millions in a second.
 
 This is the change that was proposed on HAProxy's list on 14 December 2026, as
 "[PATCH v2] BUG/MEDIUM: freq_ctr: fix signed overflow of remain after 24.8 days of

@@ -1,9 +1,9 @@
 #!/bin/bash
 # Group real: whether `later find` names the seconds in which two programs begin to
-# fail that people run today, as their makers' images are. Both cut the time to 32
+# fail that people run today, as their published images are. Both cut the time to 32
 # bits of milliseconds, and compare two such times in a way that fails when they run
-# over. A program that is built here with the one place changed is well, and
-# so is one that is built here as it is no more than that.
+# over. One that is built here with that one place changed is well, and one that is
+# built here as it is fails too.
 #   prove/real OUT
 # $VMM is the vmm in place, with the patches; the originals run on virtax's own. It
 # needs docker to build the two.
@@ -140,7 +140,7 @@ wait "${seeks[@]}" || true
 
 # Only in the week before 2^32 ms of uptime, by the program's own clock, which
 # the kernel sets anew at each tick.
-declare -A truth=([freeunit]='[3690167.2, 3690168.3]')
+declare -A truth=([freeunit]='[3690167.2, 3690167.4]')
 # Nobody has come since the machine was copied from which the last good point is, and
 # that point still has when it was: HAProxy counts from a second in which there was a
 # visitor, and that second has to be over too. The last came 0.7 s before the note.
