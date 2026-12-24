@@ -1,0 +1,40 @@
+# Makes the film with its voice and music out of film/remotion, which has the
+# recording, the sounds and the pages in it.
+name: cut
+on:
+  push:
+    branches: [wip-film]
+    paths: ['film/remotion/**', .github/workflows/cut.yml]
+permissions:
+  contents: read
+jobs:
+  cut:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+        working-directory: film/remotion
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: sudo apt-get install -y -q ffmpeg libnss3 libatk-bridge2.0-0t64 libgbm1 libasound2t64 libxkbcommon0 libxcomposite1 libxdamage1 libxrandr2 libcups2t64 libpango-1.0-0 libcairo2 > /dev/null
+      - run: npm ci --no-audit --no-fund
+      - run: npx tsc -p .
+      - run: npx remotion render Film out/raw.mp4 --crf 17 --concurrency 4 --log warn
+      # To the loudness that the web is used to, by one even gain, and so that
+      # it plays before it is fetched whole.
+      - run: |
+          heard() { ffmpeg -hide_banner -i "$1" -af ebur128=peak=true -f null - 2>&1 | awk '/^ +I:/ {i = $2} /Peak:/ {p = $2} END {print i, p}'; }
+          read -r loud peak < <(heard out/raw.mp4)
+          gain=$(python3 -c "print(round(min(-16 - $loud, -1.2 - $peak), 2))")
+          ffmpeg -hide_banner -loglevel error -i out/raw.mp4 -c:v copy -af "volume=${gain}dB" -c:a aac -b:a 192k -movflags +faststart out/later.mp4
+          echo "it was $loud LUFS with a peak of $peak, and is now $(heard out/later.mp4)"
+          ffprobe -hide_banner -v error -show_entries format=duration,size:stream=codec_name,width,height,r_frame_rate out/later.mp4
+          rm out/raw.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cut
+          path: film/remotion/out

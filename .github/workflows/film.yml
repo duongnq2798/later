@@ -1,8 +1,10 @@
-# Plays the scenes of film/ on a fresh server, and makes a film of them.
+# Plays the scenes of film/ on a fresh server, writes down all that stood on the
+# terminal, and makes a first film of it. cut.yml makes the one with a voice.
 name: film
 on:
   push:
     branches: [wip-film]
+    paths: [film/record, film/scenes.json, film/faults, film/login, film/render]
 permissions:
   contents: read
 jobs:
