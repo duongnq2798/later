@@ -1,0 +1,29 @@
+name: itself
+on:
+  push:
+    branches: [wip-itself]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  itself:
+    strategy:
+      fail-fast: false
+      matrix:
+        round: [1, 2]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    env:
+      POOL: 80GiB
+      VIRTAX_VERSION: 0.1.19
+      ROUND: ${{ matrix.round }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: virtax-vmm, path: /home/runner/out, run-id: 51325206173, github-token: "${{ github.token }}"}
+      - run: chmod +x ~/out/*; bash prove/on-ci itself "$ROUND" /home/runner/out/virtax-vmm
+      - if: failure()
+        run: sudo journalctl --no-pager -n 60 -u virtax-worker
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: "itself-${{ matrix.round }}", path: out}
