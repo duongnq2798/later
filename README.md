@@ -29,6 +29,11 @@ It is for whoever runs a service on virtax for longer than they can test it. `./
 place. After that it takes one command and a check: a line of shell that asks the service whether it is well. The service
 and its kernel are not changed.
 
+<div align="center">
+<a href="https://duongnq2798.github.io/later/"><img src="docs/film.jpg" width="760" alt="A still of the film, with a play button: later finds that HAProxy 3.5.1 begins to fail 24 days, 20 hours and 31 minutes ahead, in 3 of 3 tries, while the original has answered 2,386 requests so far, every one."></a>
+<br><em>The film: 2 min 25 s, with sound and captions. A real run, recorded on a GitHub runner.</em>
+</div>
+
 ## The problem
 
 This is Docker's official image of HAProxy 3.5.1, limited to 100 new sessions a second (`rate-limit sessions`). Three
@@ -290,4 +295,5 @@ python3 -m unittest discover -s tests
 
 virtax itself is boxd's, and is changed only by the six [patches](patches). The patches, and the `virtax-vmm` built from
 them, are under virtax's own terms, the [PolyForm Noncommercial License with its Small Company
-Exception](patches/LICENSE). All else is under the [Apache License 2.0](LICENSE).
+Exception](patches/LICENSE). All else is under the [Apache License 2.0](LICENSE). The film is made
+with Remotion, and its voice and music by ElevenLabs.
