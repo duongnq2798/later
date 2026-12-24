@@ -62,19 +62,26 @@ def real(at):
 class Track:
     """The line of time under a find: where it has asked, and between which two of these it goes on."""
     ROW = re.compile(r"\+(\S+) +\d+ s +\d{4}-\d\d-\d\d \d\d:\d\d:\d\d +(passed|FAILED)")
+    ANSWER = re.compile(r"The check begins to fail between \+(\S+) and \+(\S+),")
     SECONDS = {"d": 86400, "h": 3600, "m": 60, "s": 1}
 
     def __init__(self, days):
         self.end, self.passed, self.failed, self.seen = days * 86400, {0.0: "0"}, {}, 0
-        self.window = (0.0, self.end)
+        self.window, self.answered = (0.0, self.end), False
 
     def take(self, lines):
         """Only the last line may still be on its way."""
         for line in lines[self.seen:-1]:
             if told := self.ROW.match(line):
-                at = sum(float(many) * self.SECONDS[unit] for many, unit in re.findall(r"([\d.]+)([dhms])", told[1]))
-                (self.passed if told[2] == "passed" else self.failed)[at] = told[1]
+                (self.passed if told[2] == "passed" else self.failed)[self.at(told[1])] = told[1]
+            # A row has when its check was begun, and the answer also when it had failed.
+            if told := self.ANSWER.match(line):
+                self.passed, self.failed = ({self.at(end): end} for end in told.groups())
+                self.answered = True
         self.seen = max(self.seen, len(lines) - 1)
+
+    def at(self, words):
+        return sum(float(many) * self.SECONDS[unit] for many, unit in re.findall(r"([\d.]+)([dhms])", words))
 
     def ends(self):
         """The last that passed before the first that failed, and that one, if there is one."""
@@ -107,7 +114,8 @@ class Track:
         if bad is None:
             draw.text((begins, AXIS - 82), f"{self.end // 86400} days ahead: does it ever fail?", font=plain, fill=TEXT)
         else:
-            draw.text((begins, AXIS - 82), f"it begins to fail within these {wide(bad - good)}", font=plain, fill=SPEED)
+            words = "it begins to fail within these" if self.answered else "the search is down to"
+            draw.text((begins, AXIS - 82), f"{words} {wide(bad - good)}", font=plain, fill=SPEED)
             draw.text((x(good), AXIS + 34), f"+{self.passed[good]}", font=small, fill=GOOD, anchor="mt")
             draw.text((x(bad), AXIS + 34), f"+{self.failed[bad]}", font=small, fill=BAD, anchor="mt")
 

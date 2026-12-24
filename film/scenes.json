@@ -1,5 +1,5 @@
 [
-  {"say": "This is Docker's official image of HAProxy 3.5.1, told to let in no more than 100 new sessions a second. The line above asks it ten times a second, all through the film.", "run": "vx machine list", "hold": 6, "within": 1},
+  {"say": "Some faults show only after weeks. HAProxy 3.5.1 has one when it limits new sessions. This is Docker's image of it, so limited. The line above asks it ten times a second, all through the film.", "run": "vx machine list", "hold": 6, "within": 1},
   {"say": "The check that we give to later: are three visitors answered, asked from inside the machine?", "run": "echo \"$visits\"", "hold": 3, "within": 1},
   {"say": "What if then nobody comes for 26 days? later forks the running machine, and only the forks skip time: whenever one sleeps, the vmm moves its TSC, its timers and KVM's clock on together.", "run": "./later find haproxy --until 26d --ask \"$visits\"", "hold": 13, "within": 38, "exit": 1, "days": 26},
   {"say": "24.86 days are 2^31 ms. The cause was reported on HAProxy's list this month, and with the change proposed there all is well. FreeUnit 1.37.3 stops too, from day 42.7 on: of that we found no report.", "run": "./later fork haproxy-mended --to 25d --ask \"$visits\"", "hold": 8, "within": 6},
