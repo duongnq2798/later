@@ -37,7 +37,7 @@ def one_answer():
     asked = now()
     try:
         with urllib.request.urlopen(f"http://{address}:8080/", timeout=5) as answer:
-            return {"t": asked, "ok": answer.read() == b"ok\n", "took_s": round(now() - asked, 3)}
+            return {"t": asked, "ok": answer.read().strip() == b"ok", "took_s": round(now() - asked, 3)}
     except OSError as why:
         return {"t": asked, "ok": False, "why": str(why)}
 

@@ -27,12 +27,30 @@ jobs:
           made=$(machine vault "$disk" --cpus 1 --memory 512M --net "eth0=$(network vault)" \
               --env VAULT_DEV_ROOT_TOKEN_ID=root --env VAULT_ADDR=http://127.0.0.1:8200)
           soon 60 "vault" inside "$made" vault status
+      - name: HAProxy as it comes, and with the change that was proposed
+        run: |
+          . prove/lib.sh
+          mkdir -p "$LAB/built"
+          prove/mended/build "$LAB/built"
+          disk=$(image haproxy:3.5.1-alpine)
+          net=$(network haproxy)
+          for one in haproxy haproxy-mended; do
+              [ "$one" = haproxy ] && run=haproxy || run='until /tmp/haproxy -v; do sleep 0.2; done > /dev/null; exec /tmp/haproxy'
+              made=$(machine "$one" "$disk" --cpus 1 --memory 256M --net "eth0=$net" -- sh -c "
+          printf '%s\n' defaults ' mode http' ' timeout client 5s' ' timeout server 5s' ' timeout connect 5s' \
+              'frontend web' ' bind :8080' ' rate-limit sessions 100' \
+              ' http-request return status 200 content-type text/plain string ok' > /tmp/haproxy.cfg
+          $run -f /tmp/haproxy.cfg")
+              [ "$one" = haproxy ] || vx machine fs write "$made" /tmp/haproxy --input "$LAB/built/haproxy-mended" --mode 755
+              soon 60 "$one" inside "$made" wget -T 2 -qO- 127.0.0.1:8080
+          done
       - name: Play the scenes
         run: |
           . "$LAB/env"
           . prove/lib.sh
-          export check PROGRAMS=$(ls -d "$PWD"/.target/vmm-* | head -1)
-          address=$(vx machine get "$(id_of node-10.8.0)" --json | python3 -c '
+          export visits='for i in 1 2 3; do wget -T 2 -qO- 127.0.0.1:8080 || exit; sleep 0.7; done'
+          export PROGRAMS=$(ls -d "$PWD"/.target/vmm-* | head -1)
+          address=$(vx machine get "$(id_of haproxy)" --json | python3 -c '
           import json, sys
           print(*(one["address"] for one in json.load(sys.stdin)["shape"]["devices"] if one["kind"] == "net"))')
           film/record out/film "$address"

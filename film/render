@@ -194,8 +194,8 @@ def frame(base, at, fast, track):
         track.move()
         track.draw(draw)
     many, none = bisect.bisect_right(asked_at, at), bisect.bisect_right(failed_at, at)
-    draw.text((LEFT, 22), "the original, node-10.8.0:", font=small, fill=DIM)
-    draw.text((LEFT + 372, 22), f"asked {many:,} times, answered {many - none:,}", font=small, fill=BAD if none else GOOD)
+    draw.text((LEFT, 22), "the original, haproxy:", font=small, fill=DIM)
+    draw.text((LEFT + 316, 22), f"asked {many:,} times, answered {many - none:,}", font=small, fill=BAD if none else GOOD)
     clock = f"real time {int(at) // 60}:{int(at) % 60:02d}"
     x = WIDE - LEFT - 250
     draw.text((x, 22), clock, font=small, fill=DIM)
