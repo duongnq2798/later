@@ -139,7 +139,9 @@ in the median and 0.11 ms in 99 of 100 hops](results/trials.md#how-long-the-proc
   it.
 
 To read the code, begin with `skip/rules.rs` in [patch 3](patches/0003-Skip-a-running-machine-s-idle-time.patch), which
-decides all of it and knows nothing of KVM. Time is skipped in two ways:
+decides all of it and knows nothing of KVM. [docs/hop.md](docs/hop.md) goes through what can come during a hop, such as
+a wake-up between "asleep" and "held", says why it is not lost, and which of it no check covers. Time is skipped in two
+ways:
 
 - **Exactly** is from timer to timer, some ten in a second of an idle service. None goes off early, and none is passed
   over. Idle Postgres and Node went at least 447 times as fast as real time.
@@ -253,7 +255,8 @@ slowest 1% at most 3.5 ms later.
 <details><summary>Smaller limits</summary>
 
 - While time is skipped, waiting for something outside the machine can time out: a name that is looked up, or one of
-  virtax's host services.
+  virtax's host services. So can waiting for a page of the machine's memory that its host still has to read in, where
+  KVM tells the guest of it: only what the disks owe is known.
 - A fork that is restarted is back at today's date. Its CMOS clock and `/dev/ptp0` show the host's time all along, so a
   program that sets the date by one of them takes it back to today.
 - Capturing a machine moves its clock by up to 41 ms, and its slowest answer then took up to 159 ms. That is so with

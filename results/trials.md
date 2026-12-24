@@ -12,7 +12,7 @@ three more.
 |---|---|---|---|
 | 2.4 and 2.8 | in steps, the last two hours exactly | passed | [1](https://github.com/duongnq2798/later/actions/runs/51462200041) |
 | 3.0 | the same | passed | [2](https://github.com/duongnq2798/later/actions/runs/51465602133) |
-| 3.5.1 | the same | `wget: download timed out` | the first |
+| 3.2, 3.4, 3.5.1 and 3.6-dev | the same | `wget: download timed out` | the first |
 | 2.4 | exactly, in 2,644 s | `wget: download timed out` | [3](https://github.com/duongnq2798/later/actions/runs/51475691832) |
 | 2.8 | exactly, in 3,115 s | `wget: download timed out` | the third |
 | 3.0 | exactly, in 2,825 s | `wget: download timed out` | the third |
