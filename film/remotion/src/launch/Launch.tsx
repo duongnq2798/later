@@ -68,8 +68,8 @@ const Before = () => {
             <Piece key={i} at={T.visitors + i * 0.5} until={T.alone - 0.1} blur={8}>
               <div style={{display: "flex", alignItems: "center", gap: 14, padding: "15px 26px", borderRadius: 99, background: "rgba(23,21,15,.92)"}}>
                 <span style={{width: 13, height: 13, borderRadius: 9, background: GREEN, boxShadow: `0 0 16px ${GREEN}`}} />
-                <Small>{`visitor ${i + 1}`}</Small>
-                <Small colour={GREEN}>200</Small>
+                <Small size={29}>{`visitor ${i + 1}`}</Small>
+                <Small size={29} colour={GREEN}>200</Small>
               </div>
             </Piece>
           ))}
@@ -90,12 +90,12 @@ const Dead = () => {
   const shake = Math.exp(-(now - T.dead) * 9) * Math.sin((now - T.dead) * 90) * 14;
   return (
     <div style={{position: "absolute", inset: 0, translate: `${shake}px ${shake * 0.6}px`}}>
-      <At x={1010} y={236}><Words text={"Now it answers\n*nobody."} at={T.dead + 0.03} until={T.wait} size={122} mark={RED} step={0.05} /></At>
+      <At x={1010} y={236}><Words text={"Now it answers\n*nobody."} at={T.dead + 0.03} until={T.wait} size={112} mark={RED} step={0.05} /></At>
       <At x={1016} y={530}>
-        <Piece at={T.dead + 0.9} until={T.wait}><Small colour={RED} size={32}>wget: download timed out</Small></Piece>
+        <Piece at={T.dead + 0.9} until={T.wait}><Small colour={RED} size={40}>wget: download timed out</Small></Piece>
         <Piece at={T.dead + 0.04} until={T.wait} style={{marginTop: 44}} blur={6}><Count days={FAILS} colour={PAPER} size={104} /></Piece>
         <Piece at={T.dead + 1.25} until={T.wait} style={{marginTop: 30}}>
-          <Small style={{opacity: 0.72, lineHeight: 1.55}}>without a visitor. HAProxy 3.5.1,<br />official image, rate-limit sessions</Small>
+          <Small size={33} style={{opacity: 0.8, lineHeight: 1.5}}>without a visitor. HAProxy 3.5.1,<br />official image, rate-limit sessions</Small>
         </Piece>
       </At>
     </div>
@@ -151,10 +151,10 @@ const Terminal = () => {
     <AbsoluteFill style={{perspective: 2200, opacity: Math.min(1, come * 1.6) * (1 - gone), filter: `blur(${(1 - come) * 24 + gone * 26}px)`}}>
       <div style={{position: "absolute", left: 190, top: 120, width: 1540, height: 830, borderRadius: 26, overflow: "hidden", background: "linear-gradient(160deg, rgba(26,24,20,.94), rgba(13,12,11,.97))",
         border: "1.5px solid rgba(255,240,210,.17)", boxShadow: "0 80px 160px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.12)", transformOrigin: `${22 + 28 * typing}% ${88 + 12 * typing}%`,
-        transform: `translateY(${(1 - come) * 260}px) rotateX(${(1 - come) * 26 + 7 - 7 * typing}deg) rotateY(${-13 + 13 * typing}deg) scale(${1.42 - 0.42 * typing + last * 0.16})`}}>
+        transform: `translateY(${(1 - come) * 260}px) rotateX(${(1 - come) * 26 + 7 - 7 * typing}deg) rotateY(${-13 + 13 * typing}deg) scale(${1.42 - 0.42 * typing + last * 0.11 + 0.05 * go(now, T.run + 1.5, T.failed, 0, 1, Easing.linear)})`}}>
         <div style={{height: 62, display: "flex", alignItems: "center", padding: "0 30px", gap: 12, borderBottom: "1px solid rgba(255,240,210,.1)"}}>
           {[0, 1, 2].map((i) => <span key={i} style={{width: 14, height: 14, borderRadius: 9, background: "rgba(255,240,210,.2)"}} />)}
-          <Small size={22} style={{marginLeft: "auto", color: AMBER, opacity: go(now, T.run + 1.5, T.run + 1.9)}}>{`a real recording, ${speed}× faster`}</Small>
+          <Small size={27} style={{marginLeft: "auto", color: AMBER, opacity: go(now, T.run + 1.5, T.run + 1.9)}}>{`a real recording, ${speed}× faster`}</Small>
         </div>
         <div style={{padding: "26px 38px", fontFamily: MONO, fontSize: 36, color: PAPER, whiteSpace: "pre"}}>
           <div style={{lineHeight: "46px", marginBottom: 18}}>
@@ -242,9 +242,9 @@ const Closer = () => {
         })}
         <rect x={960 - half + 17} width={half * 2 - 34} y={734} height={8} fill={AMBER} opacity={0.95} />
       </svg>
-      <At x={340} y={830} center><Small colour={GREEN} size={30} style={{opacity: go(now, T.closer + 0.2, T.closer + 0.5)}}>{`${done ? verdict[1] : `+${spoken(all[n].good, all[n].ill - all[n].good < 600)}`}`}<br />passed</Small></At>
-      <At x={1580} y={830} center><Small colour={RED} size={30} style={{opacity: go(now, T.closer + 0.2, T.closer + 0.5)}}>{`${done ? verdict[2] : `+${spoken(all[n].ill, all[n].ill - all[n].good < 600)}`}`}<br />FAILED</Small></At>
-      <At x={960} y={948} center><Piece at={T.closer + 0.35 + all.length * each} until={T.serves}><Small size={34} colour={AMBER}>{`${verdict[3]} tries, found in under four minutes`}</Small></Piece></At>
+      <At x={340} y={830} center><Small colour={GREEN} size={35} style={{opacity: go(now, T.closer + 0.2, T.closer + 0.5)}}>{`${done ? verdict[1] : `+${spoken(all[n].good, all[n].ill - all[n].good < 600)}`}`}<br />passed</Small></At>
+      <At x={1580} y={830} center><Small colour={RED} size={35} style={{opacity: go(now, T.closer + 0.2, T.closer + 0.5)}}>{`${done ? verdict[2] : `+${spoken(all[n].ill, all[n].ill - all[n].good < 600)}`}`}<br />FAILED</Small></At>
+      <At x={960} y={948} center><Piece at={T.closer + 0.35 + all.length * each} until={T.serves}><Small size={42} colour={AMBER}>{`${verdict[3]} tries, found in under four minutes`}</Small></Piece></At>
     </AbsoluteFill>
   );
 };
@@ -258,7 +258,7 @@ const Serves = () => {
       <At x={1014} y={560}>
         <Piece at={T.serves + 0.35} until={T.found}>
           <div style={{fontFamily: FACE, fontSize: 158, fontWeight: 500, letterSpacing: "-0.045em", color: INK, lineHeight: 1, fontVariantNumeric: "tabular-nums"}}>{n.toLocaleString("en")}</div>
-          <Small colour={INK} size={29} style={{marginTop: 14, lineHeight: 1.5}}>requests during the recording,<br />every one answered</Small>
+          <Small colour={INK} size={37} style={{marginTop: 14, lineHeight: 1.5}}>requests during the recording,<br />every one answered</Small>
         </Piece>
       </At>
     </>
@@ -266,9 +266,9 @@ const Serves = () => {
 };
 
 const FOUND = [
-  ["HAProxy 3.5.1", "24.9", "stops answering, if nobody has come since", RED],
-  ["FreeUnit 1.37.3", "42.7", "stops answering, with a week's idle_timeout", RED],
-  ["Vault 2.2", "32", "ends a login, as its manual says", AMBER],
+  ["HAProxy 3.5.1", "24.9", "stops answering, when nobody\nhas come for that long", RED],
+  ["FreeUnit 1.37.3", "42.7", "stops answering for a week, with\nno spare process and a long idle_timeout", RED],
+  ["Vault 2.2", "32", "ends a login that is still renewed,\nas its manual says", AMBER],
 ] as const;
 const Found = () => {
   const each = (T.same - T.found) / 3;
@@ -284,7 +284,7 @@ const Found = () => {
                 <div style={{fontFamily: FACE, fontWeight: 500, letterSpacing: "-0.055em", fontSize: 300, lineHeight: 0.98, color: colour, whiteSpace: "nowrap"}}><span style={{fontSize: "0.4em", letterSpacing: "-0.03em"}}>day </span>{day}</div>
               </Piece>
             </At>
-            <At x={136} y={700}><Piece at={at + 0.2} until={at + each}><Small size={30}>{what}</Small></Piece></At>
+            <At x={136} y={700}><Piece at={at + 0.2} until={at + each}><Small size={38} style={{whiteSpace: "pre", lineHeight: 1.42}}>{what}</Small></Piece></At>
           </div>
         );
       })}
@@ -298,7 +298,7 @@ const Same = () => (
       <At key={text} x={130} y={250 + i * 140}><Words text={text} at={T.same + 0.03 + i * 0.5} until={T.end} size={124} colour={INK} /></At>
     ))}
     <At x={136} y={760}><Words text={"Only the waiting is gone."} at={T.same + 2} until={T.end} size={66} colour={INK} /></At>
-    <At x={138} y={862}><Piece at={T.same + 2.5} until={T.end}><Small colour={INK} size={26} style={{opacity: 0.75}}>changed: one program of virtax on the host, virtax-vmm</Small></Piece></At>
+    <At x={138} y={862}><Piece at={T.same + 2.5} until={T.end}><Small colour={INK} size={32} style={{opacity: 0.8}}>changed: one program of virtax on the host, virtax-vmm</Small></Piece></At>
   </>
 );
 
@@ -312,7 +312,7 @@ const End = () => {
       <div style={{marginTop: 150, fontFamily: FACE, fontWeight: 600, fontSize: 290, color: PAPER, letterSpacing: `${-0.055 + (1 - x) * 0.1}em`, lineHeight: 1, filter: `blur(${(1 - x) * 24}px)`, opacity: Math.min(1, x * 1.6)}}>later</div>
       <Words text="See your service fail weeks from now, in minutes." at={T.end + 0.45} until={T.over + 1} size={58} step={0.05} style={{marginTop: 26}} />
       <Piece at={T.end + 1.15} until={T.over + 1} style={{position: "absolute", bottom: 82}}>
-        <Small size={32}>github.com/duongnq2798/later</Small>
+        <Small size={42}>github.com/duongnq2798/later</Small>
       </Piece>
     </AbsoluteFill>
   );
