@@ -56,7 +56,7 @@ int cell(float x) { return clamp(int(floor(x / S + .5)), 0, count - 1); }
 float map(vec3 p) {
   int i = cell(p.x);
   float x = p.x - float(i) * S;
-  vec3 q = abs(vec3(x, p.y - HALF.y - (up[i] - 1.) * 1.7, p.z)) - HALF + R;
+  vec3 q = abs(vec3(x, p.y - HALF.y - (up[i] - 1.) * 2.0, p.z)) - HALF + R;
   float d = length(max(q, 0.)) + min(max(q.x, max(q.y, q.z)), 0.) - R;
   // What stands in the next cell may be nearer than what stands in this one.
   if (count > 1) d = min(d, max(S * .5 - abs(x), 0.) + S * .5 - HALF.x);
@@ -125,7 +125,7 @@ vec3 lamps(vec3 p, vec3 n) {
   vec3 all = vec3(0.);
   int i = cell(p.x);
   for (int k = max(0, i - 1); k <= min(count - 1, i + 1); k++) {
-    vec3 to = vec3(float(k) * S - .34, 1.36 + (up[k] - 1.) * 1.7, HALF.z + .10) - p;
+    vec3 to = vec3(float(k) * S - .34, 1.36 + (up[k] - 1.) * 2.0, HALF.z + .10) - p;
     float d2 = dot(to, to);
     all += lamp[k] * max(dot(n, to) / sqrt(d2), 0.) * step(.5, up[k]) / (1. + 5. * d2);
   }
@@ -153,7 +153,7 @@ vec3 look(vec3 o, vec3 d, float noise) {
   if (hit > 0. && hit < ground) {
     vec3 p = o + d * hit, n = normal(p), base = vec3(.030, .030, .034);
     int i = cell(p.x);
-    vec3 q = vec3(p.x - float(i) * S, p.y - (up[i] - 1.) * 1.7, p.z);
+    vec3 q = vec3(p.x - float(i) * S, p.y - (up[i] - 1.) * 2.0, p.z);
     float glow = 0.;
     if (n.z > .9) {
       // What is on its front: a light, and below it the slits for the air.

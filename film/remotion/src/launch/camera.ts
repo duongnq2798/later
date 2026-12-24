@@ -37,11 +37,11 @@ export const bright = (now: number) => {
 
 /** How many days go by in a second, and what part of them is one light. */
 const pace = (now: number) => Math.max(0, (alone(now + 0.02) - alone(now - 0.02)) / 0.04);
-const oneLight = (now: number) => go(pace(now), 1.1, 2.6, 0, 1, (x) => x * x * (3 - 2 * x));
-/** The shadow goes with the hour, but for its haste: three rounds a second can be
+const oneLight = (now: number) => go(pace(now), 0.25, 1, 0, 1, (x) => x * x * (3 - 2 * x));
+/** The shadow goes with the hour, but for its haste: two and a half rounds a second can be
  * followed, and fifteen cannot. */
 const START = 0.34;
-const rounds = (now: number) => Math.min(pace(now), 1.4 + Math.max(0, now - 5.4) * 0.6);
+const rounds = (now: number) => Math.min(pace(now), 1.4 + Math.max(0, now - 5.4) * 0.45);
 const hands = (() => {
   const all = [START];
   for (let i = 0; i < (T.dead - T.alone) * 240; i++) all.push(all[i] + rounds(T.alone + i / 240) / 240);
@@ -67,7 +67,7 @@ export const world = (now: number): World => {
     where = mix(near, far, go(now, T.alone - 0.4, T.dead + 0.9, 0, 1, (x) => x * x * (3 - 2 * x)));
     // The hour is a quarter past eight in the morning.
     day = START + go(now, 0, T.alone, -0.035, 0, (x) => x) + alone(now);
-    // Days that go by faster than about two a second are not shown one by one:
+    // Days that go by faster than one a second are not shown one by one:
     // that would flash. The light stays as it is then, and the shadow turns.
     whole = oneLight(now);
     swept = (pace(now) / 60) * (1 - whole);
@@ -107,19 +107,21 @@ export const world = (now: number): World => {
     light = go(now, T.serves, T.serves + 0.35, 1.7, 1);
     lamp = [times(OK, 1.1 + 0.7 * Math.max(0, Math.cos((now - T.serves) * Math.PI * 4)) ** 6)];
   } else if (now < T.same) {
-    count = 3;
-    const each = (T.same - T.found) / 3;
-    const n = Math.min(2, Math.floor((now - T.found) / each));
+    count = 2;
+    const each = (T.same - T.found) / 2;
+    const n = Math.min(1, Math.floor((now - T.found) / each));
     const part = (now - T.found) / each - n;
     day = 0.752;
     spread = 0.004;
-    names = ["haproxy", "freeunit", "vault"];
-    up = [0, 1, 2].map((i) => (i === n ? (n ? go(part, 0.02, 0.5) : 1) : i === n - 1 ? 1 - go(part, 0, 0.3, 0, 1, IN) : 0));
-    lamp = [BAD, BAD, OURS].map((one, i) => times(one as [number, number, number], i === n ? 1.9 : 0));
+    names = ["freeunit", "vault"];
+    // The one before goes down with its lamp on, before the camera leaves it.
+    up = [n ? 0 : 1 - go(part, 0.85, 1, 0, 1, IN), n ? go(part, 0.02, 0.4) : 0];
+    lamp = [BAD, OURS].map((one, i) => times(one as [number, number, number], i === n ? 1.9 : 0));
     const to = (i: number) => place([i * SPACE - 0.95 + 0.0, 0.7, 4.5], [i * SPACE - 1.15, 0.9, 0], 34);
+    const near = (one: Place, x: number): Place => ({...one, eye: [one.eye[0] + x * 0.10, one.eye[1], one.eye[2] - x * 0.12]});
     where = to(n);
-    if (n) where = mix(to(n - 1), to(n), go(part, -0.02, 0.42));
-    where = {...where, eye: [where.eye[0] + part * 0.10, where.eye[1], where.eye[2] - part * 0.12]};
+    if (n) where = mix(near(to(0), 1), to(1), go(part, 0, 0.36, 0, 1, BOTH));
+    where = near(where, part);
   } else if (now < T.end) {
     const x = go(now, T.same, T.end, 0, 1, (y) => y);
     where = mix(place([-1.75, 7.2, 1.5], [-1.75, 0, 0.35], 34), place([-1.45, 5.9, 3.6], [-1.5, 0.2, 0.3], 34), x);

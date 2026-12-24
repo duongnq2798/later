@@ -88,12 +88,17 @@ for i in range(1, 26):  # a copy comes out of the ground
 put(whoosh(0.9, 400, 4000), 20.0, 0.16)
 for i in range(46):  # typing
     put(tick(3200 + rng.integers(-500, 500), 0.03), 20.87 + i * 0.0228 + rng.uniform(0, 0.006), 0.05, rng.uniform(-0.2, 0.2))
-put(hit(1.0, 55), 26.5, 0.30)
+put(hit(1.6, 45), 26.5, 0.60)
+put(note(311, 0.8), 26.5, 0.30)  # two notes too near to each other
+put(note(330, 0.8), 26.5, 0.30)
 put(whoosh(0.7, 400, 5000), 27.05, 0.16)
-for i in range(12):  # half of it, and half of that
-    put(note(330 * 2 ** (i / 12), 0.22), 27.75 + i * 0.21, 0.07, -0.25 if i % 2 else 0.25)
+at = 27.75
+for i in range(15):  # half of it, and half of that, each sooner, as in Launch.tsx
+    put(note(330 * 2 ** (i / 12), 0.22), at, 0.09, -0.25 if i % 2 else 0.25)
+    at += 0.2 - 0.13 * i / 14
+put(note(330 * 2 ** (15 / 12), 0.9), at, 0.18)
 put(whoosh(0.8, 300, 5000), 30.95, 0.18)
-for at in (34.5, 34.5 + 4 / 3, 34.5 + 8 / 3):
+for at in (34.5, 36.5):
     put(whoosh(0.5, 500, 6000, 0.5), at - 0.24, 0.13)
 put(whoosh(0.7, 400, 5000), 38.0, 0.15)
 put(hit(2.6, 36), 42.5, 0.42)
