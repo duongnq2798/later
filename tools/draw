@@ -1,0 +1,579 @@
+#!/usr/bin/env python3
+"""Draws the pictures of README.md and docs/, each once for a light and once for a
+dark page, into docs/diagrams/. What a picture says stands in this file and nowhere else.
+
+    tools/draw          writes them
+    tools/draw --check  only looks, and fails when another picture lies there
+
+It needs only Python's standard library. The letters are those of the reader's own
+system, as on the rest of the page, so each word is held against the room that it
+has in a wide one: a picture whose words might not fit is not drawn.
+"""
+
+import pathlib
+import sys
+from xml.sax.saxutils import escape, quoteattr
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+OUT = ROOT / "docs" / "diagrams"
+WIDE = 960
+
+# The colours of the film. `new` is what this repository adds, and time that is skipped.
+LIGHT = dict(paper="#ffffff", frame="#d5dae1", ink="#1b1f27", dim="#57606c", line="#7b8492", box="#f5f6f8", edge="#b4bbc6",
+             zone="#fafbfc", new="#8a5a00", new_box="#fff5da", new_wash="#fdedbf", good="#1a7238", good_box="#e5f5ea",
+             bad="#c0262e", bad_box="#fdebea")
+DARK = dict(paper="#101216", frame="#2c333e", ink="#e6e6e6", dim="#a3abb8", line="#7d8695", box="#1b1f27", edge="#4a5362",
+            zone="#14171d", new="#ffd479", new_box="#2b2517", new_wash="#3a3018", good="#7fd18b", good_box="#16271c",
+            bad="#ff8a80", bad_box="#2e1a1b")
+
+SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif"
+MONO = "ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace"
+# How wide a letter of each is, in shares of its height: more than in the fonts named above.
+ROOM = {"sans": 0.545, "bold": 0.585, "mono": 0.605, "monobold": 0.605}
+
+
+def n(value):
+    return f"{value:.2f}".rstrip("0").rstrip(".")
+
+
+def width(words, size, face):
+    return len(words) * size * ROOM[face]
+
+
+class Picture:
+    """What is painted, in layers: later ones lie over earlier ones."""
+
+    LAYERS = ["under", "zones", "lines", "words", "boxes", "over"]
+
+    def __init__(self, name, high, title, tells):
+        self.name, self.high, self.title, self.tells = name, high, title, tells
+        self.layers = {layer: [] for layer in self.LAYERS}
+
+    def put(self, layer, item):
+        self.layers[layer].append(item)
+
+    def text(self, x, y, words, size=13, face="sans", fill="ink", anchor="start", layer="over", room=None):
+        """`room` is how wide the words may be."""
+        wide = width(words, size, face)
+        if room is not None and wide > room:
+            sys.exit(f"{self.name}: '{words}' needs {wide:.0f} and has {room:.0f}")
+        begins = x - wide * {"start": 0, "middle": 0.5, "end": 1}[anchor]
+        if begins < 8 or begins + wide > WIDE - 8:
+            sys.exit(f"{self.name}: '{words}' goes over the edge, from {begins:.0f} to {begins + wide:.0f}")
+        weight = ' font-weight="600"' if "bold" in face else ""
+        family = "m" if "mono" in face else "s"
+        where = "" if anchor == "start" else f' text-anchor="{anchor}"'
+        self.put(layer, f'<text class="{family}" x="{n(x)}" y="{n(y)}" font-size="{n(size)}" fill="{{{fill}}}"{weight}{where}>'
+                        f"{self.safe(words)}</text>")
+
+    @staticmethod
+    def safe(words):
+        return escape(words).replace("{", "{{").replace("}", "}}")
+
+    def rect(self, x, y, wide, high, fill="box", stroke=None, layer="boxes", round=6, dash=None, opacity=None, thick=1):
+        more = f' stroke="{{{stroke}}}" stroke-width="{n(thick)}"' if stroke else ""
+        more += f' stroke-dasharray="{dash}"' if dash else ""
+        more += f' opacity="{opacity}"' if opacity else ""
+        self.put(layer, f'<rect x="{n(x)}" y="{n(y)}" width="{n(wide)}" height="{n(high)}" rx="{round}" fill="{{{fill}}}"{more}/>')
+
+    def shape(self, path, fill="none", stroke=None, layer="under", thick=1, opacity=None, dash=None):
+        fill = fill if fill == "none" else f"{{{fill}}}"
+        more = f' stroke="{{{stroke}}}" stroke-width="{n(thick)}"' if stroke else ""
+        more += f' opacity="{opacity}"' if opacity else ""
+        more += f' stroke-dasharray="{dash}"' if dash else ""
+        self.put(layer, f'<path d="{path}" fill="{fill}"{more}/>')
+
+    def dot(self, x, y, size, fill, layer="over"):
+        self.put(layer, f'<circle cx="{n(x)}" cy="{n(y)}" r="{n(size)}" fill="{{{fill}}}" stroke="{{paper}}" stroke-width="1.5"/>')
+
+    def cross(self, x, y, size, fill, layer="over"):
+        """What failed, for who cannot tell red from green."""
+        self.dot(x, y, size + 1.5, fill, layer)
+        a = size * 0.42
+        self.put(layer, f'<path d="M{n(x - a)} {n(y - a)}L{n(x + a)} {n(y + a)}M{n(x + a)} {n(y - a)}L{n(x - a)} {n(y + a)}"'
+                        ' stroke="{paper}" stroke-width="1.6" fill="none"/>')
+
+    def box(self, x, y, wide, high, head, *lines, kind="box", size=14, mono=False, tag=None, middle=False):
+        """A box with its name, and below it lines of (face, words). `new` ones are what this repository adds."""
+        fill, stroke, ink = {"box": ("box", "edge", "ink"), "new": ("new_box", "new", "new"), "good": ("good_box", "good", "good"),
+                             "bad": ("bad_box", "bad", "bad"), "plain": ("paper", "edge", "ink")}[kind]
+        self.rect(x, y, wide, high, fill, stroke, thick=1.5 if kind != "box" and kind != "plain" else 1)
+        at, anchor = (x + wide / 2, "middle") if middle else (x + 12, "start")
+        room = wide - 18
+        self.text(at, y + 23, head, size, "monobold" if mono else "bold", ink, anchor, room=room - (width(tag, 10, "bold") + 16 if tag else 0))
+        if tag:
+            self.text(x + wide - 10, y + 21, tag, 10, "bold", "dim" if kind == "box" else ink, "end")
+        below = y + 23
+        for face, words in lines:
+            below += 18
+            self.text(at, below, words, 12, face, "dim" if face == "sans" else "ink", anchor, room=room)
+        if below > y + high - 8:
+            sys.exit(f"{self.name}: the lines of '{head}' go over its lower edge, to {below} of {y + high}")
+
+    def zone(self, x, y, wide, high, words, note="", stroke="edge", dash=None):
+        self.rect(x, y, wide, high, "zone", stroke, "zones", round=8, dash=dash)
+        self.text(x + 14, y + 22, words, 13, "bold", "dim" if stroke == "edge" else stroke, layer="zones", room=wide - 28)
+        if note:
+            self.text(x + 14 + width(words, 13, "bold") + 10, y + 22, note, 12, "sans", "dim", layer="zones",
+                      room=wide - 38 - width(words, 13, "bold"))
+
+    def arrow(self, *points, kind="line", dash=None, both=False, thick=1.5, head=True):
+        """From point to point, by right angles that are rounded."""
+        for (ax, ay), (bx, by) in zip(points, points[1:]):
+            if ax != bx and ay != by:
+                sys.exit(f"{self.name}: an arrow goes askew from {ax},{ay} to {bx},{by}")
+        path = f"M{n(points[0][0])} {n(points[0][1])}"
+        for before, corner, after in zip(points, points[1:], points[2:]):
+            (ax, ay), (cx, cy), (bx, by) = before, corner, after
+            r = min(8, max(abs(ax - cx), abs(ay - cy)) / 2, max(abs(bx - cx), abs(by - cy)) / 2)
+            sign = lambda a, b: (a > b) - (a < b)
+            path += (f"L{n(cx + r * sign(ax, cx))} {n(cy + r * sign(ay, cy))}"
+                     f"Q{n(cx)} {n(cy)} {n(cx + r * sign(bx, cx))} {n(cy + r * sign(by, cy))}")
+        path += f"L{n(points[-1][0])} {n(points[-1][1])}"
+        ends = f' marker-end="url(#{kind})"' if head else ""
+        ends += f' marker-start="url(#{kind})"' if both else ""
+        more = f' stroke-dasharray="{dash}"' if dash else ""
+        self.put("lines", f'<path d="{path}" fill="none" stroke="{{{kind}}}" stroke-width="{n(thick)}"{more}{ends}/>')
+
+    def label(self, x, y, *lines, fill="dim", anchor="middle", size=12, face="sans"):
+        """Words beside an arrow, on paper."""
+        for at, words in enumerate(lines):
+            wide = width(words, size, face)
+            begins = x - wide * {"start": 0, "middle": 0.5, "end": 1}[anchor]
+            self.rect(begins - 3, y + at * 16 - size, wide + 6, size + 5, "paper", layer="words", round=2)
+            self.text(x, y + at * 16, words, size, face, fill, anchor, layer="words")
+
+    def legend(self, *items):
+        """At the lower edge: (kind, words) from left to right."""
+        y, x = self.high - 22, 32
+        self.shape(f"M32 {y - 24}H{WIDE - 32}", stroke="frame", layer="over")
+        for kind, words in items:
+            if kind in ("good", "bad"):
+                (self.dot if kind == "good" else self.cross)(x + 8, y - 4, 5, kind)
+            elif kind in ("arrow", "newarrow", "dashed"):
+                self.shape(f"M{x} {y - 4}h20", stroke="new" if kind == "newarrow" else "line", layer="over", thick=1.5,
+                           dash="4,3" if kind == "dashed" else None)
+            else:
+                fill, stroke = {"new": ("new_box", "new"), "box": ("box", "edge"), "mine": ("good_box", "good"), "wash": ("new_wash", "new_wash")}[kind]
+                self.rect(x, y - 11, 18, 13, fill, stroke, "over", round=3)
+            x += 28
+            self.text(x, y, words, 12, "sans", "dim")
+            x += width(words, 12, "sans") + 22
+
+    def drawn(self, colours, dark):
+        slug = self.name + ("-dark" if dark else "")
+        marks = "".join(
+            f'<marker id="{kind}" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse"'
+            f' markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="{{{kind}}}"/></marker>'
+            for kind in ("line", "new", "good", "bad"))
+        body = "\n".join(item for layer in self.LAYERS for item in self.layers[layer])
+        return "\n".join([
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDE} {self.high}" width="{WIDE}" height="{self.high}" role="img"'
+            f' aria-labelledby="{slug}-title {slug}-desc">',
+            f'<title id="{slug}-title">{escape(self.title)}</title>',
+            f'<desc id="{slug}-desc">{escape(self.tells)}</desc>',
+            f"<style>.s{{font-family:{SANS}}}.m{{font-family:{MONO}}}</style>",
+            f"<defs>{marks.format(**colours)}</defs>",
+            f'<rect x="0.5" y="0.5" width="{WIDE - 1}" height="{self.high - 1}" rx="10" fill="{colours["paper"]}" stroke="{colours["frame"]}"/>',
+            body.format(**colours),
+            "</svg>",
+            "",
+        ])
+
+
+# The pictures.
+
+DAY = 86400
+# The run of `later find` on HAProxy 3.5.1 that results/examples.txt has: (when, whether the check passed).
+FAULT = 24 * DAY + 20 * 3600 + 31 * 60 + 24.6
+BY_DAYS = [(day * DAY, day < 25) for day in range(1, 26)]
+
+
+def clock(days, hours=0, minutes=0, seconds=0.0):
+    return days * DAY + hours * 3600 + minutes * 60 + seconds
+
+
+def banner():
+    p = Picture("banner", 300, "later", "The word later over a line of 26 days. From today, where the machine keeps serving, copies of it go ahead day by"
+                " day. On day 25 a copy no longer answers: the fault begins 24 days, 20 hours and 31 minutes from now.")
+    p.text(48, 88, "later", 58, "monobold", "ink")
+    p.text(48, 126, "See your service fail weeks from now, in minutes.", 21, "sans", "ink")
+    p.text(912, 74, "HAProxy 3.5.1, a real fault", 13, "sans", "dim", "end")
+    p.text(912, 94, "found in 3 min 29 s", 13, "bold", "new", "end")
+    y, x = 216, lambda t: 56 + t / DAY * 32.6
+    p.shape(f"M{n(x(0))} {y}H912", stroke="line", thick=1.5)
+    looks = [*BY_DAYS[:-1], (FAULT, False)]
+    for (begins, _), (ends, passed) in zip([(0, True), *looks], looks):
+        a, b = x(begins), x(ends)
+        p.shape(f"M{n(a)} {y}C{n(a + 6)} {y - 34} {n(b - 6)} {y - 34} {n(b)} {y}", stroke="new" if passed else "bad", thick=2)
+    for when, passed in looks:
+        (p.dot if passed else p.cross)(x(when), y, 4 if passed else 7, "good" if passed else "bad")
+    p.dot(x(0), y, 8, "good")
+    p.text(x(0) - 8, y + 30, "today", 14, "bold", "good")
+    p.text(x(0) - 8, y + 50, "your machine keeps serving", 13, "sans", "dim")
+    p.text(x(12.5 * DAY), y + 30, "copies of it, a day farther each time", 13, "sans", "new", "middle")
+    p.text(912, y + 30, "+24d 20h 31m", 14, "monobold", "bad", "end")
+    p.text(912, y + 50, "here it stops answering", 13, "sans", "dim", "end")
+    return p
+
+
+def user_flow():
+    p = Picture("user-flow", 748, "How later find closes in on a fault",
+                "Four steps of one run on HAProxy 3.5.1. A point is taken of the running machine. Copies are looked at each day, and day 25 fails."
+                " The day in which it fails is halved down to an hour and a half. That is gone through exactly, down to 2.8 seconds,"
+                " and the end is tried twice more.")
+    left, right = 292, 916
+    span = right - left
+
+    def row(y, at, name, *lines):
+        p.dot(44, y - 5, 13, "new_wash")
+        p.text(44, y, str(at), 14, "bold", "new", "middle")
+        p.text(68, y, name, 15, "bold", room=left - 90)
+        for i, words in enumerate(lines):
+            p.text(68, y + 20 + 17 * i, words, 12, "sans", "dim", room=left - 72)
+
+    def axis(y, begins, ends, looks, words):
+        x = lambda t: left + (t - begins) / (ends - begins) * span
+        p.shape(f"M{left} {y}H{right}", stroke="line", thick=1.5, layer="zones")
+        for t, passed in looks:
+            (p.dot if passed else p.cross)(x(t), y, 5, "good" if passed else "bad")
+        for t, said, anchor, fill in words:
+            p.text(x(t), y + 25, said, 12, "mono", fill, anchor)
+        return x
+
+    def funnel(above, y, begins, ends, below):
+        """What of the line above is the whole of the line below."""
+        a, b = above(begins), above(ends)
+        p.shape(f"M{n(a)} {y}L{n(b)} {y}L{n(b)} {y + 8}L{right} {below - 14}H{left}L{n(a)} {y + 8}z", "new_wash", opacity=0.75)
+
+    # What you do.
+    p.rect(32, 28, 896, 40, "box", "edge")
+    p.text(48, 53, "$ later find haproxy --until 26d --ask 'three visits, one after the other'", 14, "mono")
+    row(112, 1, "Take a point", "of the machine while it runs, and", "ask a first copy: all well today?")
+    p.box(left, 90, 168, 52, "your machine", ("sans", "serves on"), kind="good")
+    p.box(left + 288, 90, 336, 52, "a point: its memory and disk", ("sans", "each copy starts from one"), kind="new")
+    p.arrow((left + 168, 116), (left + 288, 116), kind="new")
+    p.label(left + 228, 106, "capture", fill="new")
+
+    y1 = 206
+    row(y1, 2, "Look at each day", "Copies go on in steps of 400 s,", "5 s of real time for a day.")
+    x1 = axis(y1, 0, 26 * DAY, BY_DAYS, [(0, "now", "start", "dim"), (12 * DAY, "+12d", "middle", "dim"), (23.4 * DAY, "+24d", "end", "good"),
+                                       (25 * DAY, "+25d", "middle", "bad")])
+    y2 = 312
+    low, high = clock(24, 19, 30), clock(24, 21)
+    funnel(x1, y1 + 32, 24 * DAY, 25 * DAY, y2)
+    row(y2, 3, "Halve the failing day", "until the stretch in which it", "fails is at most two hours.")
+    x2 = axis(y2, 24 * DAY, 25 * DAY, [(clock(24, 12), 1), (clock(24, 18), 1), (high, 0), (low, 1)],
+              [(24 * DAY, "+24d", "start", "dim"), (clock(24, 12), "12h", "middle", "good"), (clock(24, 18), "18h", "end", "good"),
+               (low, "19h30", "middle", "good"), (clock(24, 21, 20), "21h", "start", "bad"), (25 * DAY, "+25d", "end", "dim")])
+    y3 = 418
+    funnel(x2, y2 + 32, low, high, y3)
+    row(y3, 4, "Go through it exactly", "from timer to timer now, so that", "no timer fires late. Halve again.")
+    close = [(clock(24, 20, 15, 1.1), 1), (clock(24, 20, 37, 31.6), 0), (clock(24, 20, 26, 16.4), 1)]
+    x3 = axis(y3, low, clock(24, 21, 0, 2.1), [*close, (clock(24, 21, 0, 2.1), 0), (low, 1), (clock(24, 20, 31, 24), 1)],
+              [(low, "19h30", "start", "good"), (clock(24, 20, 15), "20h15", "middle", "good"), (clock(24, 20, 26, 30), "20h26", "middle", "good"),
+               (clock(24, 20, 37, 31), "20h37", "middle", "bad"), (clock(24, 21, 0, 2.1), "21h", "end", "bad")])
+    y4 = 524
+    begins, ends = clock(24, 20, 31, 20), clock(24, 20, 31, 29)
+    funnel(lambda t: x3(clock(24, 20, 31, 24)) + (7 if t == ends else -7), y3 + 32, begins, ends, y4)
+    row(y4, 5, "Try the end twice more", "Copies must pass before it and", "fail after it: 3 times of 3.")
+    second = lambda s: clock(24, 20, 31, s)
+    x4 = axis(y4, begins, ends, [(second(21.6), 1), (second(24.6), 1), (second(27.4), 0)],
+              [(second(21.6), "20h31m21.6s", "middle", "good"), (second(24.6), "24.6s", "middle", "good"), (second(27.4), "27.4s", "middle", "bad")])
+    p.shape(f"M{n(x4(second(24.6)) + 7)} {y4}H{n(x4(second(27.4)) - 8)}", stroke="new", thick=5)
+
+    p.rect(32, 588, 896, 86, "box", "edge")
+    p.text(48, 614, "The check begins to fail between +24d20h31m24.6s and +24d20h31m27.4s, in 3 of 3 tries", 14, "monobold", "new")
+    p.text(48, 638, "Exit code 1, after 3 min 29 s. The point from 12 s before the fault is kept, with the commands that", 13, "sans", "dim")
+    p.text(48, 658, "make a machine from it, so that you can look at the fault as often as you like.", 13, "sans", "dim")
+    p.legend(("good", "the check passed in a copy"), ("bad", "it failed"), ("wash", "the stretch that is looked at more closely"))
+    return p
+
+
+def hop():
+    p = Picture("hop", 604, "What a hop does",
+                "Above, an idle machine's own time: short work whenever a timer goes off, and long waits between. On the host only the work takes time, as"
+                " each wait is jumped over. Below, the five steps of one hop: asleep, held, looked at, moved, let go.")
+    # Two lines of time.
+    works = [(0, 26, "t1"), (212, 18, "t2"), (374, 30, "t3"), (636, 22, "t4")]
+    left, top, low = 226, 78, 178
+    p.text(32, 40, "The same work, without the waiting", 16, "bold")
+    p.text(32, top + 6, "Time in the machine", 14, "bold")
+    p.text(32, top + 24, "its TSC, timers, uptime and date", 12, "sans", "dim")
+    p.text(32, low + 6, "Time on the host", 14, "bold")
+    p.text(32, low + 24, "what you wait for", 12, "sans", "dim")
+    p.shape(f"M{left} {top + 12}H928", stroke="line", layer="zones")
+    p.shape(f"M{left} {low + 12}H928", stroke="line", layer="zones")
+    at = left + 8
+    for i, (when, wide, name) in enumerate(works):
+        x = left + 8 + when
+        p.rect(x, top - 4, wide, 32, "good", round=3)
+        p.rect(at, low - 4, wide, 32, "good", round=3)
+        p.text(x + wide / 2, top - 12, name, 12, "mono", "dim", "middle")
+        if i + 1 < len(works):
+            nexts = left + 8 + works[i + 1][0]
+            p.rect(x + wide + 3, top + 2, nexts - x - wide - 6, 20, "new_wash", round=3)
+            if nexts - x - wide > 120:
+                p.text((x + wide + nexts) / 2, top + 16, "waits: skipped", 12, "sans", "new", "middle")
+            p.shape(f"M{n(x + wide + 3)} {top + 24}L{n(nexts - 3)} {top + 24}L{n(at + wide + 8)} {low - 6}L{n(at + wide + 5)} {low - 6}z", "new_wash", opacity=0.6)
+        at += wide + 13
+    p.text(at + 14, low - 2, "each hop holds the processors for some 0.07 ms", 12, "sans", "new")
+
+    # One hop.
+    p.text(32, 268, "One hop, step by step", 16, "bold")
+    p.text(218, 268, "all of it in virtax-vmm; the guest and KVM are unchanged", 12, "sans", "dim")
+    steps = [
+        ("1  Asleep?", "box", ("sans", "Do all processors"), ("sans", "sleep? Only a hint."), ("sans", "Nothing stops."), ("mono", ""), ("mono", "KVM_GET_STATS_FD")),
+        ("2  Hold", "box", ("sans", "Each vCPU's thread"), ("sans", "leaves KVM_RUN and"), ("sans", "waits at a gate."), ("mono", ""), ("mono", "a signal each")),
+        ("3  Look again", "new", ("sans", "All halted, nothing"), ("sans", "pending, disks owe"), ("sans", "nothing, timer ahead?"), ("mono", "KVM_GET_MP_STATE"), ("mono", "KVM_GET_LAPIC")),
+        ("4  Move", "new", ("sans", "TSC, armed timers and"), ("sans", "clock go on together."), ("mono", "KVM_VCPU_TSC_OFFSET"), ("mono", "IA32_TSC_DEADLINE"), ("mono", "KVM_SET_CLOCK")),
+        ("5  Let go", "box", ("sans", "The gate opens. The"), ("sans", "timer is due, and the"), ("sans", "guest wakes by it."), ("mono", ""), ("mono", "KVM_RUN")),
+    ]
+    wide, gap = 163, 20
+    for i, (name, kind, *lines) in enumerate(steps):
+        x = 32 + i * (wide + gap)
+        p.box(x, 288, wide, 132, name, *lines, kind=kind)
+        if i:
+            p.arrow((x - gap, 354), (x, 354), kind="new" if i in (3, 4) else "line")
+    x3, x5 = 32 + 2 * (wide + gap) + wide / 2, 32 + 4 * (wide + gap) + wide / 2
+    p.arrow((x3, 420), (x3, 458), (x5, 458), (x5, 420), dash="4,3")
+    p.label((x3 + x5) / 2, 450, "any answer is no: let go, and no clock was changed", size=12)
+    p.rect(32, 480, 896, 62, "box", "edge")
+    p.text(48, 504, "Why nothing is lost", 14, "bold")
+    p.text(196, 504, "The second look counts, and from it to the end no processor runs. What comes in between, such as a", 13, "sans", "dim", room=724)
+    p.text(196, 524, "packet, stays in KVM and wakes the machine at step 5: after the time that was skipped.", 13, "sans", "dim")
+    p.legend(("wash", "time that is skipped"), ("new", "decides and moves"), ("dashed", "no hop this time"))
+    return p
+
+
+def system_architecture():
+    p = Picture("system-architecture", 600, "What runs where",
+                "later runs vx, which talks to virtax's control node, and that to the worker. The worker runs one virtax-vmm for each machine. Your"
+                " machine stays on its own. A point is captured of it, and copies start from the point on the patched virtax-vmm, whose skipping"
+                " thread moves their clocks through KVM. The guest, KVM and all else of virtax are unchanged.")
+    p.text(32, 40, "On your server", 16, "bold")
+    p.box(32, 60, 158, 70, "later", ("sans", "one Python file, no"), ("sans", "other packages"), kind="new", mono=True, size=16)
+    p.box(250, 60, 104, 70, "vx", ("sans", "virtax's"), ("sans", "command"), mono=True, size=16)
+    p.box(446, 60, 162, 70, "virtax-control", ("sans", "knows which machine"), ("sans", "is where"), mono=True)
+    p.box(700, 60, 228, 70, "virtax-worker", ("sans", "starts, captures and copies"), ("sans", "machines, relays the order"), mono=True)
+    p.arrow((190, 95), (250, 95), kind="new")
+    p.label(220, 84, "runs")
+    p.arrow((354, 95), (446, 95))
+    p.label(400, 84, "gRPC 7400", face="mono", size=11)
+    p.arrow((608, 95), (700, 95))
+    p.label(654, 84, "gRPC 7403", face="mono", size=11)
+
+    p.zone(32, 196, 232, 246, "virtax-vmm", "virtax's own")
+    p.box(48, 236, 200, 190, "Your machine", ("sans", "Its service and its kernel"), ("sans", "stay as they are."), ("sans", ""), ("sans", "It serves on, today,"),
+          ("sans", "in the same process."), ("sans", "later never skips it."), kind="good")
+    p.box(306, 268, 140, 142, "A point", ("sans", "of its memory and"), ("sans", "disk, in virtax's"), ("sans", "storage pool"))
+    p.zone(488, 196, 440, 246, "virtax-vmm with the six patches", "one for each copy", stroke="new")
+    p.box(504, 234, 194, 90, "Takes the order", ("sans", "The call to “later” ends"), ("sans", "here, and never reaches"), ("sans", "the guest."), kind="new")
+    p.box(718, 234, 194, 90, "Skips", ("sans", "The thread virtax-skip"), ("sans", "holds the processors and"), ("sans", "moves all clocks."), kind="new")
+    p.box(504, 350, 408, 76, "A copy, weeks ahead", ("sans", "Same service, same kernel. An address of its own,"), ("sans", "and no way out of the network."), kind="good")
+    p.arrow((760, 130), (760, 163), (148, 163), (148, 196))
+    p.arrow((810, 130), (810, 196))
+    p.label(822, 176, "unix socket", anchor="start")
+    p.arrow((264, 331), (306, 331))
+    p.label(285, 320, "capture", size=11)
+    p.arrow((446, 388), (504, 388))
+    p.label(466, 377, "start", size=11)
+    p.arrow((698, 278), (718, 278), kind="new")
+    p.arrow((815, 324), (815, 350), kind="new")
+
+    p.box(32, 480, 896, 50, "Linux with KVM, unchanged", kind="plain")
+    p.text(250, 503, "runs the machines, and moves a clock when asked:", 12, "sans", "dim")
+    for at, call in ((250, "KVM_RUN"), (330, "KVM_VCPU_TSC_OFFSET"), (498, "IA32_TSC_DEADLINE"), (650, "KVM_SET_CLOCK")):
+        p.text(at, 521, call, 12, "mono")
+    p.arrow((148, 442), (148, 480))
+    p.arrow((708, 442), (708, 480), kind="new")
+    p.legend(("new", "made by this repository"), ("box", "virtax and Linux, as they come"), ("mine", "your service, unchanged"))
+    return p
+
+
+def sequence():
+    p = Picture("sequence", 806, "One order to skip, from later to KVM and back",
+                "later sends one order through vx, the control node and the worker, which only pass it on. The patched vmm takes it, checks it and starts"
+                " the thread virtax-skip. That thread repeats hops: asleep, hold, disks, look, decide, move, let go. A word comes back each second,"
+                " and a last one when the time is reached.")
+    at = {"later": 96, "relay": 286, "orders": 478, "skip": 666, "cpus": 858}
+    heads = [("later", "later", "new", "the command"), ("relay", "vx, control, worker", "box", "pass it on unread"), ("orders", "orders/later.rs", "new", "in virtax-vmm"),
+             ("skip", "virtax-skip", "new", "a thread of virtax-vmm"), ("cpus", "virtax-cpu-N", "box", "one thread a vCPU")]
+    bottom = 744
+    for key, name, kind, note in heads:
+        p.shape(f"M{at[key]} 76V{bottom}", stroke="edge", dash="3,4", layer="under")
+        p.box(at[key] - 82, 24, 164, 52, name, ("sans", note), kind=kind, size=13, middle=True)
+    p.rect(568, 236, 376, 398, "zone", "new", "under", round=8)
+    p.text(580, 256, "again and again: one hop", 12, "bold", "new", layer="zones")
+
+    def send(y, a, b, *words, kind="line", dash=None, face="sans"):
+        p.arrow((at[a], y), (at[b], y), kind=kind, dash=dash)
+        p.label((at[a] + at[b]) / 2, y - 9 - 16 * (len(words) - 1), *words, face=face)
+
+    def alone(y, who, *words, mono=None):
+        x = at[who]
+        p.arrow((x, y), (x + 22, y), (x + 22, y + 16), (x, y + 16), kind="new")
+        for i, one in enumerate(words):
+            p.label(x + 32, y + 5 + 16 * i, one, anchor="start")
+        if mono:
+            p.label(x + 32, y + 5 + 16 * len(words), mono, anchor="start", face="mono", fill="ink", size=11)
+
+    send(118, "later", "relay", "vx machine call FORK")
+    send(150, "relay", "orders", "one gRPC call")
+    alone(172, "orders", "a copy? running?")
+    send(218, "orders", "skip", "starts it", kind="new")
+    alone(278, "skip", "asleep? only a hint", mono="KVM_GET_STATS_FD")
+    send(340, "skip", "cpus", "hold: out of KVM_RUN", kind="new")
+    alone(362, "skip", "do the disks owe?")
+    send(422, "skip", "cpus", "look: halted, timer, IRR", kind="new")
+    alone(444, "skip", "rules.rs: hop, and how far?")
+    send(510, "skip", "cpus", "TSC offset, then", "the same deadline again", kind="new")
+    alone(532, "skip", "KVM's clock, read back", mono="KVM_SET_CLOCK")
+    send(610, "skip", "cpus", "let go: KVM_RUN", kind="new")
+    send(676, "skip", "orders", "each second: GOING", dash="4,3")
+    send(676, "orders", "relay", "as a stream", dash="4,3")
+    send(676, "relay", "later", "how far it is", dash="4,3")
+    send(722, "skip", "orders", "at the end: THERE", dash="4,3", kind="good")
+    send(722, "orders", "relay", "or why not", dash="4,3", kind="good")
+    send(722, "relay", "later", "then it asks the check", dash="4,3", kind="good")
+    p.text(32, 778, "If any look says no, all is let go and no clock was changed. A move that fails half way ends the copy: it never runs again.", 13, "sans", "dim")
+    return p
+
+
+def component_architecture():
+    p = Picture("component-architecture", 748, "The parts of later and of the patches",
+                "Above, the command later: the search uses trips, trips use points and copies, and all of it goes through the class Vx. Below, the modules that"
+                " the patches add to virtax-vmm or change: the order, the trip, the rules, the question whether all sleep, the hold, the clocks, the disks,"
+                " the date that a machine keeps, and planted faults.")
+    p.zone(32, 28, 896, 214, "later", "one file of Python 3; line by line: the search, the trips, the copies, vx", stroke="new")
+    p.box(48, 66, 200, 76, "find: Finder", ("sans", "days, halves, exact end,"), ("sans", "twice more, the verdict"), kind="new")
+    p.box(48, 156, 200, 70, "fork, skip, rm", ("sans", "to given times, farther,"), ("sans", "and all taken away again"), kind="new")
+    p.box(300, 104, 200, 88, "A trip and its Outcome", ("sans", "steps, then exactly; looks"), ("sans", "before and after; the check"), ("sans", "passed, failed, or unproven"), kind="new")
+    p.box(552, 104, 160, 88, "Points and copies", ("sans", "capture, disks, a net"), ("sans", "with no way out, and"), ("sans", "labels on all of it"), kind="new")
+    p.box(764, 104, 148, 88, "Vx", ("sans", "each command with a"), ("sans", "time limit; can be"), ("sans", "called off"), kind="new", mono=True)
+    p.arrow((248, 104), (274, 104), (274, 134), (300, 134), kind="new")
+    p.arrow((248, 191), (274, 191), (274, 162), (300, 162), kind="new")
+    p.arrow((500, 148), (552, 148), kind="new")
+    p.arrow((712, 148), (764, 148), kind="new")
+    p.arrow((838, 192), (838, 300), kind="line")
+    p.label(826, 270, "one call to the service “later” in the copy, passed on by virtax", anchor="end")
+
+    p.zone(32, 300, 896, 372, "virtax-vmm", "what the six patches add or change, under worker/vmm/src", stroke="new")
+    p.box(680, 340, 232, 76, "orders/later.rs", ("sans", "reads the order, refuses what is"), ("sans", "no copy, streams the words"), kind="new", mono=True, tag="patch 5")
+    p.box(364, 340, 252, 76, "vm/skip/mod.rs", ("sans", "the trip: hop after hop, until"), ("sans", "the time is reached"), kind="new", mono=True, tag="patch 3")
+    p.box(48, 340, 252, 76, "vm/skip/rules.rs", ("sans", "may it hop, and how far? Knows"), ("sans", "nothing of KVM. Begin here."), kind="new", mono=True, tag="patch 3")
+    p.arrow((680, 378), (616, 378), kind="new")
+    p.arrow((364, 378), (300, 378), kind="new")
+    row = [("vm/skip/asleep.rs", "patch 3", "do all vCPUs sleep?", "a file of statistics"), ("vm/hold.rs", "patch 1", "all threads out of", "KVM_RUN, at a gate"),
+           ("virtio/owed.rs", "patch 3", "does a disk still owe", "the machine an answer?"), ("arch/…/clocks.rs", "patch 2", "TSC, deadlines and", "KVM's clock, together")]
+    for i, (name, tag, one, two) in enumerate(row):
+        x = 48 + i * 220
+        p.box(x, 468, 204, 76, name, ("sans", one), ("sans", two), kind="new", mono=True, size=12.5, tag=tag)
+    bus = 442
+    p.arrow((490, 416), (490, bus), kind="new", head=False)
+    p.shape(f"M150 {bus}H810", stroke="new", layer="lines", thick=1.5)
+    for i in range(4):
+        p.arrow((150 + i * 220, bus), (150 + i * 220, 468), kind="new")
+    p.box(48, 580, 424, 76, "vm/comeback.rs", ("sans", "A skipped machine keeps its own date when paused, captured,"), ("sans", "copied or hibernated: how far it is ahead is saved with it."), kind="new", mono=True, tag="patch 4")
+    p.box(488, 580, 424, 76, "vm/skip/faults.rs", ("sans", "Eight faults that a trip can be ordered to have, to see that"), ("sans", "the checks find them. Only where root has allowed it."), kind="new", mono=True, tag="patch 6")
+    p.legend(("new", "made by this repository"), ("newarrow", "uses"), ("arrow", "by way of vx, control and worker"))
+    return p
+
+
+def data_flow():
+    p = Picture("data-flow", 620, "How a claim is proved",
+                "A round begins by hand on a fresh runner. Copies start from one point: in one the skipping works as it is, in others something is spoilt."
+                " Watchers write what they saw, the judge holds it against fixed bars, and the row is kept whether it passed or not. A tool writes"
+                " the table from the rows, and each push checks that the table still says what the rows say.")
+    p.zone(32, 28, 896, 250, "A round", "started by hand, on a fresh runner of GitHub for each")
+    p.box(48, 112, 148, 88, "One machine", ("sans", "with a watcher that"), ("sans", "knows nothing of"), ("sans", "the skipping"))
+    p.box(262, 66, 244, 76, "A copy, as things are", ("sans", "timers, clocks, rows and answers"), ("sans", "have to be right"), kind="good")
+    p.box(262, 176, 244, 86, "Copies with a fault planted", ("sans", "20 ms too far, a clock left alone,"), ("sans", "a row deleted: the same watcher"), ("sans", "has to notice"), kind="bad")
+    p.box(572, 112, 148, 88, "A report", ("sans", "a line for a run:"), ("sans", "what was seen, and"), ("sans", "what the vmm said"))
+    p.box(786, 98, 126, 116, "judge.py", ("sans", "holds figures"), ("sans", "against bars in"), ("mono", "bars.json"), kind="new", mono=True)
+    p.arrow((196, 140), (229, 140), (229, 104), (262, 104))
+    p.arrow((196, 172), (229, 172), (229, 219), (262, 219))
+    p.arrow((506, 104), (539, 104), (539, 140), (572, 140))
+    p.arrow((506, 219), (539, 219), (539, 172), (572, 172))
+    p.arrow((720, 156), (786, 156))
+    p.arrow((849, 214), (849, 326))
+    p.label(838, 304, "a row, passed or not", anchor="end")
+
+    p.zone(32, 326, 896, 194, "The repository", "nothing here is typed by hand but the reasons for what failed")
+    p.box(712, 372, 200, 88, "results/*.jsonl", ("sans", "every round that was made,"), ("sans", "with a link to its run;"), ("sans", "those that failed too"), mono=True)
+    p.box(462, 372, 184, 88, "tools/table", ("sans", "the worst figure of all"), ("sans", "rounds, and how many"), ("sans", "faults were noticed"), kind="new", mono=True)
+    p.box(212, 372, 184, 88, "results/README.md", ("sans", "the table that anyone"), ("sans", "can read, beside the"), ("sans", "bars"), mono=True)
+    p.box(48, 372, 116, 88, "each push", ("sans", "fails if these"), ("sans", "no longer say"), ("sans", "the same"))
+    p.arrow((712, 416), (646, 416))
+    p.arrow((462, 416), (396, 416))
+    p.arrow((164, 416), (212, 416), dash="4,3")
+    p.arrow((106, 460), (106, 492), (812, 492), (812, 460), dash="4,3")
+    p.label(459, 508, "tools/table --check", face="mono")
+    p.legend(("mine", "has to pass"), ("dashed", "checked on each push"), ("new", "decides and counts"))
+    p.text(32, 548, "605 of 605 planted faults were noticed. Four rounds were not right, and the page says why.", 13, "bold", "new")
+    return p
+
+
+def deployment():
+    p = Picture("deployment", 660, "How the patched virtax-vmm gets to a server, and away again",
+                "The patches are applied to virtax's source and built on GitHub Actions. The archive is published as a release, and its two sums are kept in a"
+                " lock file in the repository. On the server try fetches it, compares the sums, keeps virtax's own file and puts the new one in its place."
+                " Undo puts virtax's own back.")
+    p.zone(32, 28, 270, 536, "This repository")
+    p.box(48, 70, 238, 70, "patches/", ("sans", "six; each push checks that they"), ("sans", "fit 0.1.17, 0.1.18 and 0.1.19"), kind="new", mono=True)
+    p.box(48, 300, 238, 88, "vmm/0.1.19.lock", ("sans", "one for each release of virtax:"), ("sans", "the address of the archive and"), ("sans", "the sums of it and of the program"), kind="new", mono=True)
+    p.box(48, 472, 238, 70, "./try", ("sans", "says what it will change, or"), ("sans", "refuses in one sentence"), kind="new", mono=True)
+
+    p.zone(346, 28, 270, 380, "GitHub", "started by hand")
+    p.box(362, 70, 238, 88, "prove.yml: build", ("sans", "virtax's source at its tag, the"), ("sans", "patches, cargo build, and all"), ("sans", "tests, those with KVM too"), mono=True)
+    p.box(362, 196, 238, 70, "release.yml", ("sans", "the same patches as were tested?"), ("sans", "Then it packs that very build"), mono=True)
+    p.box(362, 304, 238, 80, "A release", ("mono", "later-vmm-x86_64.tar.gz"), ("sans", "named by its own sum"))
+    p.arrow((286, 105), (362, 105))
+    p.arrow((481, 158), (481, 196))
+    p.arrow((481, 266), (481, 304))
+    p.arrow((362, 352), (286, 352))
+    p.label(324, 341, "sums", size=11)
+
+    p.zone(660, 28, 268, 536, "Your server")
+    p.box(676, 70, 236, 88, "Your machines", ("sans", "go on in the same process, on"), ("sans", "the program that they were"), ("sans", "started with"), kind="good")
+    p.box(676, 196, 236, 88, "virtax-worker", ("sans", "not restarted; starts each new"), ("sans", "machine from the file that is"), ("sans", "there now"), mono=True)
+    p.box(676, 322, 236, 80, "/usr/local/bin/virtax-vmm", ("sans", "the patched one, from ./try"), ("sans", "to ./try undo"), kind="new", mono=True, size=12.5)
+    p.box(676, 472, 236, 70, "/var/lib/later", ("sans", "virtax's own file, kept for"), ("sans", "./try undo"), mono=True, size=13)
+    p.arrow((794, 322), (794, 284))
+    p.arrow((760, 402), (760, 472))
+    p.label(750, 442, "kept", anchor="end")
+    p.arrow((828, 472), (828, 402), dash="4,3")
+    p.label(838, 442, "undo", anchor="start")
+    p.arrow((600, 352), (676, 352), kind="new")
+    p.arrow((286, 507), (638, 507), (638, 376), (676, 376), kind="new")
+    p.arrow((167, 388), (167, 472))
+    p.label(177, 434, "file and sums", anchor="start", size=11)
+    p.label(481, 498, "fetches, compares, puts in place", fill="new")
+    p.legend(("new", "made by this repository"), ("box", "GitHub and virtax"), ("dashed", "taken back"))
+    p.text(32, 592, "What virtax starts after ./try runs on the patched program, until it is started again after ./try undo.", 13, "sans", "dim")
+    return p
+
+
+PICTURES = [banner, user_flow, hop, system_architecture, sequence, component_architecture, data_flow, deployment]
+
+
+def main(words):
+    if words not in ([], ["--check"]):
+        sys.exit("usage: tools/draw [--check]")
+    wrong = []
+    for picture in PICTURES:
+        drawing = picture()
+        for dark, colours in enumerate((LIGHT, DARK)):
+            path = OUT / f"{drawing.name}{'-dark' if dark else ''}.svg"
+            drawn = drawing.drawn(colours, dark)
+            if not words:
+                OUT.mkdir(parents=True, exist_ok=True)
+                path.write_text(drawn, encoding="utf-8", newline="\n")
+            elif not path.is_file() or path.read_text(encoding="utf-8") != drawn:
+                wrong.append(str(path.relative_to(ROOT)))
+    if wrong:
+        sys.exit(f"not as tools/draw draws them, which writes them anew: {', '.join(wrong)}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

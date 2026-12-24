@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 748" width="960" height="748" role="img" aria-labelledby="component-architecture-title component-architecture-desc">
+<title id="component-architecture-title">The parts of later and of the patches</title>
+<desc id="component-architecture-desc">Above, the command later: the search uses trips, trips use points and copies, and all of it goes through the class Vx. Below, the modules that the patches add to virtax-vmm or change: the order, the trip, the rules, the question whether all sleep, the hold, the clocks, the disks, the date that a machine keeps, and planted faults.</desc>
+<style>.s{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif}.m{font-family:ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace}</style>
+<defs><marker id="line" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="#7b8492"/></marker><marker id="new" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="#8a5a00"/></marker><marker id="good" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="#1a7238"/></marker><marker id="bad" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="#c0262e"/></marker></defs>
+<rect x="0.5" y="0.5" width="959" height="747" rx="10" fill="#ffffff" stroke="#d5dae1"/>
+<rect x="32" y="28" width="896" height="214" rx="8" fill="#fafbfc" stroke="#8a5a00" stroke-width="1"/>
+<text class="s" x="46" y="50" font-size="13" fill="#8a5a00" font-weight="600">later</text>
+<text class="s" x="94.03" y="50" font-size="12" fill="#57606c">one file of Python 3; line by line: the search, the trips, the copies, vx</text>
+<rect x="32" y="300" width="896" height="372" rx="8" fill="#fafbfc" stroke="#8a5a00" stroke-width="1"/>
+<text class="s" x="46" y="322" font-size="13" fill="#8a5a00" font-weight="600">virtax-vmm</text>
+<text class="s" x="132.05" y="322" font-size="12" fill="#57606c">what the six patches add or change, under worker/vmm/src</text>
+<path d="M248 104L266 104Q274 104 274 112L274 126Q274 134 282 134L300 134" fill="none" stroke="#8a5a00" stroke-width="1.5" marker-end="url(#new)"/>
+<path d="M248 191L266 191Q274 191 274 183L274 170Q274 162 282 162L300 162" fill="none" stroke="#8a5a00" stroke-width="1.5" marker-end="url(#new)"/>
+<path d="M500 148L552 148" fill="none" stroke="#8a5a00" stroke-width="1.5" marker-end="url(#new)"/>
+<path d="M712 148L764 148" fill="none" stroke="#8a5a00" stroke-width="1.5" marker-end="url(#new)"/>
+<path d="M838 192L838 300" fill="none" stroke="#7b8492" stroke-width="1.5" marker-end="url(#line)"/>
+<path d="M680 378L616 378" fill="none" stroke="#8a5a00" stroke-width="1.5" marker-end="url(#new)"/>
+<path d="M364 378L300 378" fill="none" stroke="#8a5a00" stroke-width="1.5" marker-end="url(#new)"/>
+<path d="M490 416L490 442" fill="none" stroke="#8a5a00" stroke-width="1.5"/>
+<path d="M150 442H810" fill="none" stroke="#8a5a00" stroke-width="1.5"/>
+<path d="M150 442L150 468" fill="none" stroke="#8a5a00" stroke-width="1.5" marker-end="url(#new)"/>
+<path d="M370 442L370 468" fill="none" stroke="#8a5a00" stroke-width="1.5" marker-end="url(#new)"/>
+<path d="M590 442L590 468" fill="none" stroke="#8a5a00" stroke-width="1.5" marker-end="url(#new)"/>
+<path d="M810 442L810 468" fill="none" stroke="#8a5a00" stroke-width="1.5" marker-end="url(#new)"/>
+<rect x="404.44" y="258" width="424.56" height="17" rx="2" fill="#ffffff"/>
+<text class="s" x="826" y="270" font-size="12" fill="#57606c" text-anchor="end">one call to the service “later” in the copy, passed on by virtax</text>
+<rect x="48" y="66" width="200" height="76" rx="6" fill="#fff5da" stroke="#8a5a00" stroke-width="1.5"/>
+<rect x="48" y="156" width="200" height="70" rx="6" fill="#fff5da" stroke="#8a5a00" stroke-width="1.5"/>
+<rect x="300" y="104" width="200" height="88" rx="6" fill="#fff5da" stroke="#8a5a00" stroke-width="1.5"/>
+<rect x="552" y="104" width="160" height="88" rx="6" fill="#fff5da" stroke="#8a5a00" stroke-width="1.5"/>
+<rect x="764" y="104" width="148" height="88" rx="6" fill="#fff5da" stroke="#8a5a00" stroke-width="1.5"/>
+<rect x="680" y="340" width="232" height="76" rx="6" fill="#fff5da" stroke="#8a5a00" stroke-width="1.5"/>
+<rect x="364" y="340" width="252" height="76" rx="6" fill="#fff5da" stroke="#8a5a00" stroke-width="1.5"/>
+<rect x="48" y="340" width="252" height="76" rx="6" fill="#fff5da" stroke="#8a5a00" stroke-width="1.5"/>
+<rect x="48" y="468" width="204" height="76" rx="6" fill="#fff5da" stroke="#8a5a00" stroke-width="1.5"/>
+<rect x="268" y="468" width="204" height="76" rx="6" fill="#fff5da" stroke="#8a5a00" stroke-width="1.5"/>
+<rect x="488" y="468" width="204" height="76" rx="6" fill="#fff5da" stroke="#8a5a00" stroke-width="1.5"/>
+<rect x="708" y="468" width="204" height="76" rx="6" fill="#fff5da" stroke="#8a5a00" stroke-width="1.5"/>
+<rect x="48" y="580" width="424" height="76" rx="6" fill="#fff5da" stroke="#8a5a00" stroke-width="1.5"/>
+<rect x="488" y="580" width="424" height="76" rx="6" fill="#fff5da" stroke="#8a5a00" stroke-width="1.5"/>
+<text class="s" x="60" y="89" font-size="14" fill="#8a5a00" font-weight="600">find: Finder</text>
+<text class="s" x="60" y="107" font-size="12" fill="#57606c">days, halves, exact end,</text>
+<text class="s" x="60" y="125" font-size="12" fill="#57606c">twice more, the verdict</text>
+<text class="s" x="60" y="179" font-size="14" fill="#8a5a00" font-weight="600">fork, skip, rm</text>
+<text class="s" x="60" y="197" font-size="12" fill="#57606c">to given times, farther,</text>
+<text class="s" x="60" y="215" font-size="12" fill="#57606c">and all taken away again</text>
+<text class="s" x="312" y="127" font-size="14" fill="#8a5a00" font-weight="600">A trip and its Outcome</text>
+<text class="s" x="312" y="145" font-size="12" fill="#57606c">steps, then exactly; looks</text>
+<text class="s" x="312" y="163" font-size="12" fill="#57606c">before and after; the check</text>
+<text class="s" x="312" y="181" font-size="12" fill="#57606c">passed, failed, or unproven</text>
+<text class="s" x="564" y="127" font-size="14" fill="#8a5a00" font-weight="600">Points and copies</text>
+<text class="s" x="564" y="145" font-size="12" fill="#57606c">capture, disks, a net</text>
+<text class="s" x="564" y="163" font-size="12" fill="#57606c">with no way out, and</text>
+<text class="s" x="564" y="181" font-size="12" fill="#57606c">labels on all of it</text>
+<text class="m" x="776" y="127" font-size="14" fill="#8a5a00" font-weight="600">Vx</text>
+<text class="s" x="776" y="145" font-size="12" fill="#57606c">each command with a</text>
+<text class="s" x="776" y="163" font-size="12" fill="#57606c">time limit; can be</text>
+<text class="s" x="776" y="181" font-size="12" fill="#57606c">called off</text>
+<text class="m" x="692" y="363" font-size="14" fill="#8a5a00" font-weight="600">orders/later.rs</text>
+<text class="s" x="902" y="361" font-size="10" fill="#8a5a00" font-weight="600" text-anchor="end">patch 5</text>
+<text class="s" x="692" y="381" font-size="12" fill="#57606c">reads the order, refuses what is</text>
+<text class="s" x="692" y="399" font-size="12" fill="#57606c">no copy, streams the words</text>
+<text class="m" x="376" y="363" font-size="14" fill="#8a5a00" font-weight="600">vm/skip/mod.rs</text>
+<text class="s" x="606" y="361" font-size="10" fill="#8a5a00" font-weight="600" text-anchor="end">patch 3</text>
+<text class="s" x="376" y="381" font-size="12" fill="#57606c">the trip: hop after hop, until</text>
+<text class="s" x="376" y="399" font-size="12" fill="#57606c">the time is reached</text>
+<text class="m" x="60" y="363" font-size="14" fill="#8a5a00" font-weight="600">vm/skip/rules.rs</text>
+<text class="s" x="290" y="361" font-size="10" fill="#8a5a00" font-weight="600" text-anchor="end">patch 3</text>
+<text class="s" x="60" y="381" font-size="12" fill="#57606c">may it hop, and how far? Knows</text>
+<text class="s" x="60" y="399" font-size="12" fill="#57606c">nothing of KVM. Begin here.</text>
+<text class="m" x="60" y="491" font-size="12.5" fill="#8a5a00" font-weight="600">vm/skip/asleep.rs</text>
+<text class="s" x="242" y="489" font-size="10" fill="#8a5a00" font-weight="600" text-anchor="end">patch 3</text>
+<text class="s" x="60" y="509" font-size="12" fill="#57606c">do all vCPUs sleep?</text>
+<text class="s" x="60" y="527" font-size="12" fill="#57606c">a file of statistics</text>
+<text class="m" x="280" y="491" font-size="12.5" fill="#8a5a00" font-weight="600">vm/hold.rs</text>
+<text class="s" x="462" y="489" font-size="10" fill="#8a5a00" font-weight="600" text-anchor="end">patch 1</text>
+<text class="s" x="280" y="509" font-size="12" fill="#57606c">all threads out of</text>
+<text class="s" x="280" y="527" font-size="12" fill="#57606c">KVM_RUN, at a gate</text>
+<text class="m" x="500" y="491" font-size="12.5" fill="#8a5a00" font-weight="600">virtio/owed.rs</text>
+<text class="s" x="682" y="489" font-size="10" fill="#8a5a00" font-weight="600" text-anchor="end">patch 3</text>
+<text class="s" x="500" y="509" font-size="12" fill="#57606c">does a disk still owe</text>
+<text class="s" x="500" y="527" font-size="12" fill="#57606c">the machine an answer?</text>
+<text class="m" x="720" y="491" font-size="12.5" fill="#8a5a00" font-weight="600">arch/…/clocks.rs</text>
+<text class="s" x="902" y="489" font-size="10" fill="#8a5a00" font-weight="600" text-anchor="end">patch 2</text>
+<text class="s" x="720" y="509" font-size="12" fill="#57606c">TSC, deadlines and</text>
+<text class="s" x="720" y="527" font-size="12" fill="#57606c">KVM's clock, together</text>
+<text class="m" x="60" y="603" font-size="14" fill="#8a5a00" font-weight="600">vm/comeback.rs</text>
+<text class="s" x="462" y="601" font-size="10" fill="#8a5a00" font-weight="600" text-anchor="end">patch 4</text>
+<text class="s" x="60" y="621" font-size="12" fill="#57606c">A skipped machine keeps its own date when paused, captured,</text>
+<text class="s" x="60" y="639" font-size="12" fill="#57606c">copied or hibernated: how far it is ahead is saved with it.</text>
+<text class="m" x="500" y="603" font-size="14" fill="#8a5a00" font-weight="600">vm/skip/faults.rs</text>
+<text class="s" x="902" y="601" font-size="10" fill="#8a5a00" font-weight="600" text-anchor="end">patch 6</text>
+<text class="s" x="500" y="621" font-size="12" fill="#57606c">Eight faults that a trip can be ordered to have, to see that</text>
+<text class="s" x="500" y="639" font-size="12" fill="#57606c">the checks find them. Only where root has allowed it.</text>
+<path d="M32 702H928" fill="none" stroke="#d5dae1" stroke-width="1"/>
+<rect x="32" y="715" width="18" height="13" rx="3" fill="#fff5da" stroke="#8a5a00" stroke-width="1"/>
+<text class="s" x="60" y="726" font-size="12" fill="#57606c">made by this repository</text>
+<path d="M232.42000000000002 722h20" fill="none" stroke="#8a5a00" stroke-width="1.5"/>
+<text class="s" x="260.42" y="726" font-size="12" fill="#57606c">uses</text>
+<path d="M308.58000000000004 722h20" fill="none" stroke="#7b8492" stroke-width="1.5"/>
+<text class="s" x="336.58" y="726" font-size="12" fill="#57606c">by way of vx, control and worker</text>
+</svg>

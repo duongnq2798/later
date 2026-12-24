@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 604" width="960" height="604" role="img" aria-labelledby="hop-dark-title hop-dark-desc">
+<title id="hop-dark-title">What a hop does</title>
+<desc id="hop-dark-desc">Above, an idle machine's own time: short work whenever a timer goes off, and long waits between. On the host only the work takes time, as each wait is jumped over. Below, the five steps of one hop: asleep, held, looked at, moved, let go.</desc>
+<style>.s{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif}.m{font-family:ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace}</style>
+<defs><marker id="line" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="#7d8695"/></marker><marker id="new" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="#ffd479"/></marker><marker id="good" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="#7fd18b"/></marker><marker id="bad" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="#ff8a80"/></marker></defs>
+<rect x="0.5" y="0.5" width="959" height="603" rx="10" fill="#101216" stroke="#2c333e"/>
+<path d="M263 102L443 102L268 172L265 172z" fill="#3a3018" opacity="0.6"/>
+<path d="M467 102L605 102L299 172L296 172z" fill="#3a3018" opacity="0.6"/>
+<path d="M641 102L867 102L342 172L339 172z" fill="#3a3018" opacity="0.6"/>
+<path d="M226 90H928" fill="none" stroke="#7d8695" stroke-width="1"/>
+<path d="M226 190H928" fill="none" stroke="#7d8695" stroke-width="1"/>
+<path d="M195 354L215 354" fill="none" stroke="#7d8695" stroke-width="1.5" marker-end="url(#line)"/>
+<path d="M378 354L398 354" fill="none" stroke="#7d8695" stroke-width="1.5" marker-end="url(#line)"/>
+<path d="M561 354L581 354" fill="none" stroke="#ffd479" stroke-width="1.5" marker-end="url(#new)"/>
+<path d="M744 354L764 354" fill="none" stroke="#ffd479" stroke-width="1.5" marker-end="url(#new)"/>
+<path d="M479.5 420L479.5 450Q479.5 458 487.5 458L837.5 458Q845.5 458 845.5 450L845.5 420" fill="none" stroke="#7d8695" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#line)"/>
+<rect x="496" y="438" width="333" height="17" rx="2" fill="#101216"/>
+<text class="s" x="662.5" y="450" font-size="12" fill="#a3abb8" text-anchor="middle">any answer is no: let go, and no clock was changed</text>
+<rect x="234" y="74" width="26" height="32" rx="3" fill="#7fd18b"/>
+<rect x="234" y="174" width="26" height="32" rx="3" fill="#7fd18b"/>
+<rect x="263" y="80" width="180" height="20" rx="3" fill="#3a3018"/>
+<rect x="446" y="74" width="18" height="32" rx="3" fill="#7fd18b"/>
+<rect x="273" y="174" width="18" height="32" rx="3" fill="#7fd18b"/>
+<rect x="467" y="80" width="138" height="20" rx="3" fill="#3a3018"/>
+<rect x="608" y="74" width="30" height="32" rx="3" fill="#7fd18b"/>
+<rect x="304" y="174" width="30" height="32" rx="3" fill="#7fd18b"/>
+<rect x="641" y="80" width="226" height="20" rx="3" fill="#3a3018"/>
+<rect x="870" y="74" width="22" height="32" rx="3" fill="#7fd18b"/>
+<rect x="347" y="174" width="22" height="32" rx="3" fill="#7fd18b"/>
+<rect x="32" y="288" width="163" height="132" rx="6" fill="#1b1f27" stroke="#4a5362" stroke-width="1"/>
+<rect x="215" y="288" width="163" height="132" rx="6" fill="#1b1f27" stroke="#4a5362" stroke-width="1"/>
+<rect x="398" y="288" width="163" height="132" rx="6" fill="#2b2517" stroke="#ffd479" stroke-width="1.5"/>
+<rect x="581" y="288" width="163" height="132" rx="6" fill="#2b2517" stroke="#ffd479" stroke-width="1.5"/>
+<rect x="764" y="288" width="163" height="132" rx="6" fill="#1b1f27" stroke="#4a5362" stroke-width="1"/>
+<rect x="32" y="480" width="896" height="62" rx="6" fill="#1b1f27" stroke="#4a5362" stroke-width="1"/>
+<text class="s" x="32" y="40" font-size="16" fill="#e6e6e6" font-weight="600">The same work, without the waiting</text>
+<text class="s" x="32" y="84" font-size="14" fill="#e6e6e6" font-weight="600">Time in the machine</text>
+<text class="s" x="32" y="102" font-size="12" fill="#a3abb8">its TSC, timers, uptime and date</text>
+<text class="s" x="32" y="184" font-size="14" fill="#e6e6e6" font-weight="600">Time on the host</text>
+<text class="s" x="32" y="202" font-size="12" fill="#a3abb8">what you wait for</text>
+<text class="m" x="247" y="66" font-size="12" fill="#a3abb8" text-anchor="middle">t1</text>
+<text class="s" x="353" y="94" font-size="12" fill="#ffd479" text-anchor="middle">waits: skipped</text>
+<text class="m" x="455" y="66" font-size="12" fill="#a3abb8" text-anchor="middle">t2</text>
+<text class="s" x="536" y="94" font-size="12" fill="#ffd479" text-anchor="middle">waits: skipped</text>
+<text class="m" x="623" y="66" font-size="12" fill="#a3abb8" text-anchor="middle">t3</text>
+<text class="s" x="754" y="94" font-size="12" fill="#ffd479" text-anchor="middle">waits: skipped</text>
+<text class="m" x="881" y="66" font-size="12" fill="#a3abb8" text-anchor="middle">t4</text>
+<text class="s" x="396" y="176" font-size="12" fill="#ffd479">each hop holds the processors for some 0.07 ms</text>
+<text class="s" x="32" y="268" font-size="16" fill="#e6e6e6" font-weight="600">One hop, step by step</text>
+<text class="s" x="218" y="268" font-size="12" fill="#a3abb8">all of it in virtax-vmm; the guest and KVM are unchanged</text>
+<text class="s" x="44" y="311" font-size="14" fill="#e6e6e6" font-weight="600">1  Asleep?</text>
+<text class="s" x="44" y="329" font-size="12" fill="#a3abb8">Do all processors</text>
+<text class="s" x="44" y="347" font-size="12" fill="#a3abb8">sleep? Only a hint.</text>
+<text class="s" x="44" y="365" font-size="12" fill="#a3abb8">Nothing stops.</text>
+<text class="m" x="44" y="383" font-size="12" fill="#e6e6e6"></text>
+<text class="m" x="44" y="401" font-size="12" fill="#e6e6e6">KVM_GET_STATS_FD</text>
+<text class="s" x="227" y="311" font-size="14" fill="#e6e6e6" font-weight="600">2  Hold</text>
+<text class="s" x="227" y="329" font-size="12" fill="#a3abb8">Each vCPU's thread</text>
+<text class="s" x="227" y="347" font-size="12" fill="#a3abb8">leaves KVM_RUN and</text>
+<text class="s" x="227" y="365" font-size="12" fill="#a3abb8">waits at a gate.</text>
+<text class="m" x="227" y="383" font-size="12" fill="#e6e6e6"></text>
+<text class="m" x="227" y="401" font-size="12" fill="#e6e6e6">a signal each</text>
+<text class="s" x="410" y="311" font-size="14" fill="#ffd479" font-weight="600">3  Look again</text>
+<text class="s" x="410" y="329" font-size="12" fill="#a3abb8">All halted, nothing</text>
+<text class="s" x="410" y="347" font-size="12" fill="#a3abb8">pending, disks owe</text>
+<text class="s" x="410" y="365" font-size="12" fill="#a3abb8">nothing, timer ahead?</text>
+<text class="m" x="410" y="383" font-size="12" fill="#e6e6e6">KVM_GET_MP_STATE</text>
+<text class="m" x="410" y="401" font-size="12" fill="#e6e6e6">KVM_GET_LAPIC</text>
+<text class="s" x="593" y="311" font-size="14" fill="#ffd479" font-weight="600">4  Move</text>
+<text class="s" x="593" y="329" font-size="12" fill="#a3abb8">TSC, armed timers and</text>
+<text class="s" x="593" y="347" font-size="12" fill="#a3abb8">clock go on together.</text>
+<text class="m" x="593" y="365" font-size="12" fill="#e6e6e6">KVM_VCPU_TSC_OFFSET</text>
+<text class="m" x="593" y="383" font-size="12" fill="#e6e6e6">IA32_TSC_DEADLINE</text>
+<text class="m" x="593" y="401" font-size="12" fill="#e6e6e6">KVM_SET_CLOCK</text>
+<text class="s" x="776" y="311" font-size="14" fill="#e6e6e6" font-weight="600">5  Let go</text>
+<text class="s" x="776" y="329" font-size="12" fill="#a3abb8">The gate opens. The</text>
+<text class="s" x="776" y="347" font-size="12" fill="#a3abb8">timer is due, and the</text>
+<text class="s" x="776" y="365" font-size="12" fill="#a3abb8">guest wakes by it.</text>
+<text class="m" x="776" y="383" font-size="12" fill="#e6e6e6"></text>
+<text class="m" x="776" y="401" font-size="12" fill="#e6e6e6">KVM_RUN</text>
+<text class="s" x="48" y="504" font-size="14" fill="#e6e6e6" font-weight="600">Why nothing is lost</text>
+<text class="s" x="196" y="504" font-size="13" fill="#a3abb8">The second look counts, and from it to the end no processor runs. What comes in between, such as a</text>
+<text class="s" x="196" y="524" font-size="13" fill="#a3abb8">packet, stays in KVM and wakes the machine at step 5: after the time that was skipped.</text>
+<path d="M32 558H928" fill="none" stroke="#2c333e" stroke-width="1"/>
+<rect x="32" y="571" width="18" height="13" rx="3" fill="#3a3018" stroke="#3a3018" stroke-width="1"/>
+<text class="s" x="60" y="582" font-size="12" fill="#a3abb8">time that is skipped</text>
+<rect x="212.8" y="571" width="18" height="13" rx="3" fill="#2b2517" stroke="#ffd479" stroke-width="1"/>
+<text class="s" x="240.8" y="582" font-size="12" fill="#a3abb8">decides and moves</text>
+<path d="M373.98 578h20" fill="none" stroke="#7d8695" stroke-width="1.5" stroke-dasharray="4,3"/>
+<text class="s" x="401.98" y="582" font-size="12" fill="#a3abb8">no hop this time</text>
+</svg>
