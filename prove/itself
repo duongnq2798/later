@@ -123,7 +123,7 @@ seek() {
 }
 say "how often it writes, before and after its certificate begins to run out"
 for name in control control-no-issuer; do
-    timeout 900 "$prove/../later" fork "$name" --to 19d,21d --json > "$out/itself-fork-$name.json" 2> "$out/itself-fork-$name.txt" || true
+    timeout 900 "$prove/../later" fork "$name" --to 19d,21d,39d,41d,50d --json > "$out/itself-fork-$name.json" 2> "$out/itself-fork-$name.txt" || true
     cat "$out/itself-fork-$name.txt" "$out/itself-fork-$name.json"
     for one in $(python3 -c 'import json,sys; print(*(json.loads(l)["fork"] for l in open(sys.argv[1]) if l.startswith("{")))' "$out/itself-fork-$name.json"); do
         limit=100 inside "$one" sh -c 'w() { awk "/^syscw/ {print \$2}" /proc/$(cat /pid)/io; }; b() { awk "/^write_bytes/ {print \$2}" /proc/$(cat /pid)/io; }
