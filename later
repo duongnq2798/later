@@ -32,7 +32,9 @@ import threading
 import time
 
 S = 1_000_000_000
-FARTHEST = 40 * 86400 * S
+FARTHEST = 60 * 86400 * S
+# How far the vmm takes a machine by one order.
+BY_ONE_ORDER = 40 * 86400 * S
 # The longest step that the vmm takes. What a machine is to do in the last two
 # hours before the time that was asked for, it does when it is due.
 STRIDE = 400 * S
@@ -546,6 +548,7 @@ LOOK = (
 )
 ENDED = "the service ended on the way, and virtax does not say with what code"
 STOPPED = "the fork stopped: its service ended, or somebody or the host stopped it, and virtax does not say which"
+BEGAN_AGAIN = "the machine started again on the way, and its date is today's"
 
 # start is when its service began, in hundredths of a second from its boot.
 # others and clients are how many TCP connections it holds to other machines
@@ -616,7 +619,7 @@ def went_on(before, now, distance, real):
     """Sees that it is still the same machine, and `distance` s later in it. Of
     the `real` s that went by meanwhile it may have lived any part besides."""
     if now.boot != before.boot:
-        raise Unproven("the machine started again on the way, and its date is today's")
+        raise Unproven(BEGAN_AGAIN)
     gone = now.uptime - before.uptime
     # Two clocks of one machine run up to a millionth apart.
     if not distance * (1 - 1e-6) - 1 <= gone <= distance * (1 + 1e-6) + real + 1:
@@ -673,8 +676,9 @@ class Outcome:
     over: Moment | None = None
     # Whether it was the check that failed, and not its service that ended or began again.
     ill: bool = False
-    # For `later find`, whether it went by strides since the last good point.
+    # For `later find`, whether it went by strides since the last good point, and whether steps are what does not work.
     strode: bool = False
+    stepless: bool = False
 
     @property
     def verdict(self):
@@ -725,17 +729,17 @@ def judged(outcome, way, *more):
         else:
             outcome.why += "; but the fork had lost its connections to other machines, which may be why"
     except Unproven as why:
-        outcome.why = str(why)
+        outcome.why, outcome.stepless = str(why), isinstance(why, NoSteps)
     except Refusal:
         raise
     except Exception as wrong:
         outcome.why = f"later itself failed: {type(wrong).__name__}: {wrong}"
 
 
-def whole_way(outcome, vx, point, marked, ask, within, own_risk):
+def whole_way(outcome, vx, point, marked, ask, within, own_risk, exactly):
     """Makes a fork, sees that it is well on day 0, and takes it ahead."""
     begin(outcome, vx, point, outcome.to, marked, ask, within)
-    all_of_it(outcome, vx, by_strides(span(outcome.to), EXACTLY), ask, within, own_risk)
+    all_of_it(outcome, vx, by_strides(span(outcome.to), exactly), ask, within, own_risk)
 
 
 def all_of_it(outcome, vx, legs, ask, within, own_risk):
@@ -744,13 +748,22 @@ def all_of_it(outcome, vx, legs, ask, within, own_risk):
         go_ahead(outcome, vx, lambda _: legs, ask, within, own_risk)
     except (NoSteps, OutOfTime) as short:
         left = sum(far for far, _ in legs) - outcome.gone
-        skip_on = f"`later skip {outcome.name} --for {spoken((left + S - 1) // S * S)}"
+
+        def skip_on(far, steps=""):
+            return f"`later skip {outcome.name} --for {spoken((far + S - 1) // S * S)}{steps}`"
+
         if isinstance(short, NoSteps):
-            outcome.notes.append(f"{skip_on}` takes it on exactly, from timer to timer, which is slower.")
-        else:
-            # Only a first leg goes by strides.
-            strides = f" --steps {legs[0][1] / S:g}s" if legs[0][1] and outcome.gone < legs[0][0] else ""
-            outcome.notes.append(f"It got {spoken(outcome.gone // S * S)} ahead, and {skip_on}{strides}` takes it on.")
+            outcome.notes.append(f"{skip_on(left)} takes it on exactly, from timer to timer, which is slower.")
+            raise
+        # Only a first leg goes by strides, and the vmm may have it a tick short of its end.
+        (far, stride), ways = legs[0], []
+        if stride and far - outcome.gone > 1000:
+            ways.append(skip_on(far - outcome.gone, f" --steps {stride / S:g}s"))
+            left -= far - outcome.gone
+        if left > 0:
+            ways.append(skip_on(left))
+        words = f"{' and then '.join(ways)} take{'s' if len(ways) == 1 else ''} it on."
+        outcome.notes.append(f"It got {spoken(outcome.gone // S * S)} ahead, and {words}")
         raise
 
 
@@ -823,11 +836,14 @@ def go_ahead(outcome, vx, way, ask, within, own_risk):
     set_out, start = time.monotonic(), outcome.gone
     try:
         for far, stride in legs:
-            # Exactly a machine with much to do gets on as little as ten times as
-            # fast as real time. One that does not get on at all the vmm gives up.
-            within_ms = SkipRequest.within_ms if stride else max(SkipRequest.within_ms, far // (10 * 10**6))
-            outcome.gone = travel(outcome, vx, SkipRequest(far, stride, within_ms, own_risk=own_risk))
-            distance += far / S
+            while far:
+                part = min(far, BY_ONE_ORDER)
+                # Exactly a machine with much to do gets on as little as ten times as
+                # fast as real time. One that does not get on at all the vmm gives up.
+                within_ms = SkipRequest.within_ms if stride else max(SkipRequest.within_ms, part // (10 * 10**6))
+                outcome.gone = travel(outcome, vx, SkipRequest(part, stride, within_ms, own_risk=own_risk))
+                distance += part / S
+                far -= part
     finally:
         outcome.how = how_gone(legs, outcome.gone - start)
     took = time.monotonic() - set_out
@@ -918,9 +934,13 @@ def refused(vx, outcome, no):
     if kind in ("conflict", "missing") and has_stopped(vx, outcome.fork):
         return ended if outcome.been else Unproven("the fork stopped before it was skipped")
     # The vmm's own refusals are of these two classes.
-    if outcome.gone or "phase" in no.failure or kind not in ("conflict", "invalid"):
+    if "phase" in no.failure or kind not in ("conflict", "invalid"):
         return no
-    return Refusal(str(no))
+    if not outcome.gone:
+        return Refusal(str(no))
+    # What it took before it takes no more, as from a machine that is no copy since it has started again.
+    before = outcome.last
+    return Unproven(BEGAN_AGAIN) if outcome.look(vx, ended).boot != before.boot else no
 
 
 def has_stopped(vx, machine):
@@ -1094,7 +1114,9 @@ Kept = collections.namedtuple("Kept", "point look when tried")
 
 class Finder:
     """Finds when the check begins to fail, by copies of a machine, one after
-    another. Whatever it asks them comes from the last good point."""
+    another. Each is made from the last good point and asked once, when it is
+    there: some faults are gone once somebody has asked. So nobody asks on the way
+    from day 0, where one that is well was asked, to the time that is asked about."""
 
     def __init__(self, vx, asked, machine, run, show):
         self.vx, self.asked, self.machine, self.run, self.show = vx, asked, machine, run, show
@@ -1103,15 +1125,23 @@ class Finder:
         # which nobody knows yet whether it is good, and the last good one of the
         # legs while the way from day 0 is gone, which may come to nothing.
         self.good = self.sure = self.next = self.back = None
-        # The copy that passed and can go on.
-        self.live = None
         # The try that failed after strides, where an exact one passed.
         self.misled = None
         # Whether timers that fired late may have a part in what was found.
         self.late = None
+        # Why the last stretch is wider than it was to be, if it is.
+        self.wide = ""
+        # Why it is not known whether the fault shows only when nobody asks, if it is not.
+        self.untold = ""
         # The uptime of all copies on day 0, and how long before its check a point is taken.
         self.began, self.lead = 0, LEAD
+        # How many copies there were, and the most connections that one had lost: in a
+        # point that is taken later they may have timed out and be gone.
         self.copies = self.others = 0
+        # Whether a copy of a point was asked at once, and whether one that was took a while to pass.
+        self.compared = self.slow = False
+        # The try that failed when nobody had asked, where one that was asked before passed.
+        self.unasked = None
 
     def find(self, services):
         asked, show = self.asked, self.show
@@ -1145,7 +1175,7 @@ class Finder:
                     break
                 show.note("Exactly it passes to the end of this leg. The legs go on from there, all of them exactly:")
             # The last hours are as sure as those of `later fork`.
-            exactly = math.inf if self.misled else EXACTLY if far == asked.until else STRIDE
+            exactly = math.inf if self.misled or asked.exactly else EXACTLY if far == asked.until else STRIDE
             try:
                 tried = self.attempt(self.began + far, exactly, keep=True)
             except Unproven as why:
@@ -1171,13 +1201,25 @@ class Finder:
                 f" +{self.ahead(bad.over.at)} (uptime {bad.over.at / S:.0f} s), and when {way} is gone exactly it"
                 f" passes up to +{good.to} (uptime {good.began.at / S:.0f} s){farther}"
             )
+        if bad := self.unasked:
+            raise Unproven(
+                f"it failed at +{self.ahead(bad.over.at)} (uptime {bad.over.at / S:.0f} s): {bad.why}; and passed there"
+                " in a copy that was asked at its beginning. Either the fault shows only when nobody asks, or copies"
+                " need a while to be well"
+            )
         self.late = self.sure is not self.good or good.strode
         self.good = self.sure = None
         late = (
             f"; timers on the way fired up to {STRIDE // S} s late, so what the service does by a timer of its own may"
-            " still come before --until"
+            " still come before --until, and one that takes a late timer for a changed clock may not have got that far:"
+            " --exactly leaves out both"
         )
-        return self.ended("passed", f"checked every {spoken(asked.every)}, all passed" + late * self.late, good)
+        slow = (
+            "; copies were slow to pass and so were asked at their beginning too: what shows only when nobody asks for"
+            " long was not looked for"
+        )
+        why = f"checked every {spoken(asked.every)}, all passed"
+        return self.ended("passed", why + late * self.late + slow * self.slow, good)
 
     def narrow(self, good, bad, end):
         """Brings the two ends of the leg to `end` together, a try that passed and one
@@ -1200,7 +1242,7 @@ class Finder:
         """Goes exactly to where strides told to look: all the way from day 0, or if
         that is too far or cannot be done, on from the last good point of the legs."""
         # Whatever went by strides goes no further.
-        self.back, self.good, self.live = self.good, self.sure or self.good, None
+        self.back, self.good = self.good, self.sure or self.good
         first, whence = self.good, "from day 0 to there" if self.sure else "on from the last good point"
         self.show.note(f"Strides told where to look. The way {whence} is now gone exactly, from timer to timer,"
                        " which takes minutes for each day of it:")
@@ -1234,10 +1276,12 @@ class Finder:
 
     def repeated(self, good, bad):
         """Has the last stretch gone twice more, and says what is known then."""
-        show, failed, why = self.show, 1, ""
+        show, failed, why, heals, ill = self.show, 1, "", None, ""
         show.note("The last stretch twice more, each time from 3 s before it:")
-        # By new copies from the good point, and not by one that passed.
-        self.live = None
+        try:
+            heals = self.compare(bad.over.at)
+        except Unproven as untold:
+            why, ill = f": {untold}", str(untold)
         for _ in range(2):
             try:
                 failed += self.fails(good, bad)
@@ -1246,6 +1290,8 @@ class Finder:
         self.late = self.sure is not self.good
         if failed < 3:
             why = f"it failed in {failed} of 3 tries, and so nothing is concluded{why}"
+        elif ill:
+            why = f"whether a copy of the last good point is well at all cannot be told: {ill}"
         point, look, *_ = self.good
         at, to = self.ahead(good.began.at), self.not_before(bad.over.at)
         disks = {disk["name"]: f"{disk['name'].upper()}_DISK" for disk in point["disks"]}
@@ -1253,8 +1299,8 @@ class Finder:
             f"The check begins to fail between +{at} and +{to}, in {failed} of 3 tries:",
             f"  passed at +{at}: {clocks(good.began)}",
             f"  failed at +{to}: {clocks(bad.over)}: {bad.why}",
-            "This is when the check begins to fail: the fault itself may be older. What passed again by the end of a"
-            " leg was not seen.",
+            f"This is when the check begins to fail{'' if self.slow else ' when nobody has asked since day 0'}: the"
+            " fault itself may be older. What passed again by the end of a leg was not seen.",
             f"The last good point is {point['name']}, {(good.began.at - look.moment.at) // S} s before the check that"
             f" passed; {removes(self.asked)} removes it. These make a machine that goes on from it, each with the ids"
             " that those before it say:",
@@ -1264,17 +1310,23 @@ class Finder:
         ]))
         if why:
             return self.ended("unproven", why, good, bad, failed)
+        self.unasked = heals and not self.slow
         late = (
             f"; timers fired up to {STRIDE // S} s late before the last good point: what the service does by a timer of"
             " its own may come up to one period of that timer earlier or later, and much earlier if it builds up each"
             " time that the timer goes off"
         )
-        return self.ended("failed", bad.why + late * self.late, good, bad, failed)
+        asked_too = (
+            f"; a copy that was asked {(bad.over.at - look.moment.at) // S} s before that passed there, so it may be"
+            " that this shows only when nobody asks for long"
+        )
+        when_asked = asked_too if self.unasked else self.untold if self.unasked is None else ""
+        return self.ended("failed", bad.why + self.wide + when_asked + late * self.late, good, bad, failed)
 
     def ended(self, verdict, why, good=None, bad=None, failed=None):
         """Leaves the last good point alone behind, if there is one, says how
         all of it ended, and gives the exit code."""
-        self.live = self.sure = None
+        self.sure = None
         if stay := self.tidy():
             self.show.note("\n".join([*stay, f"{removes(self.asked)} removes what is left."]))
         self.show.note(why if verdict == "passed" else f"{verdict.upper()}: {why}")
@@ -1296,6 +1348,7 @@ class Finder:
             "passed_at": good and end(good.began), "failed_at": bad and end(bad.over, self.not_before),
             "point": kept and {"id": kept["id"], "name": kept["name"], **end(self.good.look.moment)},
             "late_timers_ruled_out": None if self.late is None else not self.late, "connections_lost": self.others,
+            "only_when_nobody_asks": self.unasked if verdict == "failed" else None,
         }
         print(json.dumps(document), flush=True)
 
@@ -1308,43 +1361,36 @@ class Finder:
         return self.ahead(at + S // 10 - 1)
 
     def probe(self, at):
-        return self.attempt(at, keep=True)
+        try:
+            tried, self.wide = self.attempt(at, keep=True), ""
+        except Unproven as why:
+            self.wide = f"; it could not be told more closely: {why}"
+            raise
+        return tried
 
     def attempt(self, at, exactly=math.inf, keep=False):
         """Has a copy go to the uptime `at`, or without one a second ahead of
         day 0, and says what became of it there. A way that is longer than `exactly`
         goes by strides but for so much at its end. With `keep` the last good point is
-        then one that it had on the way, if it passed. Such a copy is the one that
-        goes on next time, if it can still come to that place as it should."""
+        then one that it had on the way, if it passed."""
         set_out = time.monotonic()
-        # One that is there already, or as good as there, is too late for it.
-        if self.live and self.live.last.moment.at + S > at:
-            self.live = None
-        if stay := self.tidy():
-            raise Unproven(f"what was no longer needed could not be removed: {stay[0].split(': ', 1)[1]}")
-        if self.live:
-            outcome = dataclasses.replace(self.live, passed=None, said="", notes=[], took=None, began=None)
-        else:
-            self.copies += 1
-            made = "right after the copying" if self.good.look else ON_DAY_0
-            name = f"later-{self.run}-copy-{self.copies}"
-            outcome = Outcome("", True, name, made=made, captured=self.good.when)
-        outcome.to = "1s" if at is None else self.ahead(at)
-        self.live = outcome
-        try:
-            judged(outcome, self.way, at, exactly, keep)
-        except Refusal as why:
-            if self.good.look is None:
-                raise
-            outcome.why = f"refused: {why}"
-        self.others, outcome.how = outcome.others, ""
+        outcome = self.another("1s" if at is None else self.ahead(at), self.way, at, exactly, keep)
+        self.others, outcome.how = max(self.others, outcome.others), ""
         if outcome.took is not None:
             outcome.took = time.monotonic() - set_out
         self.show.row(outcome, whole=False)
         if not outcome.passed:
-            self.live = self.next = None
+            self.next = None
         if outcome.passed is None:
-            raise Unproven(outcome.why)
+            raise Unproven(outcome.why + "; --exactly goes from timer to timer, which is slower" * outcome.stepless)
+        if not outcome.passed and self.good.look and not self.compared:
+            # Before minutes are spent on when it began.
+            slow = self.slow
+            self.compare()
+            if self.slow > slow:
+                again = self.attempt(at, exactly, keep)
+                self.unasked = outcome if again.passed else None
+                return again
         if self.next:
             if self.sure is self.good and not outcome.strode:
                 self.sure = self.next
@@ -1353,6 +1399,64 @@ class Finder:
         if outcome.passed and self.sure is not self.good and outcome.began.at - self.began > ALL_THE_WAY:
             self.sure = None
         return outcome
+
+    def another(self, to, way, *more):
+        """What becomes of one more copy of the last good point that goes this way."""
+        if stay := self.tidy():
+            raise Unproven(f"what was no longer needed could not be removed: {stay[0].split(': ', 1)[1]}")
+        self.copies += 1
+        made = "right after the copying" if self.good.look else ON_DAY_0
+        name = f"later-{self.run}-copy-{self.copies}"
+        outcome = Outcome(to, True, name, made=made, captured=self.good.when)
+        try:
+            judged(outcome, way, *more)
+        except Refusal as why:
+            if self.good.look is None:
+                raise
+            outcome.why = f"refused: {why}"
+        return outcome
+
+    def compare(self, on=None):
+        """Has a copy of the last good point asked at once, and raises unless it passes:
+        one that fails there does so for being a copy, and not for the time. Says too
+        whether it passes at the uptime `on` as well, now that it was asked before, or
+        None when that cannot be told."""
+        self.compared = True
+        outcome = self.another(self.ahead(self.good.look.moment.at), self.begin)
+        if not outcome.passed:
+            self.show.row(outcome, whole=False)
+            raise Unproven(outcome.why)
+        if on is None:
+            return None
+        outcome.passed, outcome.why = None, ""
+        try:
+            judged(outcome, self.goes_on, on)
+        except Refusal as why:
+            outcome.why = f"refused: {why}"
+        if outcome.passed is False and self.wide:
+            outcome.passed, outcome.why = None, "it had the time to begin to fail once more"
+        if outcome.passed is None:
+            self.untold = f"; whether it shows only when nobody asks for long cannot be told: {outcome.why}"
+        return outcome.passed
+
+    def goes_on(self, outcome, at):
+        go_ahead(
+            outcome, self.vx, lambda now: [(at - now.moment.at, 0)] if at > now.moment.at else [],
+            self.asked.ask, self.asked.ask_within, netless(self.machine),
+        )
+
+    def begin(self, outcome, at_once=True):
+        """Makes a copy of the last good point. It is asked before its time only when
+        that is what it is for, or when copies need a while to be well."""
+        ask = self.asked.ask if at_once or self.slow else None
+        begin(outcome, self.vx, self.good.point, f"copy-{self.copies}", self.marked, ask, self.asked.ask_within)
+        outcome.others = max(outcome.others, self.others)
+        if outcome.tries > 1 and not self.slow:
+            self.slow = True
+            self.show.note(
+                f"A copy passed the check only at try {outcome.tries}. So each is asked at its beginning too, until it"
+                " passes: a fault that asking puts right is not found."
+            )
 
     def way(self, outcome, at, exactly, keep):
         vx, asked, good, alone = self.vx, self.asked, self.good, netless(self.machine)
@@ -1372,12 +1476,11 @@ class Finder:
 
             return legs
 
-        if not outcome.fork:
-            begin(outcome, vx, good.point, f"copy-{self.copies}", self.marked, asked.ask, asked.ask_within)
-            if good.look:
-                went_on(good.look, outcome.first, 0, (time.monotonic_ns() - good.when) / S)
-                # A service that began again as it was copied is not well on day 0.
-                outcome.first = good.look
+        self.begin(outcome, at_once=not good.look)
+        if good.look:
+            went_on(good.look, outcome.first, 0, (time.monotonic_ns() - good.when) / S)
+            # A service that began again as it was copied is not well on day 0.
+            outcome.first = good.look
         if at is None:
             # A machine that was never skipped is given the host's date when it
             # is copied. This one keeps its own, and so do all that come from
@@ -1405,12 +1508,11 @@ class Finder:
             raise
 
     def tidy(self):
-        """Leaves of all that this run made the points that are needed still and
-        the copy that can go on, and says of the rest why it stays."""
+        """Leaves of all that this run made the points that are needed still, and
+        says of the rest why it stays."""
         # Not by its name, which a point as far ahead on another way has too.
         needed = [kept.point["id"] for kept in (self.good, self.sure, self.back) if kept]
-        live = f"{self.live.name}-" if self.live else "-"
-        return tidy(self.vx, self.run, lambda thing: thing.id in needed or f"{thing.name}-".startswith(live))
+        return tidy(self.vx, self.run, lambda thing: thing.id in needed)
 
 
 def date_word(date):
@@ -1488,7 +1590,8 @@ def send_out(vx, asked, machine, run, room, services, show):
     if min(many, len(asked.to)) > room:
         show.note(f"warning: there are processors for {counted(room, 'fork')} at once: timers may fire late.")
     outcomes = [Outcome(to, bool(asked.ask), f"later-{run}-{to}", captured=when) for to in asked.to]
-    more = (vx, point, marked, asked.ask, asked.ask_within, netless(machine))
+    exactly = math.inf if asked.exactly else EXACTLY
+    more = (vx, point, marked, asked.ask, asked.ask_within, netless(machine), exactly)
     show.head()
     shown = []
     with concurrent.futures.ThreadPoolExecutor(many) as pool:
@@ -1522,14 +1625,15 @@ def removes(asked):
 
 
 def find(vx, asked):
+    shortest = -(-asked.until // (LEGS * S)) * S
+    asked.every = asked.every or max(UNITS["d"], shortest)
     if asked.until > LEGS * asked.every:
-        shortest = spoken(-(-asked.until // (LEGS * S)) * S)
         raise Refusal(
             f"that is more than {LEGS} legs: each adds a layer to the machine's memory, and virtax bears no more than"
-            f" 64: give --every {shortest} or longer"
+            f" 64: give --every {spoken(shortest)} or longer"
         )
     # As wide as the longest time ahead that can be shown.
-    show, run = Show(asked.json, ["39d23h59m59.9s"]), os.urandom(4).hex()
+    show, run = Show(asked.json, ["59d23h59m59.9s"]), os.urandom(4).hex()
     # To answer with, until it is known which machine that is.
     finder = Finder(vx, asked, {"id": ""}, run, show)
     try:
@@ -1629,17 +1733,20 @@ def parse(words):
     one = command(fork, "fork a machine, take a fork to each time, and ask the check there")
     one("machine", metavar="MACHINE", help="its id or its name")
     one("--to", required=True, type=times, metavar="TIME[,TIME...]", help=f"how far from now, such as 1h,24d21h12m; at most {spoken(FARTHEST)}")
-    four = command(find, "find when the check begins to fail", ": a copy of the machine goes ahead by --every at a time"
-                   " and is asked each time, and the time in which the check fails is halved until about a second is left")
+    four = command(find, "find when the check begins to fail", ": copies of the machine go ahead, each by --every farther"
+                   " than the one before, and the time in which the check fails is halved until about a second is left."
+                   " Each copy is asked once, when it is there: nobody has asked it since day 0")
     four("machine", metavar="MACHINE", help="its id or its name")
     four("--until", required=True, type=span, metavar="TIME", help=f"how far from now to look, such as 26d; at most {spoken(FARTHEST)}")
-    four("--every", type=span, default=UNITS["d"], metavar="TIME",
-         help="how often to ask there, 1d unless given; less often when the check takes longer")
+    four("--every", type=span, metavar="TIME",
+         help=f"how often to ask there, 1d unless given; less often for more than {LEGS}d, and when the check takes longer")
     for add in (one, four):
         add("--ask", type=check, required=add is four, metavar="CMD",
             help="the check, for sh in the fork: it passes when it ends with 0")
         add("--ask-within", type=seconds, default=30, metavar="TIME",
             help="how long the check may take, 30s unless given")
+        add("--exactly", action="store_true",
+            help=f"go all the way from timer to timer, and not in steps of {STRIDE // S} s: slower, but no timer fires late")
     one("--at-once", type=count, metavar="N", help="how many forks go at once, as many as have processors unless given")
     two = command(skip, "take a fork that later made further ahead")
     two("machine", metavar="FORK", help="its id or its name")

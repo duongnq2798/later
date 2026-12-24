@@ -65,6 +65,11 @@ FILES = ["files-right", "files-captured", "fault-journal", "fault-files"]
 DISKS = ["right", "fault-disk", "captured", *SPOILT, *COLD, *FILES]
 # The machines of the group find that begin to fail.
 FOUND = ["by-uptime", "by-date", "by-its-end", "node-10.8.0", "vault-token"]
+# Those of the group real, of which all but two are well, and the two that are built here as they are.
+REAL = (
+    "haproxy haproxy-one-visitor haproxy-no-limit haproxy-mended freeunit freeunit-mended haproxy-rebuilt"
+    " freeunit-rebuilt".split()
+)
 # The services as they come. The last of each is known to fail after 24.8 days.
 STOCK = {
     "stock-data": "redis valkey postgres mariadb mongo rabbitmq nats memcached mysql fault-old-node".split(),
@@ -84,6 +89,7 @@ RUNS = {
     "days": {1: DAYS},
     "disks": {1: DISKS},
     "find": {1: [*FOUND, "node-10.9.0", "heals", "nervous", "typed", "left", "originals"]},
+    "real": {1: [*REAL, "originals"]},
     **{group: {1: [*services, "originals"]} for group, services in STOCK.items()},
     "try": {1: ["node-10.8.0", "node-10.9.0", "originals"]},
     # Those of clocks that ./try has the time for, by the bars of clocks.
@@ -323,12 +329,14 @@ def find(run, _cpus, _maker, bars):
         return measured, [f"later ended with {saw['code']}, and {must} is right: {told['why']}"]
     if name == "nervous" and "only after timers that fired late" not in told["why"]:
         wrong.append(f"it does not say that late timers are to blame: {told['why']}")
-    if name not in FOUND:
+    if name not in bars["says that late timers have no part in it"]:
         return measured, wrong
     # It goes all the way exactly, where that is not too far.
     says, must = told["late_timers_ruled_out"], bars["says that late timers have no part in it"][name]
     if says is not must:
         wrong.append(f"of whether late timers have a part in it, late_timers_ruled_out says {says}, and {must} is right")
+    if not saw["truth"]:
+        raise ProvesNothing("when it begins to fail is not known here")
     passed, failed = told["passed_at"], told["failed_at"]
     first, last = saw["truth"]
     if name == "by-date":
@@ -348,6 +356,24 @@ def find(run, _cpus, _maker, bars):
     if measured["wide_s"] < 0:
         wrong.append("it failed before it passed")
     return measured, wrong + under(measured, bars["at least"]) + over(measured, bars["at most"]["the stretch"])
+
+
+def real(run, cpus, maker, bars):
+    """Whether `later find` named the seconds in which a program of today begins to
+    fail, and says that all is well of one that is mended, or used in another way."""
+    measured, wrong = find(run, cpus, maker, bars)
+    name, told = run["run"], run["saw"].get("told")
+    if wrong or not told:
+        return measured, wrong
+    # HAProxy's fault is hidden by each question.
+    if run["saw"]["code"] == 0 and "was not looked for" in told["why"]:
+        raise ProvesNothing(f"its copies were asked on the way too: {told['why']}")
+    if not told["why"].startswith(way := bars["fails with"].get(name, "")):
+        wrong.append(f"it fails in another way: {told['why']}, and not: {way}")
+    must = bars["says that it shows only when nobody asks"].get(name)
+    if must is not None and (says := told["only_when_nobody_asks"]) is not must:
+        wrong.append(f"of whether it shows only when nobody asks, only_when_nobody_asks says {says}, and {must} is right")
+    return measured, wrong
 
 
 def only_points(saw):
@@ -784,6 +810,7 @@ def verdict(group, runs, cpus, maker, bars, cores=4):
         "disks": disks,
         "try": tried,
         "find": find,
+        "real": real,
         **dict.fromkeys(STOCK, stock),
     }
     judged = judges[group]

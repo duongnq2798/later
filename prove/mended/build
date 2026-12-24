@@ -1,0 +1,46 @@
+#!/bin/bash
+# The two programs of the group real, each built as it is and with its one place
+# changed, by containers of their published images.
+#   prove/mended/build OUT
+# leaves OUT/haproxy-rebuilt, OUT/haproxy-mended, OUT/freeunit-rebuilt and
+# OUT/freeunit-mended. Needs docker and curl.
+set -Eeuo pipefail
+out=$(cd "${1:?prove/mended/build OUT}" && pwd)
+mended=$(cd "$(dirname "$0")" && pwd)
+
+# build NAME IMAGE URL SUM COMMAND: COMMAND is for sh, and says what is needed, what
+# is made and how.
+build() {
+    curl -fsSL --retry 3 -m 120 "$3" -o "$out/$1.tar.gz"
+    echo "$4  $out/$1.tar.gz" | sha256sum -c
+    docker run --rm --user 0 --entrypoint sh -v "$out:/out" -v "$mended:/mended:ro" "$2" -ec "$5
+for one in rebuilt mended; do
+    mkdir /tmp/\$one
+    tar -xzf /out/$1.tar.gz -C /tmp/\$one --strip-components=1
+    cd /tmp/\$one
+    [ \$one = rebuilt ] || patch -p1 < /mended/$1.patch
+    build
+    cp \$made /out/$1-\$one
+done" > "$out/$1.log" 2>&1 || { tail -30 "$out/$1.log"; return 1; }
+}
+build haproxy haproxy:3.5.1-alpine https://www.haproxy.org/download/3.5/src/haproxy-3.5.1.tar.gz \
+    a3913d802e364dfe6be7d4ccea4b52960167b5a7060933a262b904b39242ec9f '
+apk add --no-cache build-base linux-headers patch
+made=haproxy
+build() { make -j4 TARGET=linux-musl; }' &
+haproxy=$!
+# As its image is built, but for what its Python needs none of.
+build freeunit freeunitorg/freeunit:1.37.3-python-3.14-slim \
+    https://github.com/freeunitorg/freeunit/archive/refs/tags/1.37.3.tar.gz \
+    16817408e30eac605857799423fba1fa2851c65d52dea6a3a28d00c6526914dd '
+apt-get update
+apt-get install --no-install-recommends -y build-essential libpcre2-dev libssl-dev patch
+made=build/sbin/unitd
+build() {
+    ./configure --prefix=/usr --statedir=/var/lib/unit --control=unix:/var/run/control.unit.sock \
+        --runstatedir=/var/run --pid=/var/run/unit.pid --logdir=/var/log --log=/var/log/unit.log --tmpdir=/var/tmp \
+        --user=unit --group=unit --openssl --modulesdir=/usr/lib/unit/modules
+    make -j4 unitd
+}'
+wait "$haproxy"
+sha256sum "$out"/*-rebuilt "$out"/*-mended

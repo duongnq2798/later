@@ -1,0 +1,171 @@
+#!/bin/bash
+# Group real: whether `later find` names the seconds in which two programs begin to
+# fail that people run today, as their published images are. Both cut the time to 32
+# bits of milliseconds, and compare two such times in a way that fails when they run
+# over. One that is built here with that one place changed is well, and one that is
+# built here as it is fails too.
+#   prove/real OUT
+# $VMM is the vmm in place, with the patches; the originals run on virtax's own. It
+# needs docker to build the two.
+out=${1:?prove/real OUT}
+. "$(dirname "$0")/lib.sh"
+: "${VMM:?the vmm to put back in place}"
+
+work=$(mktemp -d)
+leave() {
+    set +e
+    trap - ERR
+    end_begun
+    {
+        put_back
+        for id in $(made machine); do timeout -k 10 120 "$prove/../later" rm "$id"; done
+    } > /dev/null 2>&1
+    tidy
+    rm -rf "$work"
+}
+trap leave EXIT
+mkdir -p "$out"
+report=$out/real.jsonl
+: > "$report"
+
+say "the originals, on virtax's own vmm"
+net=$(network originals)
+take_out
+declare -A id until ask
+
+# HAProxy lets no more than 100 sessions a second begin, when it is told so. From
+# 2^31 ms after its last visitors on it takes them for millions a second, and who
+# comes then waits for an answer in vain. That needs last visitors in two seconds in
+# a row.
+haproxy=$(image haproxy:3.5.1-alpine)
+visit='wget -T 2 -qO- 127.0.0.1:8080'
+# When somebody was here last, a copy keeps for its own copies.
+visits="for i in 1 2 3; do $visit || exit 1; sleep 0.7; done; cut -d' ' -f1 /proc/uptime >> /tmp/visited"
+# haproxy NAME LIMIT PROGRAM: PROGRAM is a command for sh that begins it.
+haproxy() {
+    id[$1]=$(machine "$1" "$haproxy" --cpus 1 --memory 256M --net "eth0=$net" -- sh -c "cat > /tmp/conf <<END
+defaults
+ mode http
+ timeout client 5s
+ timeout server 5s
+ timeout connect 5s
+frontend web
+ bind :8080
+ $2
+ http-request return status 200 content-type text/plain string ok
+END
+$3 -W -db -f /tmp/conf")
+    until[$1]=26d ask[$1]=$visits
+}
+few='rate-limit sessions 100'
+haproxy haproxy "$few" 'exec haproxy'
+haproxy haproxy-one-visitor "$few" 'exec haproxy'
+ask[haproxy-one-visitor]="sleep 2; $visit"
+haproxy haproxy-no-limit '' 'exec haproxy'
+# Until there is a whole one to run.
+own='until /tmp/haproxy -v; do sleep 0.2; done > /dev/null 2>&1; exec /tmp/haproxy'
+haproxy haproxy-rebuilt "$few" "$own"
+haproxy haproxy-mended "$few" "$own"
+
+# FreeUnit ends a process that was idle for a week, when it is told so. In the last
+# week before each 2^32 ms of uptime it ends each one as soon as it has begun.
+freeunit=$(vx disk from-image docker.io/freeunitorg/freeunit:1.37.3-python-3.14-slim $(named disk freeunit) --json | field id)
+timeout 300 vx disk wait "$freeunit" > /dev/null
+# freeunit NAME FIRST: FIRST is a command for sh, before it begins.
+freeunit() {
+    id[$1]=$(machine "$1" "$freeunit" --cpus 1 --memory 512M --net "eth0=$net" --command sh -- -c "$2
+mkdir -p /app /docker-entrypoint.d
+cat > /app/wsgi.py <<END
+def application(environ, start_response):
+    start_response('200 OK', [('Content-Type', 'text/plain')])
+    return [b'ok']
+END
+cat > /docker-entrypoint.d/conf.json <<END
+{\"listeners\": {\"*:8080\": {\"pass\": \"applications/app\"}}, \"applications\": {\"app\": {
+  \"type\": \"python\", \"path\": \"/app\", \"module\": \"wsgi\",
+  \"processes\": {\"max\": 1, \"spare\": 0, \"idle_timeout\": 604800}}}}
+END
+exec docker-entrypoint.sh unitd --no-daemon --control unix:/var/run/control.unit.sock")
+    until[$1]=45d ask[$1]='[ "$(curl -s -m 3 127.0.0.1:8080)" = ok ]'
+}
+freeunit freeunit ''
+own='until /tmp/unitd --version; do sleep 0.2; done > /dev/null 2>&1; cp /tmp/unitd /usr/sbin/unitd'
+freeunit freeunit-rebuilt "$own"
+freeunit freeunit-mended "$own"
+
+say "both programs, built here as they are and with one place changed"
+from=$SECONDS
+"$prove/mended/build" "$work"
+for name in haproxy freeunit; do
+    [ "$name" = haproxy ] && made=haproxy || made=unitd
+    for one in rebuilt mended; do
+        vx machine fs write "${id[$name-$one]}" "/tmp/$made" --input "$work/$name-$one" --mode 755 > /dev/null
+    done
+done
+echo "that took $((SECONDS - from)) s"
+well() { inside "${id[$1]}" sh -c "${ask[$1]}"; }
+for name in "${!id[@]}"; do soon 60 "$name" well "$name"; done
+put_back
+lived=$(lives "${id[@]}")
+
+# seek NAME: has `later` find it, and puts down what it says and how it ends.
+seek() {
+    local code=0 from=$SECONDS files=$out/real-$1
+    timeout -k 10 1800 "$prove/../later" find "$1" --until "${until[$1]}" --ask "${ask[$1]}" \
+        --json > "$files.json" 2> "$files.txt" || code=$?
+    echo "$code $((SECONDS - from))" > "$files.end"
+    # Its last good point is looked at below.
+    [ "$1" = haproxy ] || timeout -k 10 120 "$prove/../later" rm "$1" > /dev/null 2>&1 || true
+}
+# goes_there NAME TIME: what was built here as it is fails too.
+goes_there() {
+    local code=0 from=$SECONDS files=$out/real-$1
+    timeout -k 10 900 "$prove/../later" fork "$1" --to "$2" --ask "${ask[$1]}" \
+        --json > "$files.json" 2> "$files.txt" || code=$?
+    echo "$code $((SECONDS - from))" > "$files.end"
+}
+say "later find, three at a time"
+all=(freeunit freeunit-mended haproxy haproxy-mended haproxy-no-limit haproxy-one-visitor freeunit-rebuilt haproxy-rebuilt)
+seeks=()
+for name in "${all[@]}"; do
+    while [ "$(jobs -rp | wc -l)" -ge 3 ]; do wait -n || true; done
+    case $name in
+        haproxy-rebuilt) goes_there "$name" 25d ;;
+        freeunit-rebuilt) goes_there "$name" 43d ;;
+        *) seek "$name" ;;
+    esac &
+    seeks+=($!)
+done
+wait "${seeks[@]}" || true
+
+# Only in the week before 2^32 ms of uptime, by the program's own clock, which
+# the kernel sets anew at each tick.
+declare -A truth=([freeunit]='[3690167.2, 3690167.4]')
+# Nobody has come since the machine was copied from which the last good point is, and
+# that point still has when it was: HAProxy counts from a second in which there was a
+# visitor, and that second has to be over too. The last came 0.7 s before the note.
+point=$(python3 -c 'import json, sys; print((json.load(sys.stdin)["point"] or {}).get("id") or "")' \
+    < "$out/real-haproxy.json" || true)
+if [ -n "$point" ]; then
+    copy=$(copy_of "$point" visited "$net")
+    soon 30 "a copy of the last good point" inside "$copy" true
+    visited=$(inside "$copy" cat /tmp/visited | tr '\n' ' ')
+    echo "HAProxy had visitors at an uptime of $visited s"
+    truth[haproxy]=$(python3 -c '
+import json, sys
+last = float(sys.argv[1].split()[-1])
+print(json.dumps([round(last - 1.9 + 2**31 / 1000 + 1, 2), round(last - 0.7 + 2**31 / 1000 + 1, 2)]))' "$visited")
+    stop "$copy"
+fi
+for name in "${all[@]}"; do
+    read -r code took < "$out/real-$name.end"
+    told=$(tail -1 "$out/real-$name.json")
+    say "$name: it ended with $code after $took s, and it begins to fail at ${truth[$name]:-no time}"
+    cat "$out/real-$name.txt" "$out/real-$name.json"
+    keep "$report" "$name" "$(object code:="$code" took_s:="$took" truth:="${truth[$name]:-null}" told:="${told:-null}")" ''
+done
+row=$(object before:="$lived" after:="$(lives "${id[@]}")")
+echo "$row"
+keep "$report" originals "$row" ''
+
+judge real 1 "$report" "$out"

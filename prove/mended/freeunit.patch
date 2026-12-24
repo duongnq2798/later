@@ -1,0 +1,36 @@
+FreeUnit, and NGINX Unit before it, asks whether a process has been idle for too
+long by comparing two dates of 32 bits of milliseconds as if they never ran over.
+For as long as idle_timeout before each 2^32 ms, 49.7 days, of the machine's uptime,
+a process that has just been started for a request is ended as one that has been idle
+for long, and the request is never answered. nxt_msec_diff() is how
+src/nxt_timer.c compares such dates.
+
+--- a/src/nxt_router.c
++++ b/src/nxt_router.c
+@@ -8816,7 +8816,7 @@
+     nxt_assert(app->engine == engine);
+ 
+     threshold = engine->timers.now + app->joint->idle_timer.bias;
+-    timeout = 0;
++    timeout = threshold;
+ 
+     nxt_thread_mutex_lock(&app->mutex);
+ 
+@@ -8868,7 +8868,7 @@
+                   &app->name, port->pid,
+                   port->idle_start, timeout, threshold);
+ 
+-        if (timeout > threshold) {
++        if (nxt_msec_diff(timeout, threshold) > 0) {
+             break;
+         }
+ 
+@@ -8901,7 +8901,7 @@
+ 
+     nxt_thread_mutex_unlock(&app->mutex);
+ 
+-    if (timeout > threshold) {
++    if (nxt_msec_diff(timeout, threshold) > 0) {
+         nxt_timer_add(engine, &app->joint->idle_timer, timeout - threshold);
+ 
+     } else {

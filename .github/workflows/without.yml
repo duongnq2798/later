@@ -1,0 +1,17 @@
+name: without virtax
+on:
+  push:
+    branches: [main, 'wip-*']
+    paths: [prove/without, prove/ahead.c, 'prove/mended/**', .github/workflows/without.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  # Two faults that `later find` finds, shown by other means.
+  without:
+    name: The two faults of prove/real without virtax
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: prove/without

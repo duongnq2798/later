@@ -85,6 +85,7 @@ FIGURES = {
     ("by-.*", "took_s"): "to find it took",
     ("node-.*", "took_s"): "to look through 26 days of Node took",
     ("vault-.*", "took_s"): "to find that of Vault took",
+    ("haproxy|freeunit", "took_s"): "to find it took",
     "took_gib": "taken of virtax's pool at the most",
     ("(?!fault|originals).*", "uptime_days"): "uptime when it was asked at last",
     ("(?!fault|originals).*", "took_s"): "to go there took",
@@ -186,6 +187,23 @@ GROUPS = {
             ("vault-.*", "took_s"),
             ("left", "took_gib"),
             ("left", "captures_keep_gib"),
+            ("originals", "silent", "at most", "the originals"),
+        ],
+    ),
+    ("real", 1): (
+        "It does so of two programs that people run today, as their published images are: HAProxy 3.5.1 with a limit on"
+        " new sessions answers nobody from 24.9 days after its last visitors on, if these came in two seconds in a row,"
+        " and FreeUnit 1.37.3 with no spare process and an `idle_timeout` of a week answers nobody from an uptime of 42.7"
+        " days on. Built here as they are, both fail too."
+        " Of both, built here with that one place changed, it says that all is well, and also of a HAProxy without a"
+        " limit, and of one that only a single visitor had come to.",
+        [
+            ("haproxy|freeunit", "outside_s", "at most", "the stretch"),
+            ("haproxy|freeunit", "known_to_s"),
+            ("haproxy|freeunit", "wide_s", "at most", "the stretch"),
+            ("haproxy|freeunit", "failed_of_3", "at least"),
+            ("haproxy|freeunit", "lead_s", "at least"),
+            ("haproxy|freeunit", "took_s"),
             ("originals", "silent", "at most", "the originals"),
         ],
     ),

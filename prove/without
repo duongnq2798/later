@@ -1,0 +1,140 @@
+#!/bin/bash
+# The two faults of the group real, without virtax and without `later`: in
+# containers, on a kernel that is as it is. HAProxy's clock is put on while it runs,
+# by ahead.c, which stands between it and its C library. FreeUnit is begun where the
+# kernel says that the machine is up for so many days (man 7 time_namespaces).
+#   prove/without
+# Needs Linux on x86-64, docker and curl. It takes some six minutes.
+set -Eeuo pipefail
+prove=$(cd "$(dirname "$0")" && pwd)
+haproxy=haproxy:3.5.1-alpine
+freeunit=freeunitorg/freeunit:1.37.3-python-3.14-slim
+mark=later-without-$$ work=$(mktemp -d)
+leave() {
+    docker ps -aq --filter "label=$mark" | xargs -r docker rm -f > /dev/null
+    rm -rf "$work"
+}
+trap leave EXIT
+chmod 755 "$work"
+docker pull -q "$haproxy"
+docker pull -q "$freeunit"
+
+echo "== both, built as they are and with the one place changed"
+"$prove/mended/build" "$work"
+docker run --rm --user 0 --entrypoint sh -v "$work:/work" -v "$prove:/prove:ro" "$haproxy" -ec '
+apk add --no-cache build-base > /dev/null
+gcc -O2 -Wall -Wextra -Werror -shared -fPIC -o /work/ahead.so /prove/ahead.c'
+
+# visit: says ok, or how curl ended: 28 is no answer in time.
+visit() { curl -s -m 3 "http://$at:8080" || echo "none ($?)"; }
+begun() { # NAME: waits until it answers
+    local tries
+    at=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$mark-$1")
+    for tries in {1..60}; do
+        ! (exec 3<> "/dev/tcp/$at/8080") 2> /dev/null || return 0
+        sleep 0.5
+    done
+    docker logs "$mark-$1" 2>&1 | tail -20
+    return 1
+}
+wrong=0
+# say MUST WHAT: what two visitors get now.
+say() {
+    local got
+    got="$(visit), $(visit)"
+    case $1:$got in
+        "ok:ok, ok" | "none:none (28), none (28)") echo "$2: $got, as foretold" ;;
+        *) echo "$2: $got, and NOT $1 as foretold"; wrong=1 ;;
+    esac
+}
+
+# put DAYS: HAProxy's clock, in the eight digits that ahead.c reads.
+put() { printf '%08d' $(($1 * 86400)) 1<> "$work/$name.ahead"; }
+# haproxy PROGRAM LIMIT WHO: begins one, and its last visitors come.
+haproxy() {
+    name=haproxy-$((++n))
+    docker rm -f "$mark-haproxy-$((n - 1))" > /dev/null 2>&1 || true
+    printf 00000000 > "$work/$name.ahead"
+    printf '%s\n' defaults ' mode http' ' timeout client 5s' ' timeout server 5s' ' timeout connect 5s' \
+        'frontend web' ' bind :8080' " $2" ' http-request return status 200 content-type text/plain string ok' \
+        > "$work/$name.cfg"
+    docker run -d --name "$mark-$name" --label "$mark" -v "$work:/work:ro" -e LD_PRELOAD=/work/ahead.so \
+        -e "AHEAD=/work/$name.ahead" --entrypoint "$1" "$haproxy" -W -db -f "/work/$name.cfg" > /dev/null
+    sleep 2
+    at=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$mark-$name")
+    case $3 in
+        "two seconds in a row") for _ in {1..6}; do visit; sleep 0.4; done > /dev/null ;;
+        "one visitor") visit > /dev/null ;;
+    esac
+    sleep 3
+}
+n=0 few='rate-limit sessions 100' here=/usr/local/sbin/haproxy
+echo "== $(docker run --rm "$haproxy" haproxy -v | head -1)"
+for days in 24 25 49 50; do
+    haproxy "$here" "$few" "two seconds in a row"
+    put "$days"
+    case $days in 24 | 50) must=ok ;; *) must=none ;; esac
+    say "$must" "a limit, visitors in two seconds in a row, then none for $days days"
+done
+haproxy "$here" "$few" "two seconds in a row"
+put 12
+visit > /dev/null
+sleep 3
+put 25
+say ok "the same, but one more visitor at 12 days, 25 days"
+haproxy "$here" "$few" "one visitor"
+put 25
+say ok "a limit, a single visitor, 25 days"
+haproxy "$here" "" "two seconds in a row"
+put 25
+say ok "no limit, 25 days"
+haproxy /work/haproxy-rebuilt "$few" "two seconds in a row"
+put 25
+say none "built here as it is, 25 days"
+for days in 25 49; do
+    haproxy /work/haproxy-mended "$few" "two seconds in a row"
+    put "$days"
+    say ok "built here with the one place changed, $days days"
+done
+
+# freeunit PROGRAM SPARE DAYS: begins one on a machine that is up for so long.
+freeunit() {
+    name=freeunit-$((++n))
+    docker rm -f "$mark-freeunit-$((n - 1))" > /dev/null 2>&1 || true
+    mkdir "$work/$name"
+    cat > "$work/$name/conf.json" << END
+{"listeners": {"*:8080": {"pass": "applications/app"}}, "applications": {"app": {
+  "type": "python", "path": "/work", "module": "wsgi",
+  "processes": {"max": 1, "spare": $2, "idle_timeout": 604800}}}}
+END
+    docker run -d --name "$mark-$name" --label "$mark" --privileged -v "$work:/work:ro" \
+        -v "$work/$name:/docker-entrypoint.d:ro" -v "$1:/usr/sbin/unitd:ro" --entrypoint unshare "$freeunit" \
+        --time --monotonic $(($3 * 86400 - $(cut -d. -f1 /proc/uptime))) --fork \
+        docker-entrypoint.sh unitd --no-daemon --control unix:/var/run/control.unit.sock > /dev/null
+    # It begins once to be told what to do, and then again.
+    for _ in {1..60}; do ! docker logs "$mark-$name" 2>&1 | grep -q "configuration complete" || break; sleep 0.5; done
+    begun "$name"
+    sleep 1
+}
+cat > "$work/wsgi.py" << 'END'
+def application(environ, start_response):
+    start_response('200 OK', [('Content-Type', 'text/plain')])
+    return [b'ok']
+END
+docker run --rm --entrypoint cat "$freeunit" /usr/sbin/unitd > "$work/unitd"
+chmod 755 "$work/unitd"
+echo "== $(docker run --rm --entrypoint unitd "$freeunit" --version 2>&1 | head -1)"
+for days in 42 43 49 50; do
+    freeunit "$work/unitd" 0 "$days"
+    case $days in 42 | 50) must=ok ;; *) must=none ;; esac
+    say "$must" "no spare process, idle_timeout a week, up for $days days"
+done
+freeunit "$work/unitd" 1 43
+say ok "one spare process, up for 43 days"
+freeunit "$work/freeunit-rebuilt" 0 43
+say none "built here as it is, up for 43 days"
+for days in 43 49; do
+    freeunit "$work/freeunit-mended" 0 "$days"
+    say ok "built here with the one place changed, up for $days days"
+done
+exit "$wrong"

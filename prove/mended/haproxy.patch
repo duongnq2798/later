@@ -1,0 +1,55 @@
+HAProxy keeps the date of a counter in 32 bits of milliseconds, and reads its age
+as a signed number: 2^31 ms after the last visitor an old counter looks new, and
+the visitors of the second before its last are taken for millions in a second.
+
+This is the change that was proposed on HAProxy's list on 14 December 2026, as
+"[PATCH v2] BUG/MEDIUM: freq_ctr: fix signed overflow of remain after 24.8 days of
+inactivity", without its unit test. It is not `later`'s. That mail speaks of the
+rates of stick tables. The limits of a frontend, as `rate-limit sessions`, are read
+by the same function.
+https://www.mail-archive.com/haproxy@formilux.org/msg47916.html
+
+diff --git a/src/freq_ctr.c b/src/freq_ctr.c
+index 2743c0936..eb5821e96 100644
+--- a/src/freq_ctr.c
++++ b/src/freq_ctr.c
+@@ -78,17 +78,33 @@ uint update_freq_ctr_period_slow(struct freq_ctr *ctr, uint period, uint inc)
+ ullong _freq_ctr_total_from_values(uint period, int pend,
+ 				   uint tick, ullong past, ullong curr)
+ {
+-	int remain;
+-
+-	remain = tick + period - HA_ATOMIC_LOAD(global_now_ms);
+-	if (unlikely(remain < 0)) {
++	uint now = HA_ATOMIC_LOAD(global_now_ms);
++	uint elapsed = now - tick;
++	uint remain;
++
++	/* The elapsed time must be compared unsigned: an idle counter may be
++	 * more than 2^31 ms (24.8 days) old, which used to wrap the signed
++	 * remaining time to a large positive value and report a huge rate.
++	 * Only a tick less than one period ahead of the clock (2^31 - period
++	 * for periods above 2^30 ms) is considered to be in the future.
++	 */
++	if (unlikely(elapsed > period) && (uint)(tick - now) >= MIN(period, 0x80000000U - period)) {
+ 		/* We're past the first period, check if we can still report a
+ 		 * part of last period or if we're too far away.
+ 		 */
+-		remain += period;
+-		past = (remain >= 0) ? curr : 0;
++		elapsed -= period;
++		if (elapsed <= period) {
++			past = curr;
++			remain = period - elapsed;
++		}
++		else {
++			past = 0;
++			remain = 0;
++		}
+ 		curr = 0;
+ 	}
++	else
++		remain = tick + period - now;
+ 
+ 	if (pend < 0) {
+ 		/* enable flapping correction at very low rates */

@@ -1,0 +1,182 @@
+$ ./later find 'haproxy' '--until' '26d' '--ask' 'for i in 1 2 3; do wget -T 2 -qO- 127.0.0.1:8080 || exit; sleep 0.7; done'
+haproxy is captured; it serves on.
++1s: reached in 5 s; date inside 2026-12-24 00:14:43; passed
+Each leg goes in steps of 400 s (timers on the way fire late), and its last 6m40s exactly; the last leg its last 2h.
++1d: reached in 5 s; date inside 2026-12-25 00:14:39; passed
++2d: reached in 5 s; date inside 2026-12-26 00:14:39; passed
++3d: reached in 5 s; date inside 2026-12-27 00:14:39; passed
++4d: reached in 5 s; date inside 2026-12-28 00:14:39; passed
++5d: reached in 5 s; date inside 2026-12-29 00:14:39; passed
++6d: reached in 5 s; date inside 2026-12-30 00:14:39; passed
++7d: reached in 5 s; date inside 2026-12-31 00:14:39; passed
++8d: reached in 5 s; date inside 2027-01-01 00:14:39; passed
++9d: reached in 5 s; date inside 2027-01-02 00:14:39; passed
++10d: reached in 5 s; date inside 2027-01-03 00:14:39; passed
++11d: reached in 5 s; date inside 2027-01-04 00:14:39; passed
++12d: reached in 5 s; date inside 2027-01-05 00:14:39; passed
++13d: reached in 5 s; date inside 2027-01-06 00:14:39; passed
++14d: reached in 5 s; date inside 2027-01-07 00:14:39; passed
++15d: reached in 5 s; date inside 2027-01-08 00:14:39; passed
++16d: reached in 5 s; date inside 2027-01-09 00:14:39; passed
++17d: reached in 5 s; date inside 2027-01-10 00:14:39; passed
++18d: reached in 5 s; date inside 2027-01-11 00:14:39; passed
++19d: reached in 5 s; date inside 2027-01-12 00:14:39; passed
++20d: reached in 5 s; date inside 2027-01-13 00:14:39; passed
++21d: reached in 5 s; date inside 2027-01-14 00:14:39; passed
++22d: reached in 5 s; date inside 2027-01-15 00:14:39; passed
++23d: reached in 5 s; date inside 2027-01-16 00:14:39; passed
++24d: reached in 5 s; date inside 2027-01-17 00:14:39; passed
++25d: reached in 5 s; date inside 2027-01-18 00:14:39; FAILED: wget: download timed out
++24d12h: reached in 4 s; date inside 2027-01-17 12:14:39; passed
++24d18h: reached in 4 s; date inside 2027-01-17 18:14:39; passed
++24d21h: reached in 4 s; date inside 2027-01-17 21:14:39; FAILED: wget: download timed out
++24d19h30m: reached in 4 s; date inside 2027-01-17 19:44:39; passed
+Strides told where to look. The way on from the last good point is now gone exactly, from timer to timer, which takes minutes for each day of it:
++24d21h2.1s: reached in 10 s; date inside 2027-01-17 21:14:41; FAILED: wget: download timed out
++24d20h15m1.1s: reached in 6 s; date inside 2027-01-17 20:29:41; passed
++24d20h37m31.6s: reached in 4 s; date inside 2027-01-17 20:52:11; FAILED: wget: download timed out
++24d20h26m16.4s: reached in 4 s; date inside 2027-01-17 20:40:56; passed
++24d20h31m54.1s: reached in 3 s; date inside 2027-01-17 20:46:33; FAILED: wget: download timed out
++24d20h29m5.3s: reached in 3 s; date inside 2027-01-17 20:43:45; passed
++24d20h30m29.7s: reached in 3 s; date inside 2027-01-17 20:45:09; passed
++24d20h31m11.9s: reached in 3 s; date inside 2027-01-17 20:45:51; passed
++24d20h31m33s: reached in 3 s; date inside 2027-01-17 20:46:12; FAILED: wget: download timed out
++24d20h31m22.5s: reached in 3 s; date inside 2027-01-17 20:46:02; passed
++24d20h31m27.8s: reached in 3 s; date inside 2027-01-17 20:46:07; FAILED: wget: download timed out
++24d20h31m25.2s: reached in 3 s; date inside 2027-01-17 20:46:04; FAILED: wget: download timed out
++24d20h31m23.9s: reached in 3 s; date inside 2027-01-17 20:46:03; passed
++24d20h31m24.6s: reached in 3 s; date inside 2027-01-17 20:46:04; passed
+The last stretch twice more, each time from 3 s before it:
++24d20h31m21.6s: reached in 3 s; date inside 2027-01-17 20:46:01; passed
++24d20h31m27.3s: reached in 3 s; date inside 2027-01-17 20:46:07; FAILED: wget: download timed out
++24d20h31m21.6s: reached in 3 s; date inside 2027-01-17 20:46:01; passed
++24d20h31m27.3s: reached in 3 s; date inside 2027-01-17 20:46:07; FAILED: wget: download timed out
+The check begins to fail between +24d20h31m24.6s and +24d20h31m27.4s, in 3 of 3 tries:
+  passed at +24d20h31m24.6s: uptime 2147487.90 s, date inside 2027-01-17T20:46:02Z
+  failed at +24d20h31m27.4s: uptime 2147490.60 s, date inside 2027-01-17T20:46:04Z: wget: download timed out
+This is when the check begins to fail when nobody has asked since day 0: the fault itself may be older. What passed again by the end of a leg was not seen.
+The last good point is later-11698807-at-24d20h31m12s, 12 s before the check that passed; `later rm haproxy` removes it. These make a machine that goes on from it, each with the ids that those before it say:
+  vx network create  # NETWORK
+  vx disk copy dsk_915c6746ad7c745af7f2  # BOOT_DISK
+  vx machine create BOOT_DISK --point pnt_5cb3d825533855ff947a --net eth0=NETWORK --egress eth0=none
+FAILED: wget: download timed out; a copy that was asked 15 s before that passed there, so it may be that this shows only when nobody asks for long; timers fired up to 400 s late before the last good point: what the service does by a timer of its own may come up to one period of that timer earlier or later, and much earlier if it builds up each time that the timer goes off
+
+== it ended with 1 after 209 s
+GiB taken of the pool: 1.3125 before, 8.0625 at most, 8.0 after
+$ ./later find 'node-10.8.0' '--until' '26d' '--ask' 'said=$(wget -qO- 127.0.0.1:8080); echo "$said"; [ "$said" = ok ]'
+node-10.8.0 is captured; it serves on.
++1s: reached in 1 s; date inside 2026-12-24 00:18:07; passed
+Each leg goes in steps of 400 s (timers on the way fire late), and its last 6m40s exactly; the last leg its last 2h.
++1d: reached in 2 s; date inside 2026-12-25 00:18:06; passed
++2d: reached in 2 s; date inside 2026-12-26 00:18:06; passed
++3d: reached in 2 s; date inside 2026-12-27 00:18:06; passed
++4d: reached in 2 s; date inside 2026-12-28 00:18:06; passed
++5d: reached in 2 s; date inside 2026-12-29 00:18:06; passed
++6d: reached in 2 s; date inside 2026-12-30 00:18:06; passed
++7d: reached in 2 s; date inside 2026-12-31 00:18:06; passed
++8d: reached in 2 s; date inside 2027-01-01 00:18:06; passed
++9d: reached in 2 s; date inside 2027-01-02 00:18:06; passed
++10d: reached in 2 s; date inside 2027-01-03 00:18:06; passed
++11d: reached in 2 s; date inside 2027-01-04 00:18:06; passed
++12d: reached in 2 s; date inside 2027-01-05 00:18:06; passed
++13d: reached in 2 s; date inside 2027-01-06 00:18:06; passed
++14d: reached in 2 s; date inside 2027-01-07 00:18:06; passed
++15d: reached in 2 s; date inside 2027-01-08 00:18:06; passed
++16d: reached in 2 s; date inside 2027-01-09 00:18:06; passed
++17d: reached in 2 s; date inside 2027-01-10 00:18:06; passed
++18d: reached in 2 s; date inside 2027-01-11 00:18:06; passed
++19d: reached in 2 s; date inside 2027-01-12 00:18:06; passed
++20d: reached in 2 s; date inside 2027-01-13 00:18:06; passed
++21d: reached in 2 s; date inside 2027-01-14 00:18:06; passed
++22d: reached in 2 s; date inside 2027-01-15 00:18:06; passed
++23d: reached in 2 s; date inside 2027-01-16 00:18:06; passed
++24d: reached in 2 s; date inside 2027-01-17 00:18:06; passed
++25d: reached in 2 s; date inside 2027-01-18 00:18:06; FAILED: its timer went off last at 2147130 s, 13209 s ago
++24d12h: reached in 2 s; date inside 2027-01-17 12:18:06; passed
++24d18h: reached in 2 s; date inside 2027-01-17 18:18:06; passed
++24d21h: reached in 1 s; date inside 2027-01-17 21:18:06; FAILED: its timer went off last at 2147129 s, 2410 s ago
++24d19h30m: reached in 1 s; date inside 2027-01-17 19:48:06; passed
+Strides told where to look. The way on from the last good point is now gone exactly, from timer to timer, which takes minutes for each day of it:
++24d21h0.1s: reached in 8 s; date inside 2027-01-17 21:18:06; FAILED: its timer went off last at 2147484 s, 2055 s ago
++24d20h15m0.1s: reached in 4 s; date inside 2027-01-17 20:33:06; passed
++24d20h37m30.2s: reached in 2 s; date inside 2027-01-17 20:55:36; FAILED: its timer went off last at 2147484 s, 705 s ago
++24d20h26m15.2s: reached in 2 s; date inside 2027-01-17 20:44:21; FAILED: its timer went off last at 2147484 s, 30 s ago
++24d20h20m37.7s: reached in 1 s; date inside 2027-01-17 20:38:44; passed
++24d20h23m26.5s: reached in 1 s; date inside 2027-01-17 20:41:32; passed
++24d20h24m50.9s: reached in 1 s; date inside 2027-01-17 20:42:57; passed
++24d20h25m33.1s: reached in 1 s; date inside 2027-01-17 20:43:39; passed
++24d20h25m54.2s: reached in 1 s; date inside 2027-01-17 20:44:00; FAILED: its timer went off last at 2147484 s, 9 s ago
++24d20h25m43.7s: reached in 1 s; date inside 2027-01-17 20:43:50; passed
++24d20h25m49s: reached in 1 s; date inside 2027-01-17 20:43:55; passed
++24d20h25m51.6s: reached in 1 s; date inside 2027-01-17 20:43:58; FAILED: its timer went off last at 2147484 s, 7 s ago
++24d20h25m50.3s: reached in 1 s; date inside 2027-01-17 20:43:56; FAILED: its timer went off last at 2147484 s, 6 s ago
++24d20h25m49.7s: reached in 1 s; date inside 2027-01-17 20:43:56; passed
+The last stretch twice more, each time from 3 s before it:
++24d20h25m46.7s: reached in 1 s; date inside 2027-01-17 20:43:53; passed
++24d20h25m50.4s: reached in 1 s; date inside 2027-01-17 20:43:56; FAILED: its timer went off last at 2147484 s, 6 s ago
++24d20h25m46.7s: reached in 1 s; date inside 2027-01-17 20:43:53; passed
++24d20h25m50.4s: reached in 1 s; date inside 2027-01-17 20:43:56; FAILED: its timer went off last at 2147484 s, 6 s ago
+The check begins to fail between +24d20h25m49.7s and +24d20h25m50.5s, in 3 of 3 tries:
+  passed at +24d20h25m49.7s: uptime 2147488.94 s, date inside 2027-01-17T20:43:56Z
+  failed at +24d20h25m50.5s: uptime 2147489.64 s, date inside 2027-01-17T20:43:56Z: its timer went off last at 2147484 s, 6 s ago
+This is when the check begins to fail when nobody has asked since day 0: the fault itself may be older. What passed again by the end of a leg was not seen.
+The last good point is later-b7b749f5-at-24d20h25m33s, 16 s before the check that passed; `later rm node-10.8.0` removes it. These make a machine that goes on from it, each with the ids that those before it say:
+  vx network create  # NETWORK
+  vx disk copy dsk_bc5a537749c59eeeddc1  # BOOT_DISK
+  vx machine create BOOT_DISK --point pnt_15c73daf2cf81d8b4901 --net eth0=NETWORK --egress eth0=none
+FAILED: its timer went off last at 2147484 s, 6 s ago; timers fired up to 400 s late before the last good point: what the service does by a timer of its own may come up to one period of that timer earlier or later, and much earlier if it builds up each time that the timer goes off
+
+== it ended with 1 after 92 s
+GiB taken of the pool: 1.5625 before, 8.1875 at most, 8.125 after
+│ Waiting for the disk dsk_f34f54a83b404d55233d…
+│ Waiting for the disk dsk_1483d7549ad46b65a051…
+│ Creating machine mch_375ca3e8219dc200da90
+$ ./later find 'vault' '--until' '40d' '--every' '5d' '--ask' 'vault token lookup'
+vault is captured; it serves on.
++1s: reached in 2 s; date inside 2026-12-24 00:20:00; passed
+Each leg goes in steps of 400 s (timers on the way fire late), and its last 6m40s exactly; the last leg its last 2h.
++5d: reached in 24 s; date inside 2026-12-29 00:19:58; passed
++10d: reached in 25 s; date inside 2027-01-03 00:19:58; passed
++15d: reached in 25 s; date inside 2027-01-08 00:19:58; passed
++20d: reached in 26 s; date inside 2027-01-13 00:19:58; passed
++25d: reached in 26 s; date inside 2027-01-18 00:19:58; passed
++30d: reached in 25 s; date inside 2027-01-23 00:19:58; passed
++35d: reached in 26 s; date inside 2027-01-28 00:19:58; FAILED: * invalid token
++32d12h: reached in 18 s; date inside 2027-01-25 12:19:58; FAILED: * invalid token
++31d6h: reached in 14 s; date inside 2027-01-24 06:19:58; passed
++31d21h: reached in 12 s; date inside 2027-01-24 21:19:58; passed
++32d4h30m: reached in 11 s; date inside 2027-01-25 04:49:58; FAILED: * invalid token
++32d45m0.1s: reached in 11 s; date inside 2027-01-25 01:04:58; FAILED: * invalid token
++31d22h52m30.1s: reached in 10 s; date inside 2027-01-24 23:12:28; passed
+Strides told where to look. The way on from the last good point is now gone exactly, from timer to timer, which takes minutes for each day of it:
++32d45m0.8s: reached in 131 s; date inside 2027-01-25 01:04:59; FAILED: * invalid token
++31d23h48m45.5s: reached in 66 s; date inside 2027-01-25 00:08:44; passed
++32d16m53.2s: reached in 34 s; date inside 2027-01-25 00:36:51; FAILED: * invalid token
++32d2m49.4s: reached in 18 s; date inside 2027-01-25 00:22:48; FAILED: * invalid token
++31d23h55m47.5s: reached in 11 s; date inside 2027-01-25 00:15:46; passed
++31d23h59m18.5s: reached in 6 s; date inside 2027-01-25 00:19:17; passed
++32d1m4s: reached in 4 s; date inside 2027-01-25 00:21:02; FAILED: * invalid token
++32d11.2s: reached in 3 s; date inside 2027-01-25 00:20:09; FAILED: * invalid token
++31d23h59m44.9s: reached in 3 s; date inside 2027-01-25 00:19:43; passed
++31d23h59m58.1s: reached in 3 s; date inside 2027-01-25 00:19:56; passed
++32d4.7s: reached in 2 s; date inside 2027-01-25 00:20:03; FAILED: * invalid token
++32d1.4s: reached in 2 s; date inside 2027-01-25 00:20:00; FAILED: * invalid token
++31d23h59m59.8s: reached in 2 s; date inside 2027-01-25 00:19:58; FAILED: * invalid token
++31d23h59m59s: reached in 2 s; date inside 2027-01-25 00:19:57; FAILED: * invalid token
+The last stretch twice more, each time from 3 s before it:
++31d23h59m55.1s: reached in 1 s; date inside 2027-01-25 00:19:53; passed
++31d23h59m59.9s: reached in 2 s; date inside 2027-01-25 00:19:58; FAILED: * invalid token
++31d23h59m55.1s: reached in 1 s; date inside 2027-01-25 00:19:53; passed
++31d23h59m59.9s: reached in 2 s; date inside 2027-01-25 00:19:58; FAILED: * invalid token
+The check begins to fail between +31d23h59m58.1s and +31d23h59m59.9s, in 3 of 3 tries:
+  passed at +31d23h59m58.1s: uptime 2764800.90 s, date inside 2027-01-25T00:19:56Z
+  failed at +31d23h59m59.9s: uptime 2764802.61 s, date inside 2027-01-25T00:19:57Z: * invalid token
+This is when the check begins to fail when nobody has asked since day 0: the fault itself may be older. What passed again by the end of a leg was not seen.
+The last good point is later-d9feacf9-at-31d23h59m47s, 10 s before the check that passed; `later rm vault` removes it. These make a machine that goes on from it, each with the ids that those before it say:
+  vx network create  # NETWORK
+  vx disk copy dsk_c3ed500036296a25eba5  # BOOT_DISK
+  vx machine create BOOT_DISK --point pnt_18389b98509a917efb51 --net eth0=NETWORK --egress eth0=none
+FAILED: * invalid token; timers fired up to 400 s late before the last good point: what the service does by a timer of its own may come up to one period of that timer earlier or later, and much earlier if it builds up each time that the timer goes off
+
+== it ended with 1 after 553 s
+GiB taken of the pool: 2.4375 before, 5.9375 at most, 5.875 after

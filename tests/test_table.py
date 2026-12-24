@@ -20,6 +20,7 @@ from tests.test_judge import AMD, BARS, CLOCKS, INTEL, SPEED, judge, run
 from tests.test_judge_days import DAYS
 from tests.test_judge_disks import DISKS
 from tests.test_judge_find import RUNS as FIND
+from tests.test_judge_real import RUNS as REAL
 from tests.test_judge_odd import ONE, TWO
 from tests.test_judge_serving import RUNS as SERVING
 from tests.test_judge_stock import runs as stock
@@ -42,6 +43,7 @@ SAMPLES = {
     ("odd", 1): ONE,
     ("odd", 2): TWO,
     ("find", 1): FIND,
+    ("real", 1): REAL,
     ("try", 1): list(report().values()),
     ("clocks-short", 1): ALONE,
     ("clocks-four", 4): FOUR,
