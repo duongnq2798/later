@@ -62,12 +62,12 @@ def real(at):
 class Track:
     """The line of time under a find: where it has asked, and between which two of these it goes on."""
     ROW = re.compile(r"\+(\S+) +\d+ s +\d{4}-\d\d-\d\d \d\d:\d\d:\d\d +(passed|FAILED)")
-    ANSWER = re.compile(r"The check begins to fail between \+(\S+) and \+(\S+),")
+    ANSWER = re.compile(r"The check begins to fail between \+(\S+) and \+(\S+), in (\d+ of \d+) tries")
     SECONDS = {"d": 86400, "h": 3600, "m": 60, "s": 1}
 
     def __init__(self, days):
         self.end, self.passed, self.failed, self.seen = days * 86400, {0.0: "0"}, {}, 0
-        self.window, self.answered = (0.0, self.end), False
+        self.window, self.answered = (0.0, self.end), None
 
     def take(self, lines):
         """Only the last line may still be on its way."""
@@ -76,8 +76,8 @@ class Track:
                 (self.passed if told[2] == "passed" else self.failed)[self.at(told[1])] = told[1]
             # A row has when its check was begun, and the answer also when it had failed.
             if told := self.ANSWER.match(line):
-                self.passed, self.failed = ({self.at(end): end} for end in told.groups())
-                self.answered = True
+                self.passed, self.failed = ({self.at(end): end} for end in told.groups()[:2])
+                self.answered = told[3]
         self.seen = max(self.seen, len(lines) - 1)
 
     def at(self, words):
@@ -114,7 +114,7 @@ class Track:
         if bad is None:
             draw.text((begins, AXIS - 82), f"{self.end // 86400} days ahead: does it ever fail?", font=plain, fill=TEXT)
         else:
-            words = "found, and 3 of 3 tries agree: it begins to fail within these" if self.answered else "the search is down to"
+            words = f"in {self.answered} tries it begins to fail within these" if self.answered else "the search is down to"
             draw.text((begins, AXIS - 82), f"{words} {wide(bad - good)}", font=plain, fill=SPEED)
             # Under their dots, but never one over the other.
             left, right = f"+{self.passed[good]}", f"+{self.failed[bad]}"
@@ -138,14 +138,15 @@ class Screen:
     def take(self, row):
         self.version += 1
         if row["kind"] == "scene":
-            self.say, self.then, self.lines = row["say"], row.get("then"), ["$ "]
+            self.say, self.then, self.exit, self.lines = row["say"], row.get("then"), row.get("exit", 0), ["$ "]
             self.track = Track(row["days"]) if row.get("days") else None
         elif row["kind"] == "typed":
             self.lines[-1] += row["text"]
         elif row["kind"] == "run":
             self.lines.append("")
         elif row["kind"] == "ended":
-            self.say = self.then or self.say
+            # What a scene says at its end holds only if its command ended as it should.
+            self.say = self.then if self.then and row["code"] == self.exit else self.say
         elif row["kind"] == "said":
             text = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", row["text"]).replace("\r\n", "\n")
             for part in re.split(r"(\n|\r)", text):
