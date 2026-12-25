@@ -1458,7 +1458,7 @@ KEYS = {
     "pool": "size used point",
     "commands": "words times delay refuse linger cut without exit",
     "machines": "patched lacks warns process listens connections start start_off capture start_takes stop_takes"
-    " capture_takes again_takes service loop once_ended check trips",
+    " capture_takes again_takes service loop once_ended tells check trips",
     "service": "at does strode",
     "check": "ask from dated strode counted noticed unasked times says errors size code signal takes hangs does unbegun looks",
     "trips": "from strode times gets says every end why last does does_after date uptime",

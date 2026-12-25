@@ -951,6 +951,7 @@ def as_told(vx, machine, otherwise):
     """That the service ended and how, where virtax says so, and else what is known
     without: before 0.1.21 it never does. It says so only of one that ended by itself,
     and forgets it when the machine is started again."""
+    heard = time.monotonic_ns()
     try:
         found = vx.ask("machine", "get", machine)
     except Unproven:
@@ -960,7 +961,7 @@ def as_told(vx, machine, otherwise):
         return otherwise
     how = f"with code {ended['code']}" if "code" in ended else f"by the signal {ended['signal']}"
     told = Failed(TOLD.format(how))
-    told.when = getattr(otherwise, "when", told.when)
+    told.when = getattr(otherwise, "when", heard)
     return told
 
 

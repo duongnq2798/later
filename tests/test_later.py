@@ -1385,7 +1385,7 @@ class Ended(unittest.TestCase):
 
     def skip(self, *_):
         self.heard = time.monotonic_ns()
-        yield later.Skipping("OFF", "", 5)
+        yield later.Skipping(self.end, "", 5)
 
     def ask(self, *words, **more):
         if words == ("cluster", "pool"):
@@ -1394,7 +1394,10 @@ class Ended(unittest.TestCase):
             self.heard = time.monotonic_ns()
             raise later.Refused({"failure": "conflict", "reason": "the machine cannot do this"})
         self.phases.append(time.monotonic_ns())
-        return {"phase": "running" if len(self.phases) == 1 else "stopped"}
+        return {"phase": "running" if len(self.phases) == 1 else "stopped", **self.more}
+
+    def setUp(self):
+        self.end, self.more = "OFF", {}
 
     def test_when_it_was_heard_of(self):
         outcome = later.Outcome("1h", True, "", last=later.Look("", 60.0, 0, 0, 0, 0))
@@ -1418,7 +1421,18 @@ class Ended(unittest.TestCase):
         self.phases = []
         with self.assertRaises(later.Failed) as failed:
             later.look(self, "", later.Failed(""))
-        self.assertLessEqual(self.phases[-1], failed.exception.when)
+        # Not before virtax had it as stopped, which it said the second time.
+        self.assertLessEqual(self.phases[1], failed.exception.when)
+
+    def test_when_it_was_heard_of_though_virtax_says_how(self):
+        self.more = {"wanted": "stopped", "ended": {"code": 7}}
+        outcome = later.Outcome("1h", True, "", last=later.Look("", 60.0, 0, 0, 0, 0))
+        for self.end in ("OFF", "STOPPED", "GOING"):
+            with self.subTest(self.end):
+                self.phases = []
+                with self.assertRaisesRegex(later.Failed, "with code 7") as failed:
+                    later.travel(outcome, self, later.SkipRequest(5))
+                self.assertTrue(self.heard <= failed.exception.when <= self.phases[0])
 
 
 # What is said of a stretch when timers were late on the way to it.
