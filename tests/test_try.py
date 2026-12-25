@@ -417,6 +417,27 @@ class Refusals(Server):
         self.assertEqual(ran.returncode, 2)
         self.assertFalse(self.changed.exists())
 
+    def test_a_build_that_is_stopped(self):
+        """Also where the program that runs just then ends well all the same, as one does that was about to end."""
+        self.builder("true")
+        self.program("cargo", """echo "$1" >> "$HOME/cargo"
+trap '' INT
+sleep 1
+[ "$1" != build ] || { mkdir -p target/release && cp "$HOME/vmm" target/release/virtax-vmm; }""")
+        env = FIT | {"PATH": str(self.bin), "HOME": str(self.home), "CHANGED": str(self.changed)}
+        with subprocess.Popen(
+            [self.repo / "try", "--build"], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, start_new_session=True,
+        ) as ran:
+            until = time.monotonic() + 30
+            while not (self.home / "cargo").exists() and time.monotonic() < until:
+                time.sleep(0.05)
+            time.sleep(0.2)
+            os.killpg(ran.pid, signal.SIGINT)
+            said = ran.communicate(timeout=60)[0]
+        self.assertEqual((ran.returncode, (self.home / "cargo").read_text()), (130, "clean\n"), said)
+        self.assertFalse(self.changed.exists(), said)
+
     def test_a_build_for_a_release_that_the_patches_do_not_fit(self):
         """The second one must not stumble over what the first has left."""
         self.builder("exit 1")

@@ -10,6 +10,8 @@
 # on the PATH. The tests need erofs-utils as well.
 #   tools/build TREE OUT [--test | --each]
 set -euo pipefail
+# Else a Ctrl-C is lost where the program that runs just then ends well all the same.
+trap 'exit 130' INT
 zig=0.17.1
 zig_sum=3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
 here=$(cd "$(dirname "$0")/.." && pwd)

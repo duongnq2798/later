@@ -448,6 +448,8 @@ if [ "$*" = undo ]; then
     exit
 fi
 
+# A program that ends well all the same would have it go on, a build's too.
+trap 'exit 130' INT
 this_server
 its_virtax
 [ -z "$has" ] || its_cluster
@@ -460,7 +462,6 @@ mkdir -p "$out"
 began=$SECONDS
 exec 3>&1
 trap ending EXIT
-# A program that ends well all the same would have it go on.
 trap 'stopped=yes; exit 130' INT
 body >> "$log" 2>&1
 trap - EXIT INT
