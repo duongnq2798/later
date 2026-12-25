@@ -10,14 +10,18 @@ jobs:
   voice:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: sudo apt-get update -q > /dev/null && sudo apt-get install -y -q ffmpeg espeak-ng > /dev/null
-      - run: pip install -q torch --index-url https://download.pytorch.org/whl/cpu
-      - run: pip install -q kokoro==0.9.4 faster-whisper
+      # Kokoro is from before torch lost torch.jit.script, and faster-whisper from before av lost metadata_errors.
+      - run: pip install -q torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -q kokoro==0.9.4 faster-whisper av==14.4.0
       - run: python film/draw/speak.py out af_heart bf_emma am_michael 2>&1 | grep -v Warning
       - run: python film/draw/heard.py out/af_heart out/bf_emma out/am_michael
       - uses: actions/upload-artifact@v4
