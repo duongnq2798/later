@@ -177,7 +177,7 @@ main.run(f"clear; vx machine exec {ill} -- {look}", hold=14)
 scene("broken")
 second.run("clear", hold=0.3)
 main.run(f"clear; prove/clocks out/try {os.path.relpath(stage['programs'], HERE)} short 2>&1 | grep '^=='", hold=1.5)
-main.run("clear; prove/judge.py summary out/try/judged.jsonl", hold=8)
+main.run("clear; prove/judge.py summary out/try/judged.jsonl | tail -n 6", hold=8)
 main.run("grep 'planted faults that' README.md", hold=7)
 
 scene("away")

@@ -3,7 +3,7 @@ name: cut
 on:
   push:
     branches: [wip-demo]
-    paths: ['film/draw/**', '!film/draw/stills.mjs', .github/workflows/cut.yml]
+    paths: ['film/draw/take/**']
 permissions:
   contents: read
 jobs:
