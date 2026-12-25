@@ -78,7 +78,7 @@ truth[heals]="[$at, $((at + 1800))]"
 # as Vault gives by default, 32 days, and nobody renews it. Vault ends it by a
 # timer, and so by uptime, and takes a moment to do so.
 disk=$(vx disk from-image docker.io/hashicorp/vault:2.2 $(named disk vault) --json | field id)
-timeout 300 vx disk wait "$disk" > /dev/null
+filled "$disk"
 at='VAULT_ADDR=http://127.0.0.1:8200 VAULT_TOKEN='
 id[vault-token]=$(machine vault-token "$disk" --cpus 1 --memory 512M --net "eth0=$net" --env VAULT_DEV_ROOT_TOKEN_ID=root)
 until[vault-token]=40d every[vault-token]=5d ask[vault-token]="$at\$(cat /token) vault token lookup"

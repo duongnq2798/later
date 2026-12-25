@@ -103,12 +103,21 @@ named() { echo "--name $2 --label $label --label later.made=$1:$2"; }
 
 network() { vx network create $(named network "$1") --json | field id; }
 
+# filled DISK [SECONDS]: waits until what it is made from is in it. Since virtax 0.1.20
+# that goes on while a registry is busy, and only the disk says so.
+filled() {
+    timeout "${2:-300}" vx disk wait "$1" > /dev/null || {
+        echo "the disk $1 failed, or was not ready within ${2:-300} s:" >&2
+        timeout 30 vx disk get "$1" >&2
+        return 1
+    }
+}
+
 # image NAME:TAG: a disk made from it.
 image() {
     local id
     id=$(vx disk from-image "docker.io/library/$1" $(named disk "${1%%:*}") --json | field id)
-    # Since virtax 0.1.20 it waits on while a registry is busy, and only the disk says so.
-    timeout 300 vx disk wait "$id" > /dev/null || { vx disk get "$id" >&2; return 1; }
+    filled "$id"
     echo "$id"
 }
 

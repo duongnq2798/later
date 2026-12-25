@@ -160,8 +160,9 @@ there, slowly.
   and the point that is kept holds them until `later rm` removes it. When less of the pool is free than virtax keeps
   for new disks, every write waits, in every machine. So `later` looks before each point, and stops where the room may
   not do. virtax keeps 64 MiB for each point even if nothing was written
-  ([virtax#1936](https://github.com/boxd-sh/virtax/issues/1936)). Before virtax 0.1.20 not even `later rm` can remove a
-  machine that waits so, until there is room ([virtax#1992](https://github.com/boxd-sh/virtax/issues/1992)).
+  ([virtax#1936](https://github.com/boxd-sh/virtax/issues/1936)). Not even `later rm` can remove a machine that waits so,
+  until there is room ([virtax#1992](https://github.com/boxd-sh/virtax/issues/1992)). virtax 0.1.20 was to mend that, and
+  its reporter still met it there.
 - **One worker, x86-64, virtax's own guest kernel**, and no `put_away`. Machines of 2 and 4 processors were tried less
   than those of 1, as [results](../results/README.md) shows, and of more not at all.
 
@@ -180,6 +181,6 @@ there, slowly.
 - It answers each call to a guest service named `later` itself. A machine with a service of its own by that name is not
   reached by it.
 - A machine with as many processors as its host leaves none to what skips it. With 4 on a host of 4, up to 1.4% of its
-  timers were 1 to 6 ms late on one kind of Xeon, and at most 0.5% on the five others that were met.
+  timers were 1 to 7 ms late on two kinds of Xeon, and at most 0.5% on the five other processors that were met.
 
 </details>

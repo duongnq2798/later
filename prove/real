@@ -70,7 +70,7 @@ haproxy haproxy-mended "$few" "$own"
 # FreeUnit ends a process that was idle for a week, when it is told so. In the last
 # week before each 2^32 ms of uptime it ends each one as soon as it has begun.
 freeunit=$(vx disk from-image docker.io/freeunitorg/freeunit:1.37.3-python-3.14-slim $(named disk freeunit) --json | field id)
-timeout 300 vx disk wait "$freeunit" > /dev/null
+filled "$freeunit"
 # freeunit NAME FIRST: FIRST is a command for sh, before it begins.
 freeunit() {
     id[$1]=$(machine "$1" "$freeunit" --cpus 1 --memory 512M --net "eth0=$net" --command sh -- -c "$2

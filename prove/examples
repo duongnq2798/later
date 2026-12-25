@@ -51,7 +51,7 @@ node() { seek node-10.8.0 --until 26d --ask "$check"; }
 vault() {
     local disk vault
     disk=$(vx disk from-image docker.io/hashicorp/vault:2.2 $(named disk vault) --json | field id)
-    timeout 300 vx disk wait "$disk" > /dev/null
+    filled "$disk"
     vault=$(machine vault "$disk" --cpus 1 --memory 512M --net "eth0=$net" \
         --env VAULT_DEV_ROOT_TOKEN_ID=root --env VAULT_ADDR=http://127.0.0.1:8200)
     soon 60 "Vault" inside "$vault" vault status

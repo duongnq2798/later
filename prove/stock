@@ -109,7 +109,7 @@ begin() {
     local disk off code=0 said
     is "$1"
     disk=$(vx disk from-image "docker.io/$image" $(named disk "image-$1") --json | field id)
-    timeout 400 vx disk wait "$disk" > /dev/null
+    filled "$disk" 400
     off=$(machine "$1-off" "$disk" --cpus 1 --memory "$memory" --command sleep -- 1000000)
     said=$(limit=60 inside "$off" sh -c "$ask" 2>&1) || code=$?
     object code:="$code" said="$(tail -c 300 <<< "$said")" > "$out/$group-$1-off.json"

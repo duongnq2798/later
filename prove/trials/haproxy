@@ -17,7 +17,7 @@ visits="for i in 1 2 3; do $visit || exit 1; sleep 0.7; done"
 state='printf "show info\nshow stat\n" | nc -w 2 127.0.0.1 9999 | grep "^SessRate\|^ConnRate\|^a,FRONTEND"| cut -c1-180; printf "show info\n" | nc -w 2 127.0.0.1 9999 | grep "^Version\|^SessRate\|^ConnRate\|^Uptime:"'
 net=$(network haproxy)
 disk=$(vx disk from-image "docker.io/library/haproxy:$tag-alpine" $(named disk image) --json | field id)
-timeout 300 vx disk wait "$disk" > /dev/null
+filled "$disk"
 serve() { # NAME GLOBAL-LINE FRONTEND-LINE
     machine "$1" "$disk" --cpus 1 --memory 256M --net "eth0=$net" -- sh -c "cat > /tmp/c <<END
 global
