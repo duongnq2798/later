@@ -1,7 +1,7 @@
 #!/bin/bash
 # Makes the machines of the film, on a server where ./try --install has been:
-# HAProxy as it comes, and virtax's own control node twice, one of which has
-# lost the issuer of its certificate. All three run on virtax's own vmm.
+# HAProxy and FreeUnit as they come, and virtax's own control node twice, one of
+# which has lost the issuer of its certificate. All run on virtax's own vmm.
 #   film/stage FILE     writes the names and ids into FILE, to be read with `.`
 export LAB=${LAB:-$HOME/later-virtax}
 . "$(dirname "$0")/../prove/lib.sh"
@@ -37,6 +37,19 @@ frontend web
 END
 exec haproxy -f /tmp/haproxy.cfg')
 soon 60 "HAProxy" inside "${id[haproxy]}" wget -T 2 -qO- 127.0.0.1:8080
+
+say "FreeUnit, as prove/real makes it"
+disk=$(vx disk from-image docker.io/freeunitorg/freeunit:1.37.3-python-3.14-slim $(named disk image-freeunit) --json | field id)
+filled "$disk"
+id[freeunit]=$(machine freeunit "$disk" --cpus 1 --memory 512M --net "eth0=$net" --command sh -- -c "
+mkdir -p /app /docker-entrypoint.d
+printf '%s\n' 'def application(environ, start_response):' \
+    '    start_response(\"200 OK\", [(\"Content-Type\", \"text/plain\")])' '    return [b\"ok\"]' > /app/wsgi.py
+printf '%s\n' '{\"listeners\": {\"*:8080\": {\"pass\": \"applications/app\"}}, \"applications\": {\"app\": {' \
+    '\"type\": \"python\", \"path\": \"/app\", \"module\": \"wsgi\",' \
+    '\"processes\": {\"max\": 1, \"spare\": 0, \"idle_timeout\": 604800}}}}' > /docker-entrypoint.d/conf.json
+exec docker-entrypoint.sh unitd --no-daemon --control unix:/var/run/control.unit.sock")
+soon 60 "FreeUnit" inside "${id[freeunit]}" curl -fsS -m 3 127.0.0.1:8080
 
 say "virtax's control node, as prove/itself makes it"
 openssl genpkey -algorithm ed25519 -out "$work/key" 2> /dev/null
@@ -113,6 +126,7 @@ import json, sys
 print(*(one["address"] for one in json.load(sys.stdin)["shape"]["devices"] if one["kind"] == "net"))')
 cat > "$ids" <<T
 haproxy=${id[haproxy]}
+freeunit=${id[freeunit]}
 control=${id[control]}
 control_no_issuer=${id[control-no-issuer]}
 address=$address

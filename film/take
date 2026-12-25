@@ -26,7 +26,8 @@ import threading
 import time
 
 HERE = pathlib.Path(__file__).resolve().parent.parent
-SIZES = {"main": (92, 19), "second": (56, 19), "machines": (92, 8), "asked": (56, 8)}
+SIZES = {"main": (88, 19), "second": (63, 19), "machines": (88, 9), "asked": (63, 9)}
+REQUESTS = "for i in 1 2 3; do curl -sS -m 3 127.0.0.1:8080 || exit; done"
 VISITS = "for i in 1 2 3; do wget -T 2 -qO- 127.0.0.1:8080 || exit; sleep 0.7; done"
 # What bash says, unseen, each time that it waits for a command: how the last one ended.
 WAITS = re.compile(r"\x1b\]777;(\d+)\x07")
@@ -123,19 +124,19 @@ while curl -fsS -m 5 http://{stage['address']}:8080 > /dev/null; do n=$((n+1)); 
 echo "$(date +%T) NOT ANSWERED"; sleep 100000""")
 main = Pane("main", "bash", "--norc", "--noprofile", "-i")
 second = Pane("second", "bash", "--norc", "--noprofile", "-i")
-time.sleep(4)
+time.sleep(6)
 
 scene("serves")
 main.run(f"vx machine exec {stage['haproxy']} -- cat /tmp/haproxy.cfg", hold=3)
-main.run("./later fork haproxy --to 1m", hold=4)
+main.run("./later fork haproxy --to 1m", hold=5)
 
 scene("hour")
-main.run("clear; ls patches", hold=3)
+main.run("clear; ls patches/*.patch", hold=3)
 fork = fork_of("haproxy", "-1m")
 second.begin(f"vx machine exec {fork} -- sh -c 'while sleep 60; do date; done'")
-time.sleep(2.5)
+time.sleep(1.5)
 main.run(f"prove/order.py {fork} --span 3600 | jq -c '{{end, hops, gone_s: (.gone_ns/1e9|round), real_s: (.real_ns/1e8|round/10), held_us: (.figures.hop_held_ns_p50/1e3|round)}}'", hold=7)
-main.run(f"prove/order.py {stage['haproxy']} --span 3600", 1, hold=5)
+main.run(f"prove/order.py {stage['haproxy']} --span 3600", 1, hold=6)
 second.interrupt()
 second.ends(*range(256), within=20)
 
@@ -148,23 +149,30 @@ main.run(f"vx machine exec {stage['haproxy']} -- {look}", hold=1)
 second.run(f"vx machine exec {fork} -- {look}", 1, hold=7)
 
 scene("find")
-main.run(f"clear; ./later find haproxy --until 26d --ask '{VISITS}'", 1, hold=10, within=900)
-main.run("clear; ./later rm haproxy", hold=2)
+second.run("clear", hold=0.3)
+main.begin(f"clear; ./later find haproxy --until 26d --ask '{VISITS}'")
+second.begin(f"./later find freeunit --until 45d --every 5d --ask '{REQUESTS}'")
+main.ends(1, within=1200)
+second.ends(1, within=1200)
+note(kind="mark", pane="both")
+time.sleep(15)
+main.run("clear; for one in haproxy freeunit; do ./later rm $one; done", hold=2)
 
 scene("control")
 second.run("clear", hold=0.3)
 main.begin("clear; ./later find control-no-issuer --until 50d --every 5d --ask /ask")
-time.sleep(3)
+time.sleep(1)
 second.run("./later fork control --to 50d --ask /ask", hold=1, within=1200)
 second.run("./later fork control-no-issuer --to 50d", hold=1, within=1200)
 main.ends(1, within=1200)
-time.sleep(9)
+note(kind="mark", pane="both")
+time.sleep(10)
 
 scene("fifty")
 well, ill = fork_of("control", "-50d"), fork_of("control_no_issuer", "-50d")
 look = "sh -c 'date; . /env; /vx certificate get $(cat /certificate)'"
 second.run(f"clear; vx machine exec {well} -- {look}", hold=2)
-main.run(f"clear; vx machine exec {ill} -- {look}", hold=11)
+main.run(f"clear; vx machine exec {ill} -- {look}", hold=14)
 
 scene("broken")
 second.run("clear", hold=0.3)

@@ -1,2 +1,6 @@
-/node_modules/
+/node_modules
 /out/
+/public/voice/
+/public/music.mp3
+/src/take.json
+/src/cut.json

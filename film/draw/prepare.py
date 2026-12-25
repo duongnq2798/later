@@ -9,6 +9,7 @@ it the film is silent, and as long as its words would take. Needs pyte."""
 
 import json
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -36,6 +37,20 @@ def pictures(rows, columns, lines, known):
     return shots
 
 
+def second(word, events, scene):
+    """What stands in cut.json for a second of the take: `ended:main:2+1.5`, a second and a half after the
+    second command in `main` of this scene had ended. `scene` is its beginning, and `next` that of the next."""
+    names = [event for event in events if event["kind"] in ("scene", "end")]
+    at = next(i for i, event in enumerate(names) if event.get("name") == scene)
+    begins, ends = names[at]["t"], names[at + 1]["t"]
+    what, plus = re.fullmatch(r"(.+?)([+-][0-9.]+)?", word).groups()
+    if what in ("scene", "next"):
+        return {"scene": begins, "next": ends}[what] + float(plus or 0)
+    kind, pane, which = what.split(":")
+    those = [event["t"] for event in events if event["kind"] == kind and event["pane"] == pane and begins <= event["t"] <= ends]
+    return those[int(which) - 1] + float(plus or 0)
+
+
 def length(sound):
     return float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(sound)],
                                 capture_output=True, text=True, check=True).stdout)
@@ -60,6 +75,9 @@ def main(take, voice=None):
         if sound:
             subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(sound), "-ar", "44100", "-b:a", "192k",
                             str(HERE / f"public/voice/{scene['name']}.mp3")], check=True)
+        scene["way"] = [[since, round(second(word, events, scene["name"]), 3)] for since, word in scene["way"]]
+        if any(after[1] < before[1] for before, after in zip(scene["way"], scene["way"][1:])):
+            sys.exit(f"{scene['name']}: time goes back in {scene['way']}")
         scene |= {"at": round(at, 3), "voice": round(spoken, 3), "heard": bool(sound)}
         # A caption stands for as long as its share of the words.
         since = scene.get("after", 0.4)
