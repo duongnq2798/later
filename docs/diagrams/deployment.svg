@@ -43,8 +43,8 @@
 <rect x="676" y="472" width="236" height="70" rx="6" fill="#f5f6f8" stroke="#b4bbc6" stroke-width="1"/>
 <text class="m" x="60" y="93" font-size="14" fill="#8a5a00" font-weight="600">patches/</text>
 <text class="s" x="60" y="111" font-size="12" fill="#57606c">six; each push checks that they</text>
-<text class="s" x="60" y="129" font-size="12" fill="#57606c">fit 0.1.17 to 0.1.20</text>
-<text class="m" x="60" y="323" font-size="14" fill="#8a5a00" font-weight="600">vmm/0.1.20.lock</text>
+<text class="s" x="60" y="129" font-size="12" fill="#57606c">fit 0.1.17 to 0.1.21</text>
+<text class="m" x="60" y="323" font-size="14" fill="#8a5a00" font-weight="600">vmm/0.1.21.lock</text>
 <text class="s" x="60" y="341" font-size="12" fill="#57606c">one for each release of virtax:</text>
 <text class="s" x="60" y="359" font-size="12" fill="#57606c">the address of the archive and</text>
 <text class="s" x="60" y="377" font-size="12" fill="#57606c">the sums of it and of the program</text>

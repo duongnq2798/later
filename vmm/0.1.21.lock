@@ -1,0 +1,5 @@
+# The virtax-vmm that ./try puts in place, as tools/pack wrote it down.
+virtax=0.1.21
+archive=https://github.com/duongnq2798/later/releases/download/vmm-408eea75/later-vmm-x86_64.tar.gz
+archive_sha256=408eea75107af95bb05fb8ed7d8a9a007a284fe24a1ddb2703ab8e6eed0bcd16
+vmm_sha256=79c0835a7522da5d2ce40f45b9d2c325ec5ec70691946adffb2f138ea21e5092

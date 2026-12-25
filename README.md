@@ -6,7 +6,7 @@
 </picture>
 
 [![tests on each push](https://img.shields.io/github/actions/workflow/status/duongnq2798/later/prove.yml?branch=main&event=push&label=tests)](https://github.com/duongnq2798/later/actions/workflows/prove.yml?query=branch%3Amain+event%3Apush)
-[![virtax 0.1.17 to 0.1.20](https://img.shields.io/badge/virtax-0.1.17_to_0.1.20-8a5a00)](vmm)
+[![virtax 0.1.17 to 0.1.21](https://img.shields.io/badge/virtax-0.1.17_to_0.1.21-8a5a00)](vmm)
 [![planted faults noticed: 928 of 928](https://img.shields.io/badge/planted_faults_noticed-928_of_928-1a7337)](results/README.md)
 [![License: Apache 2.0, patches PolyForm Noncommercial](https://img.shields.io/badge/license-Apache_2.0_·_patches_PolyForm_NC-5b6472)](#license-and-credits)
 
@@ -160,7 +160,7 @@ how a claim is proved, and how the patched program gets to a server and away aga
 **You need** an x86-64 server with KVM, Linux 6.17 or later, the TSC as its clock, `curl`, `python3`, and `sudo` that asks
 for no password. It is one of these:
 
-- a server with virtax 0.1.17 to 0.1.20 and one worker, where `vx` works;
+- a server with virtax 0.1.17 to 0.1.21 and one worker, where `vx` works;
 - an empty Ubuntu 26.04 with an ssh server.
 
 `./try` needs 4 GiB of free disk, or 7 with `--install`. Take a server for tests: until `./try undo`, each machine that
@@ -268,7 +268,7 @@ more rounds are kept but do not count, as the limits have changed since; 53 of t
 **Done**
 
 - [x] `find`, `fork`, `skip`, `rm`, and a verdict that separates “failed” from “cannot tell”
-- [x] Builds for virtax 0.1.17 to 0.1.20, with checksums
+- [x] Builds for virtax 0.1.17 to 0.1.21, with checksums
 - [x] `./try` and `./try undo` on a server with virtax and on an empty one
 - [x] Twenty stock services sent 50 days ahead
 
