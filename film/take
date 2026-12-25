@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+"""Takes the film: types commands into real terminals, one after the other and
+with nothing cut, and writes down what stood in each of them and when.
+
+    film/take STAGE OUT
+
+STAGE is what film/stage wrote. Four terminals run at once: `main` and `second`,
+in which commands are typed, `machines`, with virtax's list of its machines, and
+`asked`, a loop that asks the original HAProxy until it does not answer.
+OUT/take.jsonl has a line for each piece of text, with the seconds since the
+beginning by a clock that nobody sets, and one for each command and scene."""
+
+import fcntl
+import json
+import os
+import pathlib
+import pty
+import re
+import select
+import signal
+import struct
+import subprocess
+import sys
+import termios
+import threading
+import time
+
+HERE = pathlib.Path(__file__).resolve().parent.parent
+SIZES = {"main": (92, 19), "second": (56, 19), "machines": (92, 8), "asked": (56, 8)}
+VISITS = "for i in 1 2 3; do wget -T 2 -qO- 127.0.0.1:8080 || exit; sleep 0.7; done"
+# What bash says, unseen, each time that it waits for a command: how the last one ended.
+WAITS = re.compile(r"\x1b\]777;(\d+)\x07")
+
+stage = dict(line.split("=", 1) for line in pathlib.Path(sys.argv[1]).read_text().split())
+out = pathlib.Path(sys.argv[2])
+out.mkdir(parents=True, exist_ok=True)
+began = time.monotonic()
+book, turn = open(out / "take.jsonl", "w"), threading.Lock()
+
+
+def note(**what):
+    with turn:
+        print(json.dumps({"t": round(time.monotonic() - began, 3), **what}), file=book, flush=True)
+
+
+class Pane:
+    def __init__(self, name, *command):
+        self.name, self.codes, self.told, self.tail = name, [], threading.Condition(), ""
+        self.ours, its = pty.openpty()
+        columns, rows = SIZES[name]
+        fcntl.ioctl(its, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
+        env = os.environ | {"TERM": "xterm-256color", "PS1": "$ ", "PROMPT_COMMAND": r"printf '\033]777;%s\007' $?", "HISTFILE": "/dev/null"}
+        note(kind="pane", pane=name, columns=columns, rows=rows)
+        self.ran = subprocess.Popen(command, stdin=its, stdout=its, stderr=its, cwd=HERE, env=env, start_new_session=True,
+                                    preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0))
+        os.close(its)
+        threading.Thread(target=self.listen, daemon=True).start()
+
+    def listen(self):
+        while True:
+            try:
+                said = os.read(self.ours, 65536).decode(errors="replace")
+            except OSError:
+                break
+            if not said:
+                break
+            note(kind="said", pane=self.name, text=WAITS.sub("", said))
+            with self.told:
+                whole = self.tail + said
+                self.codes += [int(code) for code in WAITS.findall(whole)]
+                last = max((found.end() for found in WAITS.finditer(whole)), default=0)
+                self.tail = whole[last:][-40:]
+                self.told.notify_all()
+
+    def wait(self, many, within):
+        with self.told:
+            if not self.told.wait_for(lambda: len(self.codes) >= many, within):
+                raise SystemExit(f"{self.name}: nothing came of it within {within} s")
+            return self.codes[many - 1]
+
+    def begin(self, command, takes=1.6):
+        """Types it, and does not wait for its end."""
+        self.wait(1, 20)
+        self.many = len(self.codes) + 1
+        note(kind="types", pane=self.name, text=command)
+        for letter in command:
+            os.write(self.ours, letter.encode())
+            time.sleep(min(0.045, takes / len(command)))
+        time.sleep(0.35)
+        note(kind="runs", pane=self.name, text=command)
+        os.write(self.ours, b"\r")
+
+    def ends(self, *codes, within=600):
+        code = self.wait(self.many, within)
+        note(kind="ended", pane=self.name, code=code)
+        if code not in codes:
+            wrong.append(f"{self.name}: it ended with {code}, and not with {codes}")
+
+    def run(self, command, *codes, hold=4, within=600, takes=1.6):
+        self.begin(command, takes)
+        self.ends(*(codes or (0,)), within=within)
+        time.sleep(hold)
+
+    def interrupt(self):
+        os.write(self.ours, b"\x03")
+
+
+def fork_of(name, ending):
+    """The id of the fork that later made last of this machine for this time."""
+    listed = json.loads(subprocess.run(["vx", "machine", "list", "--json"], capture_output=True, text=True, check=True).stdout)["machines"]
+    [one] = [each["id"] for each in listed if each["name"].endswith(ending) and each["labels"].get("later.of") == stage[name]]
+    return one
+
+
+def scene(name):
+    note(kind="scene", name=name)
+
+
+wrong = []
+machines = Pane("machines", "watch", "-t", "-n", "1", "vx machine list")
+asked = Pane("asked", "bash", "-c", f"""n=0
+while curl -fsS -m 5 http://{stage['address']}:8080 > /dev/null; do n=$((n+1)); echo "$(date +%T) answered $n"; sleep 0.5; done
+echo "$(date +%T) NOT ANSWERED"; sleep 100000""")
+main = Pane("main", "bash", "--norc", "--noprofile", "-i")
+second = Pane("second", "bash", "--norc", "--noprofile", "-i")
+time.sleep(4)
+
+scene("serves")
+main.run(f"vx machine exec {stage['haproxy']} -- cat /tmp/haproxy.cfg", hold=3)
+main.run("./later fork haproxy --to 1m", hold=4)
+
+scene("hour")
+main.run("clear; ls patches", hold=3)
+fork = fork_of("haproxy", "-1m")
+second.begin(f"vx machine exec {fork} -- sh -c 'while sleep 60; do date; done'")
+time.sleep(2.5)
+main.run(f"prove/order.py {fork} --span 3600 | jq -c '{{end, hops, gone_s: (.gone_ns/1e9|round), real_s: (.real_ns/1e8|round/10), held_us: (.figures.hop_held_ns_p50/1e3|round)}}'", hold=7)
+main.run(f"prove/order.py {stage['haproxy']} --span 3600", 1, hold=5)
+second.interrupt()
+second.ends(*range(256), within=20)
+
+scene("inside")
+main.run(f"clear; ./later fork haproxy --to 25d --ask '{VISITS}'", 1, hold=3)
+fork = fork_of("haproxy", "-25d")
+look = "sh -c 'date; uptime; wget -T 2 -qO- 127.0.0.1:8080'"
+second.run("clear", hold=0.3)
+main.run(f"vx machine exec {stage['haproxy']} -- {look}", hold=1)
+second.run(f"vx machine exec {fork} -- {look}", 1, hold=7)
+
+scene("find")
+main.run(f"clear; ./later find haproxy --until 26d --ask '{VISITS}'", 1, hold=10, within=900)
+main.run("clear; ./later rm haproxy", hold=2)
+
+scene("control")
+second.run("clear", hold=0.3)
+main.begin("clear; ./later find control-no-issuer --until 50d --every 5d --ask /ask")
+time.sleep(3)
+second.run("./later fork control --to 50d --ask /ask", hold=1, within=1200)
+second.run("./later fork control-no-issuer --to 50d", hold=1, within=1200)
+main.ends(1, within=1200)
+time.sleep(9)
+
+scene("fifty")
+well, ill = fork_of("control", "-50d"), fork_of("control_no_issuer", "-50d")
+look = "sh -c 'date; . /env; /vx certificate get $(cat /certificate)'"
+second.run(f"clear; vx machine exec {well} -- {look}", hold=2)
+main.run(f"clear; vx machine exec {ill} -- {look}", hold=11)
+
+scene("broken")
+second.run("clear", hold=0.3)
+main.run(f"clear; prove/clocks out/try {os.path.relpath(stage['programs'], HERE)} short 2>&1 | grep '^=='", hold=1.5)
+main.run("clear; prove/judge.py summary out/try/judged.jsonl", hold=8)
+main.run("grep 'planted faults that' README.md", hold=7)
+
+scene("away")
+main.run("clear; for one in control control-no-issuer; do ./later rm $one; done", hold=8, within=300)
+note(kind="end")
+if asked.ran.poll() is not None or any("NOT ANSWERED" in line for line in open(out / "take.jsonl") if '"asked"' in line and '"said"' in line):
+    wrong.append("the original did not answer")
+for pane in (machines, asked, main, second):
+    os.killpg(pane.ran.pid, signal.SIGKILL)
+if wrong:
+    raise SystemExit("\n".join(wrong))

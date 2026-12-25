@@ -1,0 +1,121 @@
+#!/bin/bash
+# Makes the machines of the film, on a server where ./try --install has been:
+# HAProxy as it comes, and virtax's own control node twice, one of which has
+# lost the issuer of its certificate. All three run on virtax's own vmm.
+#   film/stage FILE     writes the names and ids into FILE, to be read with `.`
+export LAB=${LAB:-$HOME/later-virtax}
+. "$(dirname "$0")/../prove/lib.sh"
+ids=${1:?film/stage FILE}
+VMM=$(ls -d "$prove"/../.target/vmm-*/ | head -1)virtax-vmm
+export VMM
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+say "what ./try left is not in the picture"
+for name in node-10.8.0 node-10.9.0; do
+    one=$(id_of "$name")
+    stop "$one"
+    vx machine remove "$one" --disks all
+done
+
+take_out
+net=$(network film)
+declare -A id
+
+say "HAProxy"
+id[haproxy]=$(machine haproxy "$(image haproxy:3.5.1-alpine)" --cpus 1 --memory 256M --net "eth0=$net" -- sh -c '
+cat > /tmp/haproxy.cfg <<END
+defaults
+  mode http
+  timeout client 5s
+  timeout server 5s
+  timeout connect 5s
+frontend web
+  bind :8080
+  rate-limit sessions 100
+  http-request return status 200 content-type text/plain string ok
+END
+exec haproxy -f /tmp/haproxy.cfg')
+soon 60 "HAProxy" inside "${id[haproxy]}" wget -T 2 -qO- 127.0.0.1:8080
+
+say "virtax's control node, as prove/itself makes it"
+openssl genpkey -algorithm ed25519 -out "$work/key" 2> /dev/null
+openssl req -x509 -new -key "$work/key" -subj /CN=later -days 3650 -out "$work/ca" 2> /dev/null
+hex() { openssl rand -hex 32; }
+cat > "$work/without" <<T
+[common]
+controls = [{ name = "ctl-0", at = "127.0.0.1" }]
+kek = "$(hex)"
+node_key = "$(hex)"
+
+[own]
+name = "ctl-0"
+at = "127.0.0.1"
+listen = "127.0.0.1"
+keep = "/var/lib/virtax"
+report_to = "http://127.0.0.1:9/"
+T
+{
+    cat "$work/without"
+    printf '\n[[common.issuers]]\nkind = "ca"\nname = "own"\ndays = 30\ncertificate = """\n%s\n"""\nkey = """\n%s\n"""\n' \
+        "$(< "$work/ca")" "$(< "$work/key")"
+} > "$work/with"
+# The check of prove/itself, and where vx finds the node when it is asked by hand.
+sed -n "/^cat > \"\$work\/ask\" <<'T'\$/,/^T\$/p" "$prove/itself" | sed '1d;$d' > "$work/ask"
+grep -q 'certificate get' "$work/ask"
+cat > "$work/env" <<'T'
+export VIRTAX_API=127.0.0.1 VIRTAX_API_KEY=$(cat /key)
+T
+debian=$(image debian:13-slim)
+put() { vx machine fs write "${id[$1]}" "$2" --input "$3" --mode "$4" > /dev/null; }
+for name in control control-no-issuer; do
+    id[$name]=$(machine "$name" "$debian" --cpus 1 --memory 512M --net "eth0=$net" -- sh -c '
+mkdir -p /var/lib/virtax /etc/ssl/certs
+touch /made
+until [ -e /ready ]; do sleep 0.2; done
+# Begun anew when it ends, as systemd does it on a host.
+while :; do
+    VIRTAX_LOG=info /virtax-control --config /control.toml >> /log 2>&1 &
+    echo $! > /pid
+    wait $!
+    sleep 1
+done')
+    soon 60 "$name" inside "${id[$name]}" test -e /made
+    put "$name" /virtax-control /usr/local/bin/virtax-control 755
+    put "$name" /vx "$(command -v vx)" 755
+    put "$name" /ask "$work/ask" 755
+    put "$name" /env "$work/env" 644
+    put "$name" /control.toml "$work/with" 600
+    put "$name" /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt 644
+    inside "${id[$name]}" touch /ready
+    soon 60 "the first key of $name" inside "${id[$name]}" sh -c '
+        [ -s /key ] || /virtax-control --config /control.toml key --name first > /key; [ -s /key ]'
+    inside "${id[$name]}" sh -c 'VIRTAX_API=127.0.0.1 VIRTAX_API_KEY=$(cat /key) /vx certificate issue own app.example.com --json' |
+        field id > "$work/issued"
+    put "$name" /certificate "$work/issued" 644
+    soon 60 "the certificate of $name" inside "${id[$name]}" /ask
+done
+put control-no-issuer /control.toml "$work/without" 600
+inside "${id[control-no-issuer]}" sh -c 'kill $(cat /pid)'
+sleep 3
+soon 60 "control-no-issuer, begun anew" inside "${id[control-no-issuer]}" /ask
+put_back
+
+say "none of them can be skipped"
+for name in "${!id[@]}"; do
+    [[ $("$prove/order.py" "${id[$name]}" --span 0 || true) = *"no such guest service"* ]] ||
+        { echo "$name does not run on virtax's own vmm" >&2; exit 1; }
+done
+# So that nothing is fetched while the film is taken.
+"$prove/clocks" "$work" "$(dirname "$VMM")" short > "$work/log" 2>&1 || { tail -40 "$work/log" >&2; exit 1; }
+address=$(vx machine get "${id[haproxy]}" --json | python3 -c '
+import json, sys
+print(*(one["address"] for one in json.load(sys.stdin)["shape"]["devices"] if one["kind"] == "net"))')
+cat > "$ids" <<T
+haproxy=${id[haproxy]}
+control=${id[control]}
+control_no_issuer=${id[control-no-issuer]}
+address=$address
+programs=$(cd "$(dirname "$VMM")" && pwd)
+T
+cat "$ids"

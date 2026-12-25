@@ -1,0 +1,41 @@
+# Takes the film on a fresh server: makes its machines, types its commands into
+# real terminals, and keeps all that stood in them.
+name: demo
+on:
+  push:
+    branches: [wip-demo]
+    paths: [film/stage, film/take, .github/workflows/demo.yml]
+permissions:
+  contents: read
+jobs:
+  take:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      LAB: /home/runner/later-virtax
+      POOL: 80GiB
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: lscpu | grep -E "Vendor|Model name|^CPU\(s\)"; command -v jq watch curl
+      - run: ./try --install
+      - run: film/stage stage
+      - run: |
+          . "$LAB/env"
+          film/take stage out/film
+      # Also of a take that went wrong, to see how.
+      - if: always()
+        run: |
+          python3 -c '
+          import json
+          for row in map(json.loads, open("out/film/take.jsonl")):
+              if row["kind"] == "said":
+                  if row["pane"] in ("main", "second"): print(row["t"], row["pane"], repr(row["text"][:400]))
+              else: print("--", row)' || true
+          sudo journalctl --no-pager -n 60 -u virtax-worker || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: take, path: out/film, retention-days: 90}
