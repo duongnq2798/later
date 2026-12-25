@@ -1,0 +1,77 @@
+"""Makes what the film is drawn from: src/data.json and the sounds in public/.
+
+    python prepare.py TAKE [VOICE]
+
+TAKE is the folder that film/take wrote. A terminal's text is played to a
+terminal emulator, and each picture of it kept with its second: the film shows
+these and changes none. VOICE has a sound for each scene of cut.json; without
+it the film is silent, and as long as its words would take. Needs pyte."""
+
+import json
+import pathlib
+import subprocess
+import sys
+
+import pyte
+
+HERE = pathlib.Path(__file__).resolve().parent
+WORDS_A_SECOND = 2.2
+
+
+def pictures(rows, columns, lines, known):
+    """Each picture of a terminal that differs from the one before: its second, its lines, where the cursor is."""
+    screen = pyte.Screen(columns, lines)
+    stream, shots = pyte.Stream(screen), []
+    for row in rows:
+        stream.feed(row["text"])
+        shown = []
+        for y in range(lines):
+            text = "".join(screen.buffer[y][x].data for x in range(columns)).rstrip()
+            shown.append(known.setdefault(text, len(known)))
+        shot = [row["t"], shown, [screen.cursor.x, screen.cursor.y]]
+        if shots and row["t"] - shots[-1][0] < 0.02:
+            shot[0] = shots.pop()[0]
+        if not shots or shots[-1][1:] != shot[1:]:
+            shots.append(shot)
+    return shots
+
+
+def length(sound):
+    return float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(sound)],
+                                capture_output=True, text=True, check=True).stdout)
+
+
+def main(take, voice=None):
+    rows = [json.loads(line) for line in open(take / "take.jsonl", encoding="utf-8")]
+    known, panes = {}, {}
+    for pane in (row for row in rows if row["kind"] == "pane"):
+        said = [row for row in rows if row["kind"] == "said" and row["pane"] == pane["pane"]]
+        panes[pane["pane"]] = {"columns": pane["columns"], "rows": pane["rows"],
+                               "shots": pictures(said, pane["columns"], pane["rows"], known)}
+    events = [{key: value for key, value in row.items()} for row in rows if row["kind"] not in ("said", "pane")]
+    json.dump({"lines": list(known), "panes": panes, "events": events}, open(HERE / "src/take.json", "w", encoding="utf-8"), ensure_ascii=False)
+    cut = json.load(open(HERE / "cut.json", encoding="utf-8"))
+    (HERE / "public/voice").mkdir(parents=True, exist_ok=True)
+    at = 0.0
+    for scene in cut:
+        words = sum(len(one["text"].split()) for one in scene["says"])
+        sound = voice and voice / f"{scene['name']}.wav"
+        spoken = length(sound) if sound else words / WORDS_A_SECOND
+        if sound:
+            subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(sound), "-ar", "44100", "-b:a", "192k",
+                            str(HERE / f"public/voice/{scene['name']}.mp3")], check=True)
+        scene |= {"at": round(at, 3), "voice": round(spoken, 3), "heard": bool(sound)}
+        # A caption stands for as long as its share of the words.
+        since = scene.get("after", 0.4)
+        for one in scene["says"]:
+            share = len(one["text"].split()) / words * spoken
+            one |= {"from": round(since, 3), "to": round(since + share, 3)}
+            since += share
+        if since > scene["long"]:
+            print(f"{scene['name']}: its words need {since:.1f} s, and it has {scene['long']} s")
+        at += scene["long"]
+    json.dump({"long": round(at, 3), "scenes": cut}, open(HERE / "src/cut.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    print(f"{at:.1f} s", {name: len(pane["shots"]) for name, pane in panes.items()}, len(known), "lines")
+
+
+main(*map(pathlib.Path, sys.argv[1:]))
