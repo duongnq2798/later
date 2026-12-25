@@ -55,11 +55,12 @@ class Refusal(Exception):
 class Failed(Exception):
     """The check failed, or the service ended or began again on the way: exit 1.
     `seen` is what a look at the machine shows of when that was, and `when` the
-    host's own time at which it was heard of, for a machine that shows no more."""
+    host's own time at which it was heard of, for a machine that shows no more. It
+    may have been skipped by `unheard` ns more than was heard of by then."""
 
     def __init__(self, why, seen=None):
         super().__init__(why)
-        self.seen, self.when = seen, time.monotonic_ns()
+        self.seen, self.when, self.unheard = seen, time.monotonic_ns(), 0
 
 
 class Unproven(Exception):
@@ -549,6 +550,10 @@ LOOK = (
 ENDED = "the service ended on the way, and virtax does not say with what code"
 STOPPED = "the fork stopped: its service ended, or somebody or the host stopped it, and virtax does not say which"
 TOLD = "the service ended on the way {}"
+# For so long virtax holds a machine up whose service has ended, until its worker has
+# heard how (HOLD in guest/init/src/machine.rs, 5 s), and a second to stop it in. An
+# end that is heard of within that may be from before any time was skipped.
+HELD_UP = 6 * S
 BEGAN_AGAIN = "the machine started again on the way, and its date is today's"
 
 # start is when its service began, in hundredths of a second from its boot.
@@ -725,7 +730,7 @@ def judged(outcome, way, *more):
         outcome.passed = True
     except Failed as why:
         outcome.why, seen = str(why), why.seen
-        outcome.over = Moment(seen.moment.at + CUT, seen.date) if seen else outcome.by(why.when)
+        outcome.over = Moment(seen.moment.at + CUT, seen.date) if seen else outcome.by(why.when + why.unheard)
         if not outcome.others:
             outcome.passed = False
         else:
@@ -900,7 +905,18 @@ def ending(said, within):
 def travel(outcome, vx, request):
     """Sends a fork on one trip, and says how far it is then in all. Raises
     unless the vmm says that it is there, and that it went the whole way."""
-    before, told = outcome.gone, None
+    before, told, been = outcome.gone, None, outcome.been
+
+    def ended(otherwise, unheard=0):
+        why = as_told(vx, outcome.fork, otherwise)
+        if not isinstance(why, Failed):
+            return why
+        # A later copy is of a machine that passed there, and what it does is tried again.
+        if not been and outcome.made == ON_DAY_0 and outcome.gone <= HELD_UP:
+            return Unproven(f"the service ended as its time began to be skipped: {outcome.cause}")
+        why.unheard = unheard
+        return why
+
     try:
         with contextlib.closing(vx.skip(outcome.fork, request)) as words:
             for told in words:
@@ -908,21 +924,24 @@ def travel(outcome, vx, request):
                 if told.end != "GOING":
                     break
     except Refused as no:
-        raise (refused(vx, outcome, no) if told is None else as_told(vx, outcome.fork, no)) from None
+        # What it did after the last that was heard of it is not known.
+        left = before + request.span_ns - outcome.gone
+        raise (refused(vx, outcome, no) if told is None else ended(no, left)) from None
     if told is None or told.end == "GOING":
-        raise as_told(vx, outcome.fork, Unproven("the vmm's answers ended before the trip did"))
+        left = before + request.span_ns - outcome.gone
+        raise ended(Unproven("the vmm's answers ended before the trip did"), left)
     if told.end == "OFF":
-        ended = Failed(ENDED)
+        off = Failed(ENDED)
         if not has_stopped(vx, outcome.fork):
             raise Unproven("its vmm says that the machine went off, and virtax that it runs")
-        raise as_told(vx, outcome.fork, ended)
+        raise ended(off)
     if told.end != "THERE":
         # It ends so for other reasons too, by which an exact way would end as well.
         kind = NoSteps if request.stride_ns and "only be skipped from timer to timer" in told.why else Unproven
         kind = OutOfTime if told.end == "OUT_OF_TIME" else kind
         said = kind(f"the trip ended with {told.end or 'no word of how'}: {told.why or 'the vmm does not say why'}")
         # Virtax itself stops a machine whose service it knows to have ended.
-        raise as_told(vx, outcome.fork, said) if told.end == "STOPPED" else said
+        raise ended(said) if told.end == "STOPPED" else said
     # The vmm counts in ticks of the TSC, and what it says may be a tick short.
     if told.gone_ns < request.span_ns - 1000:
         raise Unproven(f"the machine went on by {spoken(told.gone_ns)} and not by {spoken(request.span_ns)}")
@@ -950,25 +969,30 @@ def refused(vx, outcome, no):
 def as_told(vx, machine, otherwise):
     """That the service ended and how, where virtax says so, and else what is known
     without: before 0.1.21 it never does. It says so only of one that ended by itself,
-    and forgets it when the machine is started again."""
+    and forgets it when the machine is started again, once all its nodes are of 0.1.21."""
     heard = time.monotonic_ns()
     try:
         found = vx.ask("machine", "get", machine)
     except Unproven:
         return otherwise
-    ended = found.get("ended")
-    if not ended or found["wanted"] != "stopped":
+    if not ended_itself(found):
         return otherwise
+    ended = found["ended"]
     how = f"with code {ended['code']}" if "code" in ended else f"by the signal {ended['signal']}"
     told = Failed(TOLD.format(how))
     told.when = getattr(otherwise, "when", heard)
     return told
 
 
+def ended_itself(found):
+    """Whether virtax says of this machine that its service ended, and has it stopped for that."""
+    return bool(found.get("ended")) and found["wanted"] == "stopped"
+
+
 def has_stopped(vx, machine):
     """Whether virtax has a machine that went off as stopped, for which it takes a moment."""
     until = time.monotonic() + LIMITS["soon"]
-    while vx.ask("machine", "get", machine)["phase"] != "stopped":
+    while (found := vx.ask("machine", "get", machine))["phase"] != "stopped" and not ended_itself(found):
         if time.monotonic() > until:
             return False
         time.sleep(0.2)

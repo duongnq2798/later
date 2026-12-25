@@ -7,6 +7,7 @@ import collections
 import concurrent.futures
 import importlib.machinery
 import importlib.util
+import itertools
 import json
 import math
 import os
@@ -618,6 +619,20 @@ class Trips(Case):
                 self.cluster.unlink(missing_ok=True)
                 self.play(**fate(once_ended=ended, tells={"code": 7}, trips=[{"does": "exits"}]))
                 self.verdict(1, "failed", "the service ended on the way with code 7", limits={"soon": 60})
+
+    def test_the_service_ends_as_its_skip_begins(self):
+        """Then none of its time was skipped, or no more than a machine whose service has ended is held up for."""
+        for end, gets, tells in (
+            ("OFF", 0, {}), ("OFF", 5, {"tells": {"code": 7}}), ("STOPPED", 5, {"tells": {"code": 7}}),
+        ):
+            with self.subTest(end, gets=gets):
+                self.cluster.unlink(missing_ok=True)
+                self.play(**fate(trips=[{"end": end, "gets": gets, "does": "exits"}], **tells))
+                self.verdict(3, "unproven", "the service ended as its time began to be skipped: that comes from being")
+
+    def test_the_service_ends_as_its_second_leg_begins(self):
+        self.play(**fate(trips=[{"times": 1}, {"end": "STOPPED", "gets": 0, "does": "exits"}], tells={"code": 7}))
+        self.verdict(1, "failed", "the service ended on the way with code 7", to="1d")
 
     def test_the_answers_break_off_as_the_service_ends(self):
         for end in ("none", "broken"):
@@ -1372,6 +1387,10 @@ class Search(unittest.TestCase):
                 self.assertLess(len(self.tries), 60)
 
 
+# What virtax has of a machine whose service ended by itself, from 0.1.21 on.
+TOLD = {"wanted": "stopped", "ended": {"code": 7}}
+
+
 class Ended(unittest.TestCase):
     """A machine that went off shows no clocks. When that was is told by when it
     was heard of, and neither by when it was asked for nor by when virtax has the
@@ -1385,7 +1404,7 @@ class Ended(unittest.TestCase):
 
     def skip(self, *_):
         self.heard = time.monotonic_ns()
-        yield later.Skipping(self.end, "", 5)
+        yield later.Skipping(self.end, "", self.gone)
 
     def ask(self, *words, **more):
         if words == ("cluster", "pool"):
@@ -1394,13 +1413,13 @@ class Ended(unittest.TestCase):
             self.heard = time.monotonic_ns()
             raise later.Refused({"failure": "conflict", "reason": "the machine cannot do this"})
         self.phases.append(time.monotonic_ns())
-        return {"phase": "running" if len(self.phases) == 1 else "stopped", **self.more}
+        return {"phase": "running" if self.slow or len(self.phases) == 1 else "stopped", **self.more}
 
     def setUp(self):
-        self.end, self.more = "OFF", {}
+        self.end, self.gone, self.more, self.slow = "OFF", 5, {}, False
 
     def test_when_it_was_heard_of(self):
-        outcome = later.Outcome("1h", True, "", last=later.Look("", 60.0, 0, 0, 0, 0))
+        outcome = later.Outcome("1h", True, "", uptime=60.0, last=later.Look("", 60.0, 0, 0, 0, 0))
         there = later.Outcome("1h", True, "", uptime=60.0)
         finder = later.Finder(self, None, {"id": "", "shape": {"memory": 256 << 20}}, "", None)
 
@@ -1408,31 +1427,59 @@ class Ended(unittest.TestCase):
             self.heard = time.monotonic_ns()
             raise later.refused(self, there, later.Refused({"failure": "missing", "reason": ""}))
 
-        for name, found in (
+        ways = (
             ("by a trip", lambda: later.travel(outcome, self, later.SkipRequest(5))),
             ("by an order", refused),
             ("by a capture", lambda: finder.point(outcome)),
-        ):
-            with self.subTest(name):
+        )
+        for (name, found), (self.more, says) in itertools.product(ways, (({}, "does not say"), (TOLD, "with code 7"))):
+            with self.subTest(name, says=says):
                 self.phases = []
-                with self.assertRaises(later.Failed) as failed:
+                with self.assertRaisesRegex(later.Failed, says) as failed:
                     found()
                 self.assertTrue(self.heard <= failed.exception.when <= self.phases[0])
-        self.phases = []
+        self.phases, self.more = [], {}
         with self.assertRaises(later.Failed) as failed:
             later.look(self, "", later.Failed(""))
         # Not before virtax had it as stopped, which it said the second time.
         self.assertLessEqual(self.phases[1], failed.exception.when)
 
     def test_when_it_was_heard_of_though_virtax_says_how(self):
-        self.more = {"wanted": "stopped", "ended": {"code": 7}}
-        outcome = later.Outcome("1h", True, "", last=later.Look("", 60.0, 0, 0, 0, 0))
+        self.more = TOLD
+        outcome = later.Outcome("1h", True, "", uptime=60.0, last=later.Look("", 60.0, 0, 0, 0, 0))
         for self.end in ("OFF", "STOPPED", "GOING"):
             with self.subTest(self.end):
                 self.phases = []
                 with self.assertRaisesRegex(later.Failed, "with code 7") as failed:
                     later.travel(outcome, self, later.SkipRequest(5))
                 self.assertTrue(self.heard <= failed.exception.when <= self.phases[0])
+
+    def test_how_far_it_was_at_the_latest(self):
+        """After the last that was heard of it a machine may have gone on, to the end of the way at the most."""
+        self.more = TOLD
+        for self.end, self.gone, latest in (("STOPPED", 20 * later.S, 80), ("GOING", 20 * later.S, 3660)):
+            with self.subTest(self.end):
+                self.phases = []
+                look = later.Look("", 60.0, 0, 0, 0, 0)
+                outcome = later.Outcome("1h", True, "", uptime=60.0, last=look, looked=time.monotonic_ns())
+                later.judged(outcome, later.travel, self, later.SkipRequest(3600 * later.S))
+                self.assertEqual((outcome.passed, outcome.gone), (False, 20 * later.S))
+                self.assertTrue(latest <= outcome.over.at / later.S < latest + 5, outcome.over)
+
+    def test_nothing_was_heard_of_how_far_it_was(self):
+        """Then the service may have ended before any of its time was skipped."""
+        self.more, self.end, self.gone, self.phases = TOLD, "GOING", 0, []
+        look = later.Look("", 60.0, 0, 0, 0, 0)
+        outcome = later.Outcome("1h", True, "", first=look, last=look, looked=time.monotonic_ns())
+        with self.assertRaisesRegex(later.Unproven, "as its time began to be skipped"):
+            later.travel(outcome, self, later.SkipRequest(3600 * later.S))
+
+    def test_virtax_says_how_before_it_has_the_machine_as_stopped(self):
+        """That takes until its disks are let go of, however long that is."""
+        self.more, self.slow, self.phases = TOLD, True, []
+        outcome = later.Outcome("1h", True, "", uptime=60.0, last=later.Look("", 60.0, 0, 0, 0, 0))
+        with self.assertRaisesRegex(later.Failed, "with code 7"):
+            later.travel(outcome, self, later.SkipRequest(5))
 
 
 # What is said of a stretch when timers were late on the way to it.
