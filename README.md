@@ -245,7 +245,7 @@ What is there today:
 
 460 rounds count: those made with the present `virtax-vmm` and judged by the present limits. 456 of them were right. Of the
 other four, one was measured wrongly, two found virtax's storage pool full, and in one a disk did not answer for 10 s. 169
-more rounds are kept but do not count, as the limits have changed since; 53 of those were not right.
+more rounds are kept but do not count, as the limits or the `virtax-vmm` have changed since; 53 of those were not right.
 [The results](results/README.md) say why.
 
 **What to know before you use it:**

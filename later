@@ -1698,7 +1698,9 @@ def skip(vx, asked):
         raise Refusal(f"{title(machine)} is not a fork that later made: skipping cannot be undone, so it is refused")
     must_run(machine)
     to = spoken(asked.far)
-    outcome, show = Outcome(to, False, machine["name"], machine["id"]), Show(asked.json, [to])
+    # It was made before, and may be far ahead already: what ends it is not that it is a copy made just now.
+    outcome = Outcome(to, False, machine["name"], machine["id"], made="before this skip")
+    show = Show(asked.json, [to])
     outcome.others = int(machine["labels"].get("later.lost", 0))
     judged(outcome, all_of_it, vx, [(asked.far, asked.steps)], None, 0, netless(machine))
     show.head()
