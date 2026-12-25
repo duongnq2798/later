@@ -56,6 +56,34 @@ def length(sound):
                                 capture_output=True, text=True, check=True).stdout)
 
 
+def pauses(sound):
+    """Where the voice is silent for a moment, but for the silence at its ends, and the second at which it has said all."""
+    told = subprocess.run(["ffmpeg", "-hide_banner", "-i", str(sound), "-af", "silencedetect=n=-40dB:d=0.3", "-f", "null", "-"],
+                          capture_output=True, text=True, check=True).stderr
+    both = zip(re.findall(r"silence_start: (-?[0-9.]+)", told), re.findall(r"silence_end: ([0-9.]+)", told))
+    whole, both = length(sound), [(float(since), float(to)) for since, to in both if float(since) > 0.05]
+    return [one for one in both if one[1] < whole - 0.2], next((since for since, to in both if to >= whole - 0.2), whole)
+
+
+def begins(says, spoken, silent):
+    """The second at which the voice begins each of `says`. The longest pauses are the ends of sentences; what begins
+    within a sentence does so after its share of the words, or at the pause that is next to there."""
+    words = [one.get("aloud", one["text"]).split() for one in says]
+    ends = [i + 1 for i, word in enumerate(sum(words, [])) if word[-1] in ".?!"]
+    long = sorted(sorted(silent, key=lambda one: one[0] - one[1])[:len(ends) - 1])
+    if len(long) < len(ends) - 1:
+        sys.exit(f"{len(ends)} sentences, and {len(long)} pauses between them")
+    sentences = list(zip([0, *ends], ends, [0, *(to for _, to in long)], [*(since for since, _ in long), spoken]))
+    found, at = [], 0
+    for one in words:
+        first, last, since, to = next(sentence for sentence in sentences if sentence[0] <= at < sentence[1])
+        second = since + (at - first) / (last - first) * (to - since)
+        near = [end for _, end in silent if since < end < to and abs(end - second) < 1]
+        found.append(min(near, key=lambda end: abs(end - second)) if at > first and near else second)
+        at += len(one)
+    return found
+
+
 def main(take, voice=None):
     rows = [json.loads(line) for line in open(take / "take.jsonl", encoding="utf-8")]
     known, panes = {}, {}
@@ -85,14 +113,15 @@ def main(take, voice=None):
             sys.exit(f"{scene['name']}: it begins before the scene before it had ended")
         shown = scene["way"][-1][1]
         scene |= {"at": round(at, 3), "voice": round(spoken, 3), "heard": bool(sound)}
-        # A caption stands for as long as its share of the words.
-        since = scene.get("after", 0.4)
-        for one in scene["says"]:
-            share = len(one.get("aloud", one["text"]).split()) / words * spoken
-            one |= {"from": round(since, 3), "to": round(since + share, 3)}
-            since += share
-        if since > scene["long"]:
-            print(f"{scene['name']}: its words need {since:.1f} s, and it has {scene['long']} s")
+        # A caption stands from where the voice begins it to where it begins the next.
+        after = scene.get("after", 0.4)
+        silent, said = pauses(sound) if sound else ([], spoken)
+        starts = begins(scene["says"], said, silent) if sound else [
+            sum(len(one.get("aloud", one["text"]).split()) for one in scene["says"][:i]) / words * spoken for i in range(len(scene["says"]))]
+        for one, since, to in zip(scene["says"], starts, [*starts[1:], said]):
+            one |= {"from": round(after + since, 3), "to": round(after + to, 3)}
+        if after + said > scene["long"]:
+            print(f"{scene['name']}: its words need {after + said:.1f} s, and it has {scene['long']} s")
         at += scene["long"]
     # The music: a minute of it, one after the other, laid over each other for a
     # bar, which is 2.4 s at 100 beats a minute.
