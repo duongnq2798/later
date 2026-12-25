@@ -75,5 +75,5 @@
 <text class="s" x="181.94" y="598" font-size="12" fill="#a3abb8">checked on each push</text>
 <rect x="334.74" y="587" width="18" height="13" rx="3" fill="#2b2517" stroke="#ffd479" stroke-width="1"/>
 <text class="s" x="362.74" y="598" font-size="12" fill="#a3abb8">decides and counts</text>
-<text class="s" x="32" y="548" font-size="13" fill="#ffd479" font-weight="600">725 of 725 planted faults were noticed in the 310 rounds that count. Four were not right: the page says why.</text>
+<text class="s" x="32" y="548" font-size="13" fill="#ffd479" font-weight="600">896 of 896 planted faults were noticed in the 394 rounds that count. Four were not right: the page says why.</text>
 </svg>

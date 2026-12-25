@@ -510,7 +510,7 @@ def data_flow():
     p.arrow((106, 460), (106, 492), (812, 492), (812, 460), dash="4,3")
     p.label(459, 508, "tools/table --check", face="mono")
     p.legend(("mine", "has to pass"), ("dashed", "checked on each push"), ("new", "decides and counts"))
-    p.text(32, 548, "725 of 725 planted faults were noticed in the 310 rounds that count. Four were not right: the page says why.", 13, "bold", "new")
+    p.text(32, 548, "896 of 896 planted faults were noticed in the 394 rounds that count. Four were not right: the page says why.", 13, "bold", "new")
     return p
 
 
