@@ -4,8 +4,8 @@
 
 TAKE is the folder that has the take.jsonl of film/take. A terminal's text is played to a
 terminal emulator, and each picture of it kept with its second: the film shows
-these and changes none. VOICE has a sound for each scene of cut.json; without
-it the film is silent, and as long as its words would take. Needs pyte."""
+these and changes none. VOICE is what speak.py made with a voice; without
+it the film is silent. Needs pyte and ffmpeg."""
 
 import json
 import pathlib
@@ -51,37 +51,14 @@ def second(word, events, scene):
     return those[int(which) - 1] + float(plus or 0)
 
 
-def length(sound):
-    return float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(sound)],
-                                capture_output=True, text=True, check=True).stdout)
-
-
-def pauses(sound):
-    """Where the voice is silent for a moment, but for the silence at its ends, and the second at which it has said all."""
-    told = subprocess.run(["ffmpeg", "-hide_banner", "-i", str(sound), "-af", "silencedetect=n=-40dB:d=0.3", "-f", "null", "-"],
-                          capture_output=True, text=True, check=True).stderr
-    both = zip(re.findall(r"silence_start: (-?[0-9.]+)", told), re.findall(r"silence_end: ([0-9.]+)", told))
-    whole, both = length(sound), [(float(since), float(to)) for since, to in both if float(since) > 0.05]
-    return [one for one in both if one[1] < whole - 0.2], next((since for since, to in both if to >= whole - 0.2), whole)
-
-
-def begins(says, spoken, silent):
-    """The second at which the voice begins each of `says`. The longest pauses are the ends of sentences; what begins
-    within a sentence does so after its share of the words, or at the pause that is next to there."""
-    words = [one.get("aloud", one["text"]).split() for one in says]
-    ends = [i + 1 for i, word in enumerate(sum(words, [])) if word[-1] in ".?!"]
-    long = sorted(sorted(silent, key=lambda one: one[0] - one[1])[:len(ends) - 1])
-    if len(long) < len(ends) - 1:
-        sys.exit(f"{len(ends)} sentences, and {len(long)} pauses between them")
-    sentences = list(zip([0, *ends], ends, [0, *(to for _, to in long)], [*(since for since, _ in long), spoken]))
-    found, at = [], 0
-    for one in words:
-        first, last, since, to = next(sentence for sentence in sentences if sentence[0] <= at < sentence[1])
-        second = since + (at - first) / (last - first) * (to - since)
-        near = [end for _, end in silent if since < end < to and abs(end - second) < 1]
-        found.append(min(near, key=lambda end: abs(end - second)) if at > first and near else second)
-        at += len(one)
-    return found
+def silent(says):
+    """When each of `says` would begin, and all be said, where nobody reads them."""
+    begins, at = [], 0.0
+    for one in says:
+        at = one.get("at", at)
+        begins.append(round(at, 3))
+        at += len(one.get("aloud", one["text"]).split()) / WORDS_A_SECOND
+    return begins, round(at, 3)
 
 
 def main(take, voice=None):
@@ -98,13 +75,11 @@ def main(take, voice=None):
     json.dump({"lines": list(known), "panes": panes, "events": events}, open(HERE / "src/take.json", "w", encoding="utf-8"), ensure_ascii=False)
     cut = json.load(open(HERE / "cut.json", encoding="utf-8"))
     (HERE / "public/voice").mkdir(parents=True, exist_ok=True)
+    times = json.load(open(voice / "times.json", encoding="utf-8")) if voice else {}
     at = shown = 0.0
     for scene in cut:
-        words = sum(len(one.get("aloud", one["text"]).split()) for one in scene["says"])
-        sound = voice and voice / f"{scene['name']}.mp3"
-        spoken = length(sound) if sound else words / WORDS_A_SECOND
-        if sound:
-            subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(sound), "-ar", "44100", "-b:a", "192k",
+        if voice:
+            subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(voice / f"{scene['name']}.mp3"), "-ar", "44100", "-b:a", "192k",
                             str(HERE / f"public/voice/{scene['name']}.mp3")], check=True)
         scene["way"] = [[since, round(second(word, events, scene["name"]), 3)] for since, word in scene["way"]]
         if any(after[1] < before[1] for before, after in zip(scene["way"], scene["way"][1:])):
@@ -112,16 +87,15 @@ def main(take, voice=None):
         if scene["way"][0][1] < shown:
             sys.exit(f"{scene['name']}: it begins before the scene before it had ended")
         shown = scene["way"][-1][1]
-        scene |= {"at": round(at, 3), "voice": round(spoken, 3), "heard": bool(sound)}
-        # A caption stands from where the voice begins it to where it begins the next.
-        after = scene.get("after", 0.4)
-        silent, said = pauses(sound) if sound else ([], spoken)
-        starts = begins(scene["says"], said, silent) if sound else [
-            sum(len(one.get("aloud", one["text"]).split()) for one in scene["says"][:i]) / words * spoken for i in range(len(scene["says"]))]
-        for one, since, to in zip(scene["says"], starts, [*starts[1:], said]):
-            one |= {"from": round(after + since, 3), "to": round(after + to, 3)}
-        if after + said > scene["long"]:
-            print(f"{scene['name']}: its words need {after + said:.1f} s, and it has {scene['long']} s")
+        # A caption stands from where its words begin to where the next begin.
+        begins, said = (times[scene["name"]][key] for key in ("begins", "said")) if voice else silent(scene["says"])
+        if len(begins) != len(scene["says"]):
+            sys.exit(f"{scene['name']}: the voice is not of these words")
+        for one, since, to in zip(scene["says"], begins, [*begins[1:], said]):
+            one |= {"from": since, "to": to}
+        scene |= {"at": round(at, 3), "said": said, "heard": bool(voice)}
+        if said > scene["long"]:
+            print(f"{scene['name']}: its words need {said:.1f} s, and it has {scene['long']} s")
         at += scene["long"]
     # The music: a minute of it, one after the other, laid over each other for a
     # bar, which is 2.4 s at 100 beats a minute.

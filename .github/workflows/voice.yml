@@ -2,7 +2,7 @@
 name: voice
 on:
   push:
-    branches: [wip-demo]
+    branches: [wip-demo, wip-voice]
     paths: ['film/draw/speak.py', 'film/draw/heard.py', '.github/workflows/voice.yml']
 permissions:
   contents: read

@@ -112,9 +112,8 @@ const Window = ({scene}: {scene: Scene}) => {
 
 /** The music steps back while somebody speaks. */
 const loudness = (now: number) => {
-  const quiet = cut.scenes.reduce((most, {at, after, voice, heard}) => {
-    const from = at + (after ?? 0.4);
-    return heard ? Math.max(most, Math.min(rise(now, from - 0.5, 0.5), 1 - rise(now, from + voice, 0.7))) : most;
+  const quiet = cut.scenes.reduce((most, {at, says, said, heard}) => {
+    return heard ? Math.max(most, Math.min(rise(now, at + says[0].from - 0.5, 0.5), 1 - rise(now, at + said, 0.7))) : most;
   }, 0);
   return 0.3 - 0.2 * quiet;
 };
@@ -125,7 +124,7 @@ export const Demo = () => (
     {cut.scenes.map((scene) => (
       <Sequence key={scene.name} name={scene.name} from={Math.round(scene.at * FPS)} durationInFrames={Math.round((scene.at + scene.long) * FPS) - Math.round(scene.at * FPS)}>
         <Window scene={scene} />
-        {scene.heard ? <Sequence from={Math.round((scene.after ?? 0.4) * FPS)}><Audio src={staticFile(`voice/${scene.name}.mp3`)} /></Sequence> : null}
+        {scene.heard ? <Audio src={staticFile(`voice/${scene.name}.mp3`)} /> : null}
       </Sequence>
     ))}
   </AbsoluteFill>

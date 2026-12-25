@@ -10,7 +10,7 @@ export const panes = take.panes;
 /** One note that points at words: `find` is looked for in the pane's lines as they stand. */
 export type Note = {from: number; to: number; pane: PaneName; find: string; text: string; place: "right" | "below" | "above" | "left"; last?: boolean; group?: number; far?: number; shift?: number};
 export type Scene = {
-  name: string; at: number; long: number; voice: number; heard: boolean; after?: number;
+  name: string; at: number; long: number; said: number; heard: boolean;
   says: {text: string; from: number; to: number}[];
   /** Seconds of the scene, and the seconds of the take that are shown then. */
   way: [number, number][];
