@@ -1,8 +1,8 @@
-"""Makes what the film is drawn from: src/data.json and the sounds in public/.
+"""Makes what the film is drawn from: src/take.json and src/cut.json and the sounds in public/.
 
     python prepare.py TAKE [VOICE]
 
-TAKE is the folder that film/take wrote. A terminal's text is played to a
+TAKE is the folder that has the take.jsonl of film/take. A terminal's text is played to a
 terminal emulator, and each picture of it kept with its second: the film shows
 these and changes none. VOICE has a sound for each scene of cut.json; without
 it the film is silent, and as long as its words would take. Needs pyte."""
@@ -63,6 +63,9 @@ def main(take, voice=None):
         said = [row for row in rows if row["kind"] == "said" and row["pane"] == pane["pane"]]
         panes[pane["pane"]] = {"columns": pane["columns"], "rows": pane["rows"],
                                "shots": pictures(said, pane["columns"], pane["rows"], known)}
+    asked = [int(number) for row in rows if row.get("pane") == "asked" and row["kind"] == "said" for number in re.findall(r"answered (\d+)", row["text"])]
+    if asked != list(range(1, len(asked) + 1)) or rows[-1]["t"] - max(row["t"] for row in rows if row.get("pane") == "asked") > 3:
+        sys.exit("the original did not answer to the end: the film says that it did")
     events = [{key: value for key, value in row.items()} for row in rows if row["kind"] not in ("said", "pane")]
     json.dump({"lines": list(known), "panes": panes, "events": events}, open(HERE / "src/take.json", "w", encoding="utf-8"), ensure_ascii=False)
     cut = json.load(open(HERE / "cut.json", encoding="utf-8"))
@@ -70,7 +73,7 @@ def main(take, voice=None):
     at = 0.0
     for scene in cut:
         words = sum(len(one["text"].split()) for one in scene["says"])
-        sound = voice and voice / f"{scene['name']}.wav"
+        sound = voice and voice / f"{scene['name']}.mp3"
         spoken = length(sound) if sound else words / WORDS_A_SECOND
         if sound:
             subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(sound), "-ar", "44100", "-b:a", "192k",
@@ -88,6 +91,14 @@ def main(take, voice=None):
         if since > scene["long"]:
             print(f"{scene['name']}: its words need {since:.1f} s, and it has {scene['long']} s")
         at += scene["long"]
+    # The music: a minute of it, one after the other, laid over each other for a
+    # bar, which is 2.4 s at 100 beats a minute.
+    copies = int(at // 50) + 1
+    chain = "".join(f"[{'joined' + str(i - 1) if i > 1 else '0'}][{i}]acrossfade=d=2.4:c1=tri:c2=tri[joined{i}];" for i in range(1, copies))
+    chain += f"[joined{copies - 1}]afade=t=in:d=1,atrim=end={at},afade=t=out:st={at - 4}:d=4[out]"
+    inputs = [word for _ in range(copies) for word in ("-t", "52.8", "-i", str(HERE / "voice/music.mp3"))]
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *inputs, "-filter_complex", chain, "-map", "[out]",
+                    "-ar", "44100", "-b:a", "192k", str(HERE / "public/music.mp3")], check=True)
     json.dump({"long": round(at, 3), "scenes": cut}, open(HERE / "src/cut.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print(f"{at:.1f} s", {name: len(pane["shots"]) for name, pane in panes.items()}, len(known), "lines")
 

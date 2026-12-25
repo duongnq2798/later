@@ -9,7 +9,7 @@ const WIDE = 12;
 const LINE = 27;
 const PAD = 18;
 const HEAD = 36;
-const LEFT = 28;
+const LEFT = 11;
 const TOP = 58;
 const GAP = 14;
 const width = (name: PaneName) => panes[name].columns * WIDE + 2 * PAD;
@@ -24,7 +24,7 @@ const HEADS: Record<PaneName, string> = {
 
 const Words = ({line}: {line: string}) => {
   // Verdicts have a colour here; nothing else of a terminal's text is touched.
-  const parts = line.split(/(\bpassed\b|\bFAILED\b|"failed"|timed out)/);
+  const parts = line.split(/(\bpassed\b|\bFAILED\b|"failed"|wget: download timed out)/);
   return <>{parts.map((part, i) => <span key={i} style={i % 2 ? {color: part === "passed" ? C.good : C.bad} : undefined}>{part}</span>)}</>;
 };
 
@@ -101,17 +101,27 @@ const Window = ({scene}: {scene: Scene}) => {
       </AbsoluteFill>
       <div style={{position: "absolute", left: 0, right: 0, top: 0, height: 48, background: C.back, display: "flex", alignItems: "center", padding: "0 30px", fontFamily: SANS, fontSize: 21, color: C.dim}}>
         <span style={{color: C.text, fontWeight: 600, fontFamily: MONO, marginRight: 18}}>later</span>
-        one unbroken take on a GitHub runner, virtax 0.1.21
+        recorded in one take on a GitHub runner, virtax 0.1.21
         <span style={{marginLeft: "auto", fontFamily: MONO, color: C.dim}}>{clock(at)}</span>
-        <span style={{marginLeft: 18, padding: "2px 14px", borderRadius: 6, fontWeight: 600, width: 128, textAlign: "center", background: rushed ? C.mark : C.bar, color: rushed ? "#17130a" : C.text}}>{rushed ? `${Math.round(fast)}× faster` : "real speed"}</span>
+        <span style={{marginLeft: 18, padding: "2px 0", borderRadius: 6, fontWeight: 600, width: 150, textAlign: "center", whiteSpace: "nowrap", boxSizing: "border-box", background: rushed ? C.mark : C.bar, color: rushed ? "#17130a" : C.text}}>{rushed ? `${Math.round(fast)}× faster` : "real speed"}</span>
       </div>
       <div style={{position: "absolute", left: 0, right: 0, bottom: 0, height: 118, background: C.back, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 120px", textAlign: "center", fontFamily: SANS, fontSize: 34, lineHeight: 1.25, color: C.text}}>{said?.text}</div>
     </AbsoluteFill>
   );
 };
 
+/** The music steps back while somebody speaks. */
+const loudness = (now: number) => {
+  const quiet = cut.scenes.reduce((most, {at, after, voice, heard}) => {
+    const from = at + (after ?? 0.4);
+    return heard ? Math.max(most, Math.min(rise(now, from - 0.5, 0.5), 1 - rise(now, from + voice, 0.7))) : most;
+  }, 0);
+  return 0.3 - 0.2 * quiet;
+};
+
 export const Demo = () => (
   <AbsoluteFill style={{background: C.back}}>
+    <Audio src={staticFile("music.mp3")} volume={(frame) => loudness(frame / FPS)} />
     {cut.scenes.map((scene) => (
       <Sequence key={scene.name} name={scene.name} from={Math.round(scene.at * FPS)} durationInFrames={Math.round((scene.at + scene.long) * FPS) - Math.round(scene.at * FPS)}>
         <Window scene={scene} />

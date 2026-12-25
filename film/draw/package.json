@@ -4,7 +4,7 @@
   "description": "The film of later: the recorded terminal, played again, with voice and music",
   "scripts": {
     "studio": "remotion studio",
-    "render": "remotion render Film out/later.mp4"
+    "render": "remotion render Demo out/demo.mp4"
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "^5.3.2",
