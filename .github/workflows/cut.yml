@@ -3,7 +3,7 @@ name: cut
 on:
   push:
     branches: [wip-demo]
-    paths: ['film/draw/take/**']
+    paths: ['film/draw/**', '!film/draw/stills.mjs']
 permissions:
   contents: read
 jobs:

@@ -1,7 +1,7 @@
 import {Audio} from "@remotion/media";
 import {AbsoluteFill, Sequence, staticFile, useCurrentFrame} from "remotion";
 import {cut, panes, standing, type Note, type PaneName, type Scene} from "./data";
-import {C, FPS, MONO, SANS, along, rise} from "./look";
+import {C, FPS, MONO, SANS, along, rise, softly} from "./look";
 
 // The window, in pixels: a letter of 20 px is 12 wide.
 const SIZE = 20;
@@ -24,7 +24,7 @@ const HEADS: Record<PaneName, string> = {
 
 const Words = ({line}: {line: string}) => {
   // Verdicts have a colour here; nothing else of a terminal's text is touched.
-  const parts = line.split(/(\bpassed\b|\bFAILED\b|"failed"|wget: download timed out)/);
+  const parts = line.split(/(\bpassed\b|\bFAILED\b|"failed"|wget: download timed out|curl: \(28\) Operation timed out)/);
   return <>{parts.map((part, i) => <span key={i} style={i % 2 ? {color: part === "passed" ? C.good : C.bad} : undefined}>{part}</span>)}</>;
 };
 
@@ -88,9 +88,9 @@ const Window = ({scene}: {scene: Scene}) => {
   const at = along(now, scene.way);
   const fast = (along(now + 0.02, scene.way) - along(now - 0.02, scene.way)) / 0.04;
   const looks = scene.look ?? [[0, 1, 960, 540]];
-  const near = along(now, looks.map(([t, zoom]) => [t, zoom]));
-  const x = along(now, looks.map(([t, , to]) => [t, to]));
-  const y = along(now, looks.map(([t, , , to]) => [t, to]));
+  const near = softly(now, looks.map(([t, zoom]) => [t, zoom]));
+  const x = softly(now, looks.map(([t, , to]) => [t, to]));
+  const y = softly(now, looks.map(([t, , , to]) => [t, to]));
   const rushed = fast > 1.25;
   const said = scene.says.find((one) => now >= one.from && now < one.to);
   return (

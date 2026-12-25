@@ -1,5 +1,5 @@
 import {loadFont} from "@remotion/fonts";
-import {interpolate, staticFile} from "remotion";
+import {Easing, interpolate, staticFile} from "remotion";
 
 export const FPS = 30;
 export const C = {
@@ -23,3 +23,7 @@ export const rise = (now: number, from: number, long = 0.4) => {
 /** In a line of points, what stands at a second. */
 export const along = (now: number, points: [number, number][]) =>
   interpolate(now, points.map(([at]) => at), points.map(([, value]) => value), {extrapolateLeft: "clamp", extrapolateRight: "clamp"});
+
+/** The same, but softly from each point to the next. */
+export const softly = (now: number, points: [number, number][]) =>
+  interpolate(now, points.map(([at]) => at), points.map(([, value]) => value), {easing: Easing.inOut(Easing.cubic), extrapolateLeft: "clamp", extrapolateRight: "clamp"});
