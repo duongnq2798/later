@@ -47,7 +47,7 @@ printed](../results/examples.txt).
 ## Fifty days on
 
 Counters of milliseconds overflow after 2^31 ms (24.9 days) or 2^32 ms (49.7 days). `later find --until 50d` looks past
-both. Twenty services, as their images are, were sent 25 and then 50 days ahead on each of virtax 0.1.17 to 0.1.20, in steps except
+both. Twenty services, as their images are, were sent 25 and then 50 days ahead on each of virtax 0.1.17 to 0.1.21, in steps except
 for the last two hours of each half. Nineteen got there and do their work, and in none did the kernel complain
 on the way:
 

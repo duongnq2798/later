@@ -77,7 +77,8 @@ says why it cannot be renewed: "the configuration has no issuer own".
 virtax 0.1.20 does the same: 160 to 168 KiB in 60 s from day 21 on, in place of 4 KiB on day 19, and the certificate is
 called issued on days 39, 41 and 50, on two machines
 ([run](https://github.com/duongnq2798/later/actions/runs/51732498615)). Its last job, which collects verdicts, failed: this
-script gives none.
+script gives none. virtax 0.1.21 calls it issued on day 50 as well
+([run](https://github.com/duongnq2798/later/actions/runs/51787980136)); how much it writes was not measured there.
 
 ## How long the processors are held
 
