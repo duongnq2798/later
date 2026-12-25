@@ -1,8 +1,10 @@
 # The patches
 
-They are written on [virtax](https://github.com/boxd-sh/virtax) v0.1.17, fit v0.1.18 to v0.1.20 as they are, and change
+They are written on [virtax](https://github.com/boxd-sh/virtax) v0.1.17, fit v0.1.18 to v0.1.21 as they are, and change
 one of its programs, `virtax-vmm`. `tools/patches apply DIR` puts them on a clean tree of it, `tools/build` builds them.
-Both take a release other than v0.1.17 by `VIRTAX_VERSION=0.1.20`.
+Both take a release other than v0.1.17 by `VIRTAX_VERSION=0.1.21`. The builds that [vmm/](../vmm) names for v0.1.17 to v0.1.20 were made before the
+patches were fitted to v0.1.21: [for v0.1.20 the program is another by one
+instruction](https://github.com/duongnq2798/later/actions/runs/51763467706).
 
 1. Holds all processors of a machine for a moment, each on its own thread.
 2. Reads the clocks of a held machine and moves them on together: the TSCs, the armed timers and KVM's clock.

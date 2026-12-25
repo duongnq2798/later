@@ -14,7 +14,7 @@ How to install `later`, what each command does, how to read its answers, and whe
 
 ## Install and take back
 
-You need an x86-64 server with KVM, Linux 6.17 or later, and the TSC as its clock. It has virtax 0.1.17 to 0.1.20,
+You need an x86-64 server with KVM, Linux 6.17 or later, and the TSC as its clock. It has virtax 0.1.17 to 0.1.21,
 or is an empty Ubuntu 26.04 with an ssh server.
 
 | | |
@@ -159,7 +159,7 @@ there, slowly.
 - **It needs room in virtax's storage pool.** To find a fault in 26 days takes about 7 GiB for a machine of 256 MiB,
   and the point that is kept holds them until `later rm` removes it. When less of the pool is free than virtax keeps
   for new disks, every write waits, in every machine. So `later` looks before each point, and stops where the room may
-  not do. virtax keeps 64 MiB for each point even if nothing was written
+  not do. Before 0.1.21 virtax keeps 64 MiB for each point even if nothing was written
   ([virtax#1936](https://github.com/boxd-sh/virtax/issues/1936)). Not even `later rm` can remove a machine that waits so,
   until there is room ([virtax#1992](https://github.com/boxd-sh/virtax/issues/1992)). virtax 0.1.20 was to mend that, and
   its reporter still met it there.
