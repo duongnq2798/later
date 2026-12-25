@@ -3,7 +3,7 @@ name: cut
 on:
   push:
     branches: [wip-demo]
-    paths: ['film/draw/**', '!film/draw/stills.mjs']
+    paths: ['film/draw/**', '!film/draw/stills.mjs', '!film/draw/speak.py', '!film/draw/heard.py']
 permissions:
   contents: read
 jobs:
