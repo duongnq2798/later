@@ -1086,6 +1086,14 @@ class Skips(Case):
         ran = self.later("skip", self.forked()["name"], "--for", "2h", "--json")
         self.assertEqual((ran.code, ran.rows[0]["verdict"]), (1, "failed"), ran)
 
+    def test_the_service_ends_as_a_further_skip_begins(self):
+        """The fork is ahead already: it is no copy made just now."""
+        name = self.forked()["name"]
+        self.play(**fate(trips=[{"end": "OFF", "gets": 3, "does": "exits"}]))
+        ran = self.later("skip", name, "--for", "1h", "--json")
+        self.assertEqual((ran.code, ran.rows[0]["verdict"]), (1, "failed"), ran)
+        self.assertNotIn("captured", ran.rows[0]["why"])
+
     def test_a_fork_without_a_net_card_goes_further(self):
         self.play(originals=[{"nets": []}])
         ran = self.later("skip", self.forked()["name"], "--for", "1h", "--json")
