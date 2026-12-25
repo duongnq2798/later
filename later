@@ -548,6 +548,7 @@ LOOK = (
 )
 ENDED = "the service ended on the way, and virtax does not say with what code"
 STOPPED = "the fork stopped: its service ended, or somebody or the host stopped it, and virtax does not say which"
+TOLD = "the service ended on the way {}"
 BEGAN_AGAIN = "the machine started again on the way, and its date is today's"
 
 # start is when its service began, in hundredths of a second from its boot.
@@ -575,7 +576,8 @@ def look(vx, machine, if_stopped, new=False):
     # an answer may be lost for another reason, and the machine end only after that.
     if said.how == "stopped" or said.how == "lost" and has_stopped(vx, machine):
         if_stopped.when = time.monotonic_ns()
-        raise if_stopped
+        # What ended before it was skipped does not say what time does.
+        raise as_told(vx, machine, if_stopped) if isinstance(if_stopped, Failed) else if_stopped
     if said.how != "exited":
         raise Unproven(f"the machine does not answer: {said.words}")
     try:
@@ -906,19 +908,21 @@ def travel(outcome, vx, request):
                 if told.end != "GOING":
                     break
     except Refused as no:
-        raise (refused(vx, outcome, no) if told is None else no) from None
+        raise (refused(vx, outcome, no) if told is None else as_told(vx, outcome.fork, no)) from None
     if told is None or told.end == "GOING":
-        raise Unproven("the vmm's answers ended before the trip did")
+        raise as_told(vx, outcome.fork, Unproven("the vmm's answers ended before the trip did"))
     if told.end == "OFF":
         ended = Failed(ENDED)
         if not has_stopped(vx, outcome.fork):
             raise Unproven("its vmm says that the machine went off, and virtax that it runs")
-        raise ended
+        raise as_told(vx, outcome.fork, ended)
     if told.end != "THERE":
         # It ends so for other reasons too, by which an exact way would end as well.
         kind = NoSteps if request.stride_ns and "only be skipped from timer to timer" in told.why else Unproven
         kind = OutOfTime if told.end == "OUT_OF_TIME" else kind
-        raise kind(f"the trip ended with {told.end or 'no word of how'}: {told.why or 'the vmm does not say why'}")
+        said = kind(f"the trip ended with {told.end or 'no word of how'}: {told.why or 'the vmm does not say why'}")
+        # Virtax itself stops a machine whose service it knows to have ended.
+        raise as_told(vx, outcome.fork, said) if told.end == "STOPPED" else said
     # The vmm counts in ticks of the TSC, and what it says may be a tick short.
     if told.gone_ns < request.span_ns - 1000:
         raise Unproven(f"the machine went on by {spoken(told.gone_ns)} and not by {spoken(request.span_ns)}")
@@ -932,7 +936,7 @@ def refused(vx, outcome, no):
         return Refusal("the machine is not on the patched vmm, which alone can skip its time")
     # One that ended refuses it in these ways, whether virtax has it as stopped yet or not.
     if kind in ("conflict", "missing") and has_stopped(vx, outcome.fork):
-        return ended if outcome.been else Unproven("the fork stopped before it was skipped")
+        return as_told(vx, outcome.fork, ended) if outcome.been else Unproven("the fork stopped before it was skipped")
     # The vmm's own refusals are of these two classes.
     if "phase" in no.failure or kind not in ("conflict", "invalid"):
         return no
@@ -941,6 +945,23 @@ def refused(vx, outcome, no):
     # What it took before it takes no more, as from a machine that is no copy since it has started again.
     before = outcome.last
     return Unproven(BEGAN_AGAIN) if outcome.look(vx, ended).boot != before.boot else no
+
+
+def as_told(vx, machine, otherwise):
+    """That the service ended and how, where virtax says so, and else what is known
+    without: before 0.1.21 it never does. It says so only of one that ended by itself,
+    and forgets it when the machine is started again."""
+    try:
+        found = vx.ask("machine", "get", machine)
+    except Unproven:
+        return otherwise
+    ended = found.get("ended")
+    if not ended or found["wanted"] != "stopped":
+        return otherwise
+    how = f"with code {ended['code']}" if "code" in ended else f"by the signal {ended['signal']}"
+    told = Failed(TOLD.format(how))
+    told.when = getattr(otherwise, "when", told.when)
+    return told
 
 
 def has_stopped(vx, machine):
@@ -1504,7 +1525,7 @@ class Finder:
         except Unproven:
             ended = Failed(STOPPED)
             if has_stopped(self.vx, outcome.fork):
-                raise ended from None
+                raise as_told(self.vx, outcome.fork, ended) from None
             raise
 
     def tidy(self):

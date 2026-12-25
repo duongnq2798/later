@@ -599,6 +599,33 @@ class Trips(Case):
     def test_stopped_though_the_machine_is_too(self):
         self.ends("STOPPED", 3, "unproven", "STOPPED", does="exits")
 
+    def test_virtax_says_how_the_service_ended(self):
+        """From 0.1.21 on it does, and may then stop the machine before that goes off by itself."""
+        for tells, words in (
+            ({"code": 7}, "with code 7"), ({"code": 0}, "with code 0"), ({"signal": "KILL"}, "by the signal KILL"),
+        ):
+            for end in ("OFF", "STOPPED"):
+                with self.subTest(end, tells=tells):
+                    self.cluster.unlink(missing_ok=True)
+                    trips = [{"end": end, "does": "exits", "why": "the machine is being stopped"}]
+                    self.play(**fate(trips=trips, tells=tells))
+                    ran = self.verdict(1, "failed")
+                    self.assertEqual(ran.row["why"], f"the service ended on the way {words}")
+
+    def test_virtax_says_how_the_service_ended_after_a_trip(self):
+        for ended in ("stopped", "ending", "missing"):
+            with self.subTest(ended):
+                self.cluster.unlink(missing_ok=True)
+                self.play(**fate(once_ended=ended, tells={"code": 7}, trips=[{"does": "exits"}]))
+                self.verdict(1, "failed", "the service ended on the way with code 7", limits={"soon": 60})
+
+    def test_the_answers_break_off_as_the_service_ends(self):
+        for end in ("none", "broken"):
+            with self.subTest(end):
+                self.cluster.unlink(missing_ok=True)
+                self.play(**fate(trips=[{"end": end, "does": "exits"}], tells={"code": 7}))
+                self.verdict(1, "failed", "the service ended on the way with code 7")
+
     def test_out_of_time(self):
         self.ends("OUT_OF_TIME", 3, "unproven", "OUT_OF_TIME: it took longer than 1800 s")
 
