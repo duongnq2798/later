@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: sudo apt-get install -y -q ffmpeg espeak-ng > /dev/null
+      - run: sudo apt-get update -q > /dev/null && sudo apt-get install -y -q ffmpeg espeak-ng > /dev/null
       - run: pip install -q torch --index-url https://download.pytorch.org/whl/cpu
       - run: pip install -q kokoro==0.9.4 faster-whisper
       - run: python film/draw/speak.py out af_heart bf_emma am_michael 2>&1 | grep -v Warning
