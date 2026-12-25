@@ -19,6 +19,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 RATE = 24000
 REST = 0.3  # what is left between two sentences, in seconds
 SLOW, FAST = 0.92, 1.15
+LOUDER = "volume=5.5dB,alimiter=limit=0.9:level=0"  # to some -20 LUFS, well over the music
 # How a name is said, in the signs of https://github.com/hexgrad/misaki/blob/main/EN_PHONES.md
 NAMES = {"virtax-vmm": "vˈɜɹtæks vˌiˌɛmˈɛm", "virtax's": "vˈɜɹtæksᵻz", "virtax": "vˈɜɹtæks", "vmm": "vˌiˌɛmˈɛm", "vx": "vˌiˈɛks",
          "HAProxy": "ˌAʧˌApɹˈɑksi", "FreeUnit": "fɹˌijˈunɪt", "NGINX": "ˌɛnʤɪnˈɛks", "TSC": "tˌiˌɛssˈi", "KVM's": "kˌAvˌiˈɛmz"}
@@ -77,7 +78,7 @@ def main(out, voices):
                 begins += [round(at + one, 3) for one in parts_at]
             times[scene["name"]] = {"begins": begins, "said": round(said, 3)}
             subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "f32le", "-ar", str(RATE), "-ac", "1", "-i", "-",
-                            "-ar", "44100", "-b:a", "160k", str(out / voice / f"{scene['name']}.mp3")], input=whole.tobytes(), check=True)
+                            "-af", LOUDER, "-ar", "44100", "-b:a", "160k", str(out / voice / f"{scene['name']}.mp3")], input=whole.tobytes(), check=True)
         json.dump(times, open(out / voice / "times.json", "w", encoding="utf-8"), indent=1)
 
 
