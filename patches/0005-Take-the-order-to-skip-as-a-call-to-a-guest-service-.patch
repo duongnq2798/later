@@ -970,10 +970,10 @@ index d11153ad728b14e8db166d42848b978d989d6dbf..312bbace4e5b6a5aba1ad4f68b463010
      /// link went down meanwhile is joined again; the names of those that
      /// cannot be had back, and the machine stays paused.
 diff --git a/worker/vmm/src/vm/vcpu.rs b/worker/vmm/src/vm/vcpu.rs
-index 1e2d257555dfcb43af9e543472816fe1635e0380..b9943c4548787df40ee8ccb3ffddbb9cd5711aa4 100644
+index 3d108002bfd449020ae3c21d4783bceaf8ea444b..7c19fb5f283d2d3302b054bde2990b1ab5dbe2bc 100644
 --- a/worker/vmm/src/vm/vcpu.rs
 +++ b/worker/vmm/src/vm/vcpu.rs
-@@ -367,6 +367,10 @@ impl Processors {
+@@ -368,6 +368,10 @@ impl Processors {
          }
      }
  

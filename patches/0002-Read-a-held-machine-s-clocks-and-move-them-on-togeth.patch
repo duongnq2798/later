@@ -73,26 +73,20 @@ index 0000000000000000000000000000000000000000..d89a0089294ea8f7e2395aeb8c60f327
 +    }
 +}
 diff --git a/worker/vmm/src/vm/arch/aarch64/mod.rs b/worker/vmm/src/vm/arch/aarch64/mod.rs
-index e5776dd63b5f8028ba307023a8a97bd8042b29fe..c10560bf7cc78966902458e388fadd56984a91dc 100644
+index e5776dd63b5f8028ba307023a8a97bd8042b29fe..740ad7d2611a15fef7f4b3824e8cd2949e386304 100644
 --- a/worker/vmm/src/vm/arch/aarch64/mod.rs
 +++ b/worker/vmm/src/vm/arch/aarch64/mod.rs
-@@ -10,6 +10,8 @@ mod tree;
+@@ -10,6 +10,10 @@ mod tree;
  #[cfg(target_arch = "aarch64")]
  mod boot;
  #[cfg(target_arch = "aarch64")]
 +mod clocks;
 +#[cfg(target_arch = "aarch64")]
++pub use clocks::{Clocks, Sight};
++#[cfg(target_arch = "aarch64")]
  mod cpu;
  #[cfg(target_arch = "aarch64")]
  mod gic;
-@@ -39,6 +41,7 @@ mod machine {
-     use tokio::sync::mpsc::UnboundedSender;
-     use vm_memory::GuestMemoryMmap;
- 
-+    pub use super::clocks::{Clocks, Sight};
-     pub use super::layout::{COMEBACK, GENERATION, Stretch, ram};
-     pub use super::psci::Psci;
-     pub use super::shown::{NotShown, Shown};
 diff --git a/worker/vmm/src/vm/arch/x86_64/clocks.rs b/worker/vmm/src/vm/arch/x86_64/clocks.rs
 new file mode 100644
 index 0000000000000000000000000000000000000000..cd44e518eb500b7d53f961679f2d3c7926050b57

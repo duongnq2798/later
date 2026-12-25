@@ -227,10 +227,10 @@ index 0000000000000000000000000000000000000000..9b671fdc2eeb205df59dc305c0a3923d
 +}
 diff --git a/worker/vmm/src/vm/skip/kvm_tests.rs b/worker/vmm/src/vm/skip/kvm_tests.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..c28c8fa10b81af6e76ce0091108474fb66916611
+index 0000000000000000000000000000000000000000..249c11394b15264d5c725b66c710c81279ffdf0c
 --- /dev/null
 +++ b/worker/vmm/src/vm/skip/kvm_tests.rs
-@@ -0,0 +1,250 @@
+@@ -0,0 +1,254 @@
 +//! Trips of a machine that is a processor and a little memory.
 +
 +#![cfg(target_arch = "x86_64")]
@@ -266,6 +266,14 @@ index 0000000000000000000000000000000000000000..c28c8fa10b81af6e76ce0091108474fb
 +const TSC: u32 = 0x10;
 +const TSC_DEADLINE: u32 = 0x6e0;
 +
++/// So that a `Buses` can be had here whatever fields virtax gives it.
++#[allow(clippy::derivable_impls)]
++impl Default for Psci {
++    fn default() -> Self {
++        Self
++    }
++}
++
 +/// Each part is dropped before what it needs.
 +struct Machine {
 +    skip: Skip,
@@ -297,11 +305,7 @@ index 0000000000000000000000000000000000000000..c28c8fa10b81af6e76ce0091108474fb
 +    vcpu.set_regs(&regs).unwrap();
 +    ready(&vcpu);
 +    let gate = Arc::new(Gate::new(Wanted::Run, vec![true]));
-+    let buses = Arc::new(Buses {
-+        ports: Default::default(),
-+        memory: Default::default(),
-+        psci: Psci,
-+    });
++    let buses = Arc::new(Buses::default());
 +    let (endings, _) = tokio::sync::mpsc::unbounded_channel();
 +    let processors = Processors::start(gate, vec![vcpu], buses, endings.clone()).unwrap();
 +    let root = Arc::new(Mutex::new(pci::Root::new()));
@@ -1676,6 +1680,18 @@ index 0000000000000000000000000000000000000000..946887bce05551e6a94766000275ef3e
 +        assert_eq!(spread.at(100), 1_000);
 +    }
 +}
+diff --git a/worker/vmm/src/vm/vcpu.rs b/worker/vmm/src/vm/vcpu.rs
+index 1e2d257555dfcb43af9e543472816fe1635e0380..3d108002bfd449020ae3c21d4783bceaf8ea444b 100644
+--- a/worker/vmm/src/vm/vcpu.rs
++++ b/worker/vmm/src/vm/vcpu.rs
+@@ -257,6 +257,7 @@ fn install() {
+     });
+ }
+ 
++#[cfg_attr(all(test, target_arch = "x86_64"), derive(Default))]
+ pub struct Buses {
+     pub ports: Bus,
+     pub memory: Bus,
 diff --git a/worker/vmm/src/vm/virtio/mod.rs b/worker/vmm/src/vm/virtio/mod.rs
 index 53e028de11499bb5260d1e861b8443845df76807..8e79794fd7c127c1e35e546abe408ad4fd9d9514 100644
 --- a/worker/vmm/src/vm/virtio/mod.rs
