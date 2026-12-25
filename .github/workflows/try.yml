@@ -5,7 +5,7 @@ on:
     inputs:
       newer:
         description: The release of virtax to upgrade to, and to build a virtax-vmm for on the server.
-        default: "0.1.19"
+        default: "0.1.20"
 permissions:
   contents: read
 defaults:
