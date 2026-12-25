@@ -107,7 +107,8 @@ network() { vx network create $(named network "$1") --json | field id; }
 image() {
     local id
     id=$(vx disk from-image "docker.io/library/$1" $(named disk "${1%%:*}") --json | field id)
-    timeout 300 vx disk wait "$id" > /dev/null
+    # Since virtax 0.1.20 it waits on while a registry is busy, and only the disk says so.
+    timeout 300 vx disk wait "$id" > /dev/null || { vx disk get "$id" >&2; return 1; }
     echo "$id"
 }
 

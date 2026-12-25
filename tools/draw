@@ -520,8 +520,8 @@ def deployment():
                 " lock file in the repository. On the server try fetches it, compares the sums, keeps virtax's own file and puts the new one in its place."
                 " Undo puts virtax's own back.")
     p.zone(32, 28, 270, 536, "This repository")
-    p.box(48, 70, 238, 70, "patches/", ("sans", "six; each push checks that they"), ("sans", "fit 0.1.17, 0.1.18 and 0.1.19"), kind="new", mono=True)
-    p.box(48, 300, 238, 88, "vmm/0.1.19.lock", ("sans", "one for each release of virtax:"), ("sans", "the address of the archive and"), ("sans", "the sums of it and of the program"), kind="new", mono=True)
+    p.box(48, 70, 238, 70, "patches/", ("sans", "six; each push checks that they"), ("sans", "fit 0.1.17 to 0.1.20"), kind="new", mono=True)
+    p.box(48, 300, 238, 88, "vmm/0.1.20.lock", ("sans", "one for each release of virtax:"), ("sans", "the address of the archive and"), ("sans", "the sums of it and of the program"), kind="new", mono=True)
     p.box(48, 472, 238, 70, "./try", ("sans", "says what it will change, or"), ("sans", "refuses in one sentence"), kind="new", mono=True)
 
     p.zone(346, 28, 270, 380, "GitHub", "started by hand")

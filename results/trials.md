@@ -39,7 +39,8 @@ limit of 5 s. Each figure is one machine of GitHub's.
 | changed | 0 | 49 days | 100, 100 | 100, 100 | 0, 0 |
 
 7f98d418 was the newest on 24 December 2026. The change and the way to see it are in [our
-report](https://github.com/freeunitorg/freeunit/issues/1220).
+report](https://github.com/freeunitorg/freeunit/issues/1220). Since 25 December 2026 FreeUnit's master has [a fix of its
+own](https://github.com/freeunitorg/freeunit/pull/1238), which is not in this table.
 
 ## virtax's control node, whose issuer is gone
 

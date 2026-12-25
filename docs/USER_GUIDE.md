@@ -14,7 +14,7 @@ How to install `later`, what each command does, how to read its answers, and whe
 
 ## Install and take back
 
-You need an x86-64 server with KVM, Linux 6.17 or later, and the TSC as its clock. It has virtax 0.1.17, 0.1.18 or 0.1.19,
+You need an x86-64 server with KVM, Linux 6.17 or later, and the TSC as its clock. It has virtax 0.1.17 to 0.1.20,
 or is an empty Ubuntu 26.04 with an ssh server.
 
 | | |
@@ -152,11 +152,16 @@ there, slowly.
 - **A fork stands alone.** It has another address, and the connections that its service held to others are lost. `later`
   counts these, and does not blame the time for a check that fails after. A fork has no way out but one: where the
   cluster has host services, it still reaches them, with a date that is weeks ahead. `later` says so where it is so.
+- **Before virtax 0.1.20 a copy's disk can be older than its memory**
+  ([virtax#1987](https://github.com/boxd-sh/virtax/issues/1987)): each time that virtax had to try a capture again while
+  the machine wrote, and now and then otherwise. What was written last is then missing on the copy's disk, and nothing
+  shows it.
 - **It needs room in virtax's storage pool.** To find a fault in 26 days takes about 7 GiB for a machine of 256 MiB,
   and the point that is kept holds them until `later rm` removes it. When less of the pool is free than virtax keeps
   for new disks, every write waits, in every machine. So `later` looks before each point, and stops where the room may
   not do. virtax keeps 64 MiB for each point even if nothing was written
-  ([virtax#1936](https://github.com/boxd-sh/virtax/issues/1936)).
+  ([virtax#1936](https://github.com/boxd-sh/virtax/issues/1936)). Before virtax 0.1.20 not even `later rm` can remove a
+  machine that waits so, until there is room ([virtax#1992](https://github.com/boxd-sh/virtax/issues/1992)).
 - **One worker, x86-64, virtax's own guest kernel**, and no `put_away`. Machines of 2 and 4 processors were tried less
   than those of 1, as [results](../results/README.md) shows, and of more not at all.
 

@@ -1,14 +1,16 @@
 #!/bin/bash
-# Whether FreeUnit's master still has the fault that prove/without shows in 1.37.3: in
+# Whether FreeUnit's master of 24 December 2026 had the fault that prove/without shows in 1.37.3: in
 # a container, without virtax and without `later`. It is no group: it judges nothing,
 # and ../../results/trials.md has what it said once.
-#   prove/trials/freeunit-master 'IMAGE SPARE DAYS'
+#   prove/trials/freeunit-master 'IMAGE SPARE DAYS' [COMMIT]
 # IMAGE is master-0, as it is, or master-1, with the comparison changed. SPARE is how
-# many spare processes it keeps, and DAYS the uptime at which it begins.
+# many spare processes it keeps, and DAYS the uptime at which it begins. COMMIT is
+# another one of FreeUnit's, such as that of its own fix, for master-0.
 # Needs Linux on x86-64, docker and curl.
 set -Eeuo pipefail
-sha=7f98d41863deb8f05336850892f844c79ecf8258
-image=freeunitorg/freeunit:1.37.3-python-3.14-slim
+read -r image spare days <<< "$1"
+sha=${2:-7f98d41863deb8f05336850892f844c79ecf8258}
+release=freeunitorg/freeunit:1.37.3-python-3.14-slim
 work=$(mktemp -d) mark=unit-master-$$
 trap 'docker ps -aq --filter "label=$mark" | xargs -r docker rm -f > /dev/null; rm -rf "$work"' EXIT
 chmod 755 "$work"
@@ -20,7 +22,7 @@ s/requests_wait && timeout + NXT_ROUTER_IDLE_REQ_WAIT > threshold/requests_wait 
 s/quit_timeout != 0 && (timeout <= threshold || quit_timeout < timeout)/quit_timeout != 0 \&\& (nxt_msec_diff(timeout, threshold) <= 0 || nxt_msec_diff(quit_timeout, timeout) < 0)/
 SED
 cat > "$work/Dockerfile" <<DOCKER
-FROM $image AS tools
+FROM $release AS tools
 USER 0
 RUN apt-get update && apt-get install --no-install-recommends -y build-essential libpcre2-dev libssl-dev
 COPY src.tar.gz mend /
@@ -35,16 +37,11 @@ RUN mkdir /src && tar -xzf /src.tar.gz -C /src --strip-components=1 && cd /src &
  && rm -f /usr/lib/unit/modules/* && make -j2 unitd python3 && find build -name "*.unit.so" \
  && cp build/sbin/unitd /usr/sbin/unitd && cp build/lib/unit/modules/*.so /usr/lib/unit/modules/
 DOCKER
-built=()
-for mended in 0 1; do
-    docker build -q --build-arg "mended=$mended" -t "master-$mended" "$work" > "$work/build-$mended.log" 2>&1 &
-    built+=($!)
-done
-bad=0
-for one in 0 1; do wait "${built[$one]}" || { bad=1; docker build --progress=plain --build-arg "mended=$one" "$work" 2>&1 | tail -60; }; done
-[ $bad = 0 ] || exit 1
-docker run --rm --entrypoint sh master-1 -c 'diff -u /before.c /src/src/nxt_router.c' || true
-for one in "$image" master-0 master-1; do echo "$one: $(docker run --rm --entrypoint unitd "$one" --version 2>&1 | head -1)"; done
+docker build --progress=plain --build-arg "mended=${image#master-}" -t "$image" "$work" > "$work/build.log" 2>&1 ||
+    { tail -60 "$work/build.log"; exit 1; }
+echo "commit $sha"
+docker run --rm --entrypoint sh "$image" -c 'diff -u /before.c /src/src/nxt_router.c' || true
+for one in "$release" "$image"; do echo "$one: $(docker run --rm --entrypoint unitd "$one" --version 2>&1 | head -1)"; done
 cat > "$work/wsgi.py" <<'PY'
 def application(environ, start_response):
     start_response('200 OK', [('Content-Type', 'text/plain')])
@@ -66,5 +63,4 @@ one() { # IMAGE SPARE DAYS
     docker logs "$name" > "$work/log" 2>&1
     echo "RESULT $1 spare $2 day $3: $(sort -k2 -n "$work/visits" | awk '{c[$1]++; t[NR]=$2} END {for (k in c) printf "%s x%d, ", k, c[k]; printf "median %.3f s, slowest %.3f s", t[int((NR+1)/2)], t[NR]}'), processes ended $(grep -c "app process .* exited" "$work/log" || true), slots given back $(grep -c "its slot is given back" "$work/log" || true)"
 }
-read -r image spare days <<< "$1"
 one "$image" "$spare" "$days"

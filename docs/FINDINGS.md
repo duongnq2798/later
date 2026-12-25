@@ -23,9 +23,15 @@ had it by 24 December: [3.5.2 fails as well](../results/trials.md#haproxy). We h
 sessions` alone stops a whole frontend.
 
 FreeUnit takes each process that it starts in those days for one that was idle all week, and ends it. Now and then one
-still answers first, so a single request is a weak check. Its master of 24 December has the same comparison, but starts
+still answers first, so a single request is a weak check. Its master of 24 December had the same comparison, but started
 the next process then, over and over: [of 600 requests in those days](../results/trials.md#freeunits-master) 119 got no
 answer within 5 s.
+
+We ran only a week. By the source it is the last `idle_timeout` before each 2^32 ms of uptime, so with no spare process
+and the default of 15 s the last 15 s. NGINX Unit has the comparison [since
+0.5](https://github.com/nginx/unit/commit/9cd4fdbdb78e035254e8094b5cff2155857ab764), of February 2018. On 25 December
+2026 [a fix](https://github.com/freeunitorg/freeunit/pull/1238) went into FreeUnit's master, not yet into a release. It
+is their own, follows the same idea as the change in our report, and covers more. We have not run it.
 
 We suspected both from how their sources compare two times, and `later` showed when it happens.
 [prove/real](../prove/real) has it find them, and pass the same programs with that one place mended.

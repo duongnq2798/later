@@ -135,8 +135,8 @@ GROUPS = {
         ],
     ),
     ("disks", 1): (
-        "Postgres has every row that it said is committed, and its disk is whole, when it is skipped, captured and"
-        " started anew.",
+        "Postgres has every row that it said is committed, and its disk is whole, when it is skipped and when it is"
+        " captured. Started anew on the captured disk, it has every row told before the capture was asked for.",
         [
             ("right", "told_rows", "at least"),
             ("right|captured|cold-.*", "lost_rows", "at most", "postgres"),

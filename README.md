@@ -6,7 +6,7 @@
 </picture>
 
 [![tests on each push](https://img.shields.io/github/actions/workflow/status/duongnq2798/later/prove.yml?branch=main&event=push&label=tests)](https://github.com/duongnq2798/later/actions/workflows/prove.yml?query=branch%3Amain+event%3Apush)
-[![virtax 0.1.17 to 0.1.19](https://img.shields.io/badge/virtax-0.1.17_|_0.1.18_|_0.1.19-8a5a00)](vmm)
+[![virtax 0.1.17 to 0.1.20](https://img.shields.io/badge/virtax-0.1.17_to_0.1.20-8a5a00)](vmm)
 [![planted faults noticed: 605 of 605](https://img.shields.io/badge/planted_faults_noticed-605_of_605-1a7337)](results/README.md)
 [![License: Apache 2.0, patches PolyForm Noncommercial](https://img.shields.io/badge/license-Apache_2.0_·_patches_PolyForm_NC-5b6472)](#license-and-credits)
 
@@ -82,7 +82,8 @@ We suspected the first two from their source. `later` showed that the published 
   came in two consecutive seconds. Parts of this were known, and a change has been proposed.
 - **FreeUnit 1.37.3**, which continues NGINX Unit, stops answering from day 42.7 to day 49.7 of its machine's uptime, if
   it has no spare process and an `idle_timeout` of a week. We found no report of that, and [made
-  one](https://github.com/freeunitorg/freeunit/issues/1220).
+  one](https://github.com/freeunitorg/freeunit/issues/1220). On 25 December 2026 [a
+  fix](https://github.com/freeunitorg/freeunit/pull/1238) went into its master, not yet into a release.
 - **Vault 2.2** ends a login after 32 days, as documented, even if it is renewed. What `later` finds need not be a bug.
 
 [What was found](docs/FINDINGS.md) says why HAProxy and FreeUnit fail, and what was known before. Twenty stock services,
@@ -159,7 +160,7 @@ how a claim is proved, and how the patched program gets to a server and away aga
 **You need** an x86-64 server with KVM, Linux 6.17 or later, the TSC as its clock, `curl`, `python3`, and `sudo` that asks
 for no password. It is one of these:
 
-- a server with virtax 0.1.17, 0.1.18 or 0.1.19 and one worker, where `vx` works;
+- a server with virtax 0.1.17 to 0.1.20 and one worker, where `vx` works;
 - an empty Ubuntu 26.04 with an ssh server.
 
 `./try` needs 4 GiB of free disk, or 7 with `--install`. Take a server for tests: until `./try undo`, each machine that
@@ -267,13 +268,14 @@ more rounds are kept but do not count, as the limits have changed since; 53 of t
 **Done**
 
 - [x] `find`, `fork`, `skip`, `rm`, and a verdict that separates “failed” from “cannot tell”
-- [x] Builds for virtax 0.1.17, 0.1.18 and 0.1.19, with checksums
+- [x] Builds for virtax 0.1.17 to 0.1.20, with checksums
 - [x] `./try` and `./try undo` on a server with virtax and on an empty one
 - [x] Twenty stock services sent 50 days ahead
 
 **In progress**
 
-- [ ] The [report to FreeUnit](https://github.com/freeunitorg/freeunit/issues/1220): open, and waiting for an answer
+- [ ] The [report to FreeUnit](https://github.com/freeunitorg/freeunit/issues/1220): [a
+  fix](https://github.com/freeunitorg/freeunit/pull/1238) is on its master, and waits for a release
 
 **Planned**
 
