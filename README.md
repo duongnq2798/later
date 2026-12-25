@@ -7,7 +7,7 @@
 
 [![tests on each push](https://img.shields.io/github/actions/workflow/status/duongnq2798/later/prove.yml?branch=main&event=push&label=tests)](https://github.com/duongnq2798/later/actions/workflows/prove.yml?query=branch%3Amain+event%3Apush)
 [![virtax 0.1.17 to 0.1.20](https://img.shields.io/badge/virtax-0.1.17_to_0.1.20-8a5a00)](vmm)
-[![planted faults noticed: 605 of 605](https://img.shields.io/badge/planted_faults_noticed-605_of_605-1a7337)](results/README.md)
+[![planted faults noticed: 725 of 725](https://img.shields.io/badge/planted_faults_noticed-725_of_725-1a7337)](results/README.md)
 [![License: Apache 2.0, patches PolyForm Noncommercial](https://img.shields.io/badge/license-Apache_2.0_·_patches_PolyForm_NC-5b6472)](#license-and-credits)
 
 **[Watch the film](https://duongnq2798.github.io/later/)** ·
@@ -240,10 +240,10 @@ What is there today:
 | timers lost or early, times that a clock went back | 0 |
 | rows lost of those that Postgres had called committed, at least 7,160 in a round | 0 |
 | requests that a machine did not answer while up to four copies of it were skipped | 0 |
-| rounds in which `later find` named wrong seconds for HAProxy or FreeUnit | 0 of 12 |
-| planted faults that were noticed, of 29 kinds | 605 of 605 |
+| rounds in which `later find` named wrong seconds for HAProxy or FreeUnit | 0 of 14 |
+| planted faults that were noticed, of 29 kinds | 725 of 725 |
 
-260 rounds count: those made with the present `virtax-vmm` and judged by the present limits. 256 of them were right. Of the
+310 rounds count: those made with the present `virtax-vmm` and judged by the present limits. 306 of them were right. Of the
 other four, one was measured wrongly, two found virtax's storage pool full, and in one a disk did not answer for 10 s. 151
 more rounds are kept but do not count, as the limits have changed since; 53 of those were not right.
 [The results](results/README.md) say why.

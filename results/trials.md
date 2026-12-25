@@ -39,8 +39,22 @@ limit of 5 s. Each figure is one machine of GitHub's.
 | changed | 0 | 49 days | 100, 100 | 100, 100 | 0, 0 |
 
 7f98d418 was the newest on 24 December 2026. The change and the way to see it are in [our
-report](https://github.com/freeunitorg/freeunit/issues/1220). Since 25 December 2026 FreeUnit's master has [a fix of its
-own](https://github.com/freeunitorg/freeunit/pull/1238), which is not in this table.
+report](https://github.com/freeunitorg/freeunit/issues/1220).
+
+On 25 December 2026 [a fix of FreeUnit's own](https://github.com/freeunitorg/freeunit/pull/1238) went into its master, as
+ea10eff6. [The same was asked](https://github.com/duongnq2798/later/actions/runs/51732473145) of that commit and of the
+one before it, b10faec0, each as it is:
+
+| | spare processes | begins at an uptime of | answered | processes ended |
+|---|---|---|---|---|
+| before the fix | 0 | 43 days | 20, 88 | 40,940 and 20,008 |
+| before the fix | 0 | 46 days | 100, 76 | 719 and 24,798 |
+| before the fix | 0 | 49 days | 73, 75 | 30,455 and 30,208 |
+| with the fix | 0 | 42 days | 100, 100 | 0, 0 |
+| with the fix | 0 | 43 days | 100, 100 | 0, 0 |
+| with the fix | 0 | 46 days | 100, 100 | 0, 0 |
+| with the fix | 0 | 49 days | 100, 100 | 0, 0 |
+| with the fix | 1 | 43 days | 100, 100 | 1, 1 |
 
 ## virtax's control node, whose issuer is gone
 
@@ -59,6 +73,11 @@ writes. virtax 0.1.19, two machines of GitHub's ([run](https://github.com/duongn
 From day 20 on the node tries to renew it. Without an issuer it does so every few seconds, for as long as it runs, and
 writes some 40 times as much. On days 39, 41 and 50 `vx certificate get` still calls the certificate issued. It also
 says why it cannot be renewed: "the configuration has no issuer own".
+
+virtax 0.1.20 does the same: 160 to 168 KiB in 60 s from day 21 on, in place of 4 KiB on day 19, and the certificate is
+called issued on days 39, 41 and 50, on two machines
+([run](https://github.com/duongnq2798/later/actions/runs/51732498615)). Its last job, which collects verdicts, failed: this
+script gives none.
 
 ## How long the processors are held
 

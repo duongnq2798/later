@@ -31,7 +31,8 @@ We ran only a week. By the source it is the last `idle_timeout` before each 2^32
 and the default of 15 s the last 15 s. NGINX Unit has the comparison [since
 0.5](https://github.com/nginx/unit/commit/9cd4fdbdb78e035254e8094b5cff2155857ab764), of February 2018. On 25 December
 2026 [a fix](https://github.com/freeunitorg/freeunit/pull/1238) went into FreeUnit's master, not yet into a release. It
-is their own, follows the same idea as the change in our report, and covers more. We have not run it.
+is their own, follows the same idea as the change in our report, and covers more. We ran it: of [600 requests in those
+days](../results/trials.md#freeunits-master) all got an answer, and 432 of 600 on the commit before it.
 
 We suspected both from how their sources compare two times, and `later` showed when it happens.
 [prove/real](../prove/real) has it find them, and pass the same programs with that one place mended.
@@ -46,8 +47,8 @@ printed](../results/examples.txt).
 ## Fifty days on
 
 Counters of milliseconds overflow after 2^31 ms (24.9 days) or 2^32 ms (49.7 days). `later find --until 50d` looks past
-both. Twenty services, as their images are, were sent 25 and then 50 days ahead on each of virtax 0.1.17, 0.1.18 and 0.1.19, in steps
-except for the last two hours of each half. Nineteen got there and do their work, and in none did the kernel complain
+both. Twenty services, as their images are, were sent 25 and then 50 days ahead on each of virtax 0.1.17 to 0.1.20, in steps except
+for the last two hours of each half. Nineteen got there and do their work, and in none did the kernel complain
 on the way:
 
 | | until day 50 |
@@ -55,7 +56,7 @@ on the way:
 | nginx 1, Apache httpd 2, HAProxy LTS (without `rate-limit sessions`), Caddy 2, Traefik 3, registry 3, Node 24, Redis 8, Valkey 9, Postgres 18, MariaDB 12, memcached 1 | 1 to 4 minutes |
 | NATS 2, RabbitMQ 4 | 3 to 6 minutes |
 | MongoDB 8, Gitea 28, Prometheus 3, Vault 2.2 | 7 to 14 minutes |
-| Consul 2.1 | 24 to 42 minutes |
+| Consul 2.1 | 24 to 48 minutes |
 | MySQL 9 | `later fork` says that it cannot get there: it wakes up all the time |
 
 Services that store data had to write one more item and still have all earlier ones; the others had to do their usual
