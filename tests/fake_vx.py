@@ -86,6 +86,8 @@ Of a machine:
   once_ended    when it ended itself it is "stopped" at once; or "ending" or
                 "missing" to all who want something in it, until `machine get`
                 has said twice more that it runs
+  tells         {"code": 7} or {"signal": "KILL"}: `machine get` says how the
+                service ended by itself, as from virtax 0.1.21 on
   check         rules for what a command that is run in it answers
   trips         rules for how it is skipped
 
@@ -571,6 +573,9 @@ class Cluster:
                 return went, None
 
     def exits(self, id):
+        if tells := self.how(id).get("tells"):
+            # By this alone virtax wants it stopped (cluster/src/apply.rs, Reported::Ended).
+            self.machines[id] |= {"ended": tells, "wanted": "stopped"}
         if self.how(id).get("once_ended", "stopped") == "stopped":
             self.stopped(id)
         else:
