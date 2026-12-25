@@ -70,9 +70,9 @@ def main(take, voice=None):
     json.dump({"lines": list(known), "panes": panes, "events": events}, open(HERE / "src/take.json", "w", encoding="utf-8"), ensure_ascii=False)
     cut = json.load(open(HERE / "cut.json", encoding="utf-8"))
     (HERE / "public/voice").mkdir(parents=True, exist_ok=True)
-    at = 0.0
+    at = shown = 0.0
     for scene in cut:
-        words = sum(len(one["text"].split()) for one in scene["says"])
+        words = sum(len(one.get("aloud", one["text"]).split()) for one in scene["says"])
         sound = voice and voice / f"{scene['name']}.mp3"
         spoken = length(sound) if sound else words / WORDS_A_SECOND
         if sound:
@@ -81,11 +81,14 @@ def main(take, voice=None):
         scene["way"] = [[since, round(second(word, events, scene["name"]), 3)] for since, word in scene["way"]]
         if any(after[1] < before[1] for before, after in zip(scene["way"], scene["way"][1:])):
             sys.exit(f"{scene['name']}: time goes back in {scene['way']}")
+        if scene["way"][0][1] < shown:
+            sys.exit(f"{scene['name']}: it begins before the scene before it had ended")
+        shown = scene["way"][-1][1]
         scene |= {"at": round(at, 3), "voice": round(spoken, 3), "heard": bool(sound)}
         # A caption stands for as long as its share of the words.
         since = scene.get("after", 0.4)
         for one in scene["says"]:
-            share = len(one["text"].split()) / words * spoken
+            share = len(one.get("aloud", one["text"]).split()) / words * spoken
             one |= {"from": round(since, 3), "to": round(since + share, 3)}
             since += share
         if since > scene["long"]:

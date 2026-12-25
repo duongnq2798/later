@@ -4,7 +4,7 @@ import {bundle} from "@remotion/bundler";
 import {openBrowser, renderStill, selectComposition} from "@remotion/renderer";
 
 const [out, ...seconds] = process.argv.slice(2);
-const serveUrl = await bundle({entryPoint: new URL("src/index.ts", import.meta.url).pathname.replace(/^\/([A-Z]:)/, "$1")});
+const serveUrl = await bundle({entryPoint: new URL("src/index.ts", import.meta.url).pathname.replace(/^\/([A-Z]:)/, "$1"), enableCaching: false});
 console.log("bundled");
 const puppeteerInstance = await openBrowser("chrome", {browserExecutable: process.env.BROWSER ?? null, chromiumOptions: {gl: process.env.GL ?? null}});
 const composition = await selectComposition({serveUrl, id: process.env.FILM ?? "Film", puppeteerInstance});

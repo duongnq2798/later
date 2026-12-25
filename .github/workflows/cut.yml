@@ -23,14 +23,14 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: python3 prepare.py take voice
       - run: npx tsc --noEmit -p .
-      - run: npx remotion render Demo out/raw.mp4 --crf 17 --concurrency 4 --log warn
-      # To the loudness that the web is used to, by one even gain, and so that
-      # it plays before it is fetched whole.
+      - run: npx remotion render Demo out/raw.mp4 --crf 20 --concurrency 4 --log warn
+      # To the loudness that the web is used to, with its few highest peaks
+      # held down, and so that it plays before it is fetched whole.
       - run: |
           heard() { ffmpeg -hide_banner -i "$1" -af ebur128=peak=true -f null - 2>&1 | awk '/^ +I:/ {i = $2} /Peak:/ {p = $2} END {print i, p}'; }
           read -r loud peak < <(heard out/raw.mp4)
-          gain=$(python3 -c "print(round(min(-16 - $loud, -1.2 - $peak), 2))")
-          ffmpeg -hide_banner -loglevel error -i out/raw.mp4 -c:v copy -af "volume=${gain}dB" -c:a aac -b:a 192k -movflags +faststart out/demo.mp4
+          gain=$(python3 -c "print(round(-16 - $loud, 2))")
+          ffmpeg -hide_banner -loglevel error -i out/raw.mp4 -c:v copy -af "volume=${gain}dB,alimiter=limit=0.84:level=0" -c:a aac -b:a 192k -movflags +faststart out/demo.mp4
           echo "it was $loud LUFS with a peak of $peak, and is now $(heard out/demo.mp4)"
           ffprobe -hide_banner -v error -show_entries format=duration,size:stream=codec_name,width,height,r_frame_rate out/demo.mp4
           rm out/raw.mp4
