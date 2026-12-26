@@ -540,10 +540,10 @@ index 0000000000000000000000000000000000000000..433b2614f7789c349030a7267ab2f20f
 +mod tests;
 diff --git a/worker/vmm/src/orders/later/tests.rs b/worker/vmm/src/orders/later/tests.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..70adc187b02f0c91afb24c57138f74d7902e9186
+index 0000000000000000000000000000000000000000..e23b85d2dfe33ef739edea5d3ea2713fab2e48e8
 --- /dev/null
 +++ b/worker/vmm/src/orders/later/tests.rs
-@@ -0,0 +1,329 @@
+@@ -0,0 +1,331 @@
 +use std::collections::BTreeMap;
 +
 +use virtax_init_proto::init;
@@ -569,6 +569,7 @@ index 0000000000000000000000000000000000000000..70adc187b02f0c91afb24c57138f74d7
 +        method: "/later.Later/Skip".into(),
 +        said: said.map(|bytes| init::Chunk {
 +            bytes: bytes.to_vec(),
++            ended: false,
 +        }),
 +    }
 +    .encode_to_vec()
@@ -688,6 +689,7 @@ index 0000000000000000000000000000000000000000..70adc187b02f0c91afb24c57138f74d7
 +                    &init::CallRequest {
 +                        said: Some(init::Chunk {
 +                            bytes: said.clone(),
++                            ended: false,
 +                        }),
 +                        ..Default::default()
 +                    }
