@@ -1,8 +1,8 @@
 #!/bin/bash
 # The patches in patches/ and the tree they are written in.
 #   tools/patches release      says for which release of virtax: the one they are written on, or VIRTAX_VERSION
-#   tools/patches list         names the files that this release takes, in order: one that it needs otherwise than
-#                              the others is in a folder of the release's name
+#   tools/patches list         names the files that this release takes, in order: one that is needed otherwise from
+#                              some release on is in a folder of that release's name
 #   tools/patches apply DIR    puts them on a clean tree of that release, or ends with 3 where one does not fit
 #   tools/patches export       writes them again from the commits that are checked out in .virtax; for a release
 #                              that has a folder, those in it
@@ -18,13 +18,20 @@ written() { # TREE FOLDER
         --no-renames -o "$2" "$base..HEAD"
 }
 
-# As they are for the release: from its own folder where they are there.
+# Each as the newest folder has it that is not for a later release, and else as it is in patches/.
 fitting() {
-    local patch own
+    local patch folder takes folders=()
+    for folder in "$here"/patches/[0-9]*/; do
+        [ ! -d "$folder" ] || { folder=${folder%/}; folders+=("${folder##*/}"); }
+    done
+    mapfile -t folders < <(printf '%s\n' "${folders[@]}" "$release" | sort -Vu | sed "/^${release//./\\.}\$/q")
     for patch in "$here"/patches/0*.patch; do
         [ -e "$patch" ] || continue
-        own=$here/patches/$release/${patch##*/}
-        if [ -e "$own" ]; then echo "$own"; else echo "$patch"; fi
+        takes=$patch
+        for folder in "${folders[@]}"; do
+            [ -z "$folder" ] || [ ! -e "$here/patches/$folder/${patch##*/}" ] || takes=$here/patches/$folder/${patch##*/}
+        done
+        echo "$takes"
     done
 }
 
@@ -49,6 +56,8 @@ apply)
     done
     ;;
 export)
+    on=$(git -C "$here/.virtax" describe --tags --abbrev=0)
+    [ "$on" = "$base" ] || { echo "what is checked out in .virtax is on $on, and not on $base" >&2; exit 2; }
     again=$(mktemp -d)
     trap 'rm -rf "$again"' EXIT
     written "$here/.virtax" "$again"

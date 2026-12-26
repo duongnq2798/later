@@ -69,8 +69,9 @@ virtax's own control node goes there too. [prove/itself](../prove/itself) runs o
 that has issued a certificate for 30 days. `later find --until 50d --every 5d` says in some three minutes that all is
 well: the node still takes and keeps what it is given, and has renewed the certificate twice. A second one has lost the
 issuer from its configuration. `later` names the second in which its certificate ends. [Twenty days
-after](../results/trials.md#virtaxs-control-node-whose-issuer-is-gone) virtax still calls it issued, though it adds that
-the configuration has no such issuer.
+after](../results/trials.md#virtaxs-control-node-whose-issuer-is-gone) virtax 0.1.17 to 0.1.21 still call it issued, though
+they add that the configuration has no such issuer. virtax's developers [confirmed
+it](https://github.com/boxd-sh/virtax/issues/2208) and mended it for the release after.
 
 ## What was there before
 

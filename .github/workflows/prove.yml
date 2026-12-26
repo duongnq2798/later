@@ -82,6 +82,8 @@ jobs:
       # The vmm's own tests make a disk with it.
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends erofs-utils
       - run: tools/build ~/virtax ~/out --test
+      # Else what is given out would have other patches than those that are here.
+      - run: '[ ! -d "patches/$VIRTAX_VERSION" ] || tools/patches same ~/virtax'
       - run: |
           for program in ticks reads; do
             gcc -O2 -Wall -Wextra -Werror -static -pthread -o ~/out/"$program" "prove/guest/$program.c"

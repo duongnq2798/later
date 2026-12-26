@@ -41,6 +41,13 @@ class Itself(unittest.TestCase):
         self.assertEqual(wrong, [])
         self.assertEqual(figures["control-no-issuer"]["outside_s"], 0)
 
+    def test_it_is_right_too_where_virtax_calls_it_expired(self):
+        seen = runs()
+        [run] = [run for run in seen if run["run"] == "control-no-issuer"]
+        run["saw"]["told"]["why"] = f"{ENDED}, and virtax calls it expired; timers fired up to 400 s late"
+        _, wrong = judge.verdict("itself", seen, 1, "AuthenticAMD", BARS)
+        self.assertEqual(wrong, [])
+
     def test_a_certificate_that_ended_before_or_after_the_named_seconds(self):
         for by in (-3, 3):
             with self.subTest(by=by):
