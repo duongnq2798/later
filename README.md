@@ -31,7 +31,7 @@ shell that asks the service whether it is well. The service and its kernel are n
 
 <div align="center">
 <a href="https://duongnq2798.github.io/later/"><img src="docs/film.jpg" width="760" alt="A still of the film, with a play button: in a terminal, later finds that HAProxy begins to fail between 24 days 20 h 31 min 25.1 s and 27.9 s ahead, in 3 of 3 tries. A note says that 2^31 ms is 24 days 20 h 31 min 23.6 s."></a>
-<br><em>The film: 2 min 52 s, with sound and captions. A real run in one take, recorded on a GitHub runner.</em>
+<br><em>The film: 2 min 49 s, with sound and captions. A real run in one take, recorded on a GitHub runner.</em>
 </div>
 
 ## The problem
@@ -46,8 +46,8 @@ clock, which Linux lets nobody set.
 
 ## The solution
 
-`later` forks the running machine and lets the copy live through those days without the waiting. An idle day takes two
-to five seconds:
+`later` forks the running machine and lets the copy live through those days without the waiting. For an idle HAProxy
+a day takes two to five seconds:
 
 ```console
 $ ./later find haproxy --until 26d --ask 'for i in 1 2 3; do wget -T 2 -qO- 127.0.0.1:8080 || exit; sleep 0.7; done'
@@ -70,15 +70,16 @@ That took three and a half minutes, and [here is all that it printed](results/ex
 | Time to look 26 days ahead | 26 days | seconds | minutes |
 
 [libfaketime](https://github.com/wolfcw/libfaketime) and Linux's time namespaces can move a program's monotonic clock too,
-but only if they are there when it starts. `later` takes a service that already runs, with the state that it has.
+but only if they are there when it starts. `later` takes a service that already runs, with its memory and its disk as they are.
 
 ### What it has found
 
 `later` showed that these published images fail, and when:
 
 - **HAProxy 3.5.1** with `rate-limit sessions` stops answering once nobody has come for 24.9 days, if its last visitors
-  came in two consecutive seconds.
-- **FreeUnit 1.37.3**, which continues NGINX Unit, stops answering from day 42.7 to day 49.7 of its machine's uptime, if
+  came in two consecutive seconds. Parts of the cause were known; we found no report that this setting alone stops a whole
+  frontend.
+- **FreeUnit 1.37.3**, which continues NGINX Unit, all but stops answering from day 42.7 to day 49.7 of its machine's uptime, if
   it has no spare process and an `idle_timeout` of a week. We found no report of that, and [made
   one](https://github.com/freeunitorg/freeunit/issues/1220). [A
   fix](https://github.com/freeunitorg/freeunit/pull/1238) went into its master the next day.
@@ -86,8 +87,8 @@ but only if they are there when it starts. `later` takes a service that already 
 It also names the moment of an end that is meant to come: **Vault 2.2** ends a login after 32 days, as documented, even if
 it is renewed.
 
-[What was found](docs/FINDINGS.md) says why each of them does so, and what was known before. Nineteen stock services,
-nginx, Postgres and Redis among them, were taken 50 days ahead and did their work there.
+[What was found](docs/FINDINGS.md) says why each of them does so, and what was known before. Nineteen of twenty stock
+services, nginx, Postgres and Redis among them, were taken 50 days ahead and did their work there.
 
 ### What is new
 
@@ -117,7 +118,7 @@ All of this was made during the virtax holiday hackathon, from 22 December 2026 
 
 And how does a day pass in five seconds? An idle machine does nothing until its next timer goes off, so that wait can be
 left out. virtax runs each machine in a process of its own, `virtax-vmm`. The patched one holds the machine's processors for
-a moment and moves all its clocks ahead together: the processor's own time counter (TSC), the armed timers, and KVM's clock.
+a moment and moves the clocks that its kernel runs by ahead together: the processor's own time counter (TSC), the armed timers, and KVM's clock.
 Then it lets go. We call that a hop:
 
 <picture>
@@ -196,7 +197,7 @@ far it is.*
 | **`later fork`** takes copies to the times that you name | Some dates are known: a certificate's end, 2^31 ms | An answer for each date, and forks that you can look into |
 | **Only copies are skipped** | A skipped machine cannot be taken back to today | The original serves on, in the same process |
 | **Guest, kernel and KVM unchanged** | A changed service proves little about yours | No agent and no rebuild: what is tested is what runs |
-| **A verdict that can say “cannot tell”** | A false “all is well” is worse than none | Exit code 3 for what is not proved, never shown as a 0 |
+| **A verdict that can say “cannot tell”** | A false “all is well” is worse than none | Exit code 3 for what cannot be told, and a word beside a 0 or a 1 in which late timers may have a part |
 | **Exactly, or in steps of 400 s** | Days have to be fast, and the end has to be right | Steps show where to look; from timer to timer, no timer is early or lost |
 
 ## Technology
@@ -222,8 +223,8 @@ An empty server needs 7 GiB of free disk for `./try --install`, and about 7 more
 needs 24 GiB free, or on a disk of more than 1,000 GiB 2% of it and 4 GiB, and 4 GiB in virtax's storage pool above its
 reserve.
 
-Take a server for tests: until `./try undo`, each machine that virtax starts or wakes there runs on the patched program.
-Those that already run are left alone.
+Take a server for tests: until `./try undo`, each machine that virtax starts or wakes there gets the patched program, and
+keeps it until it is started again. Those that already run are left alone.
 
 ```sh
 git clone https://github.com/duongnq2798/later && cd later
@@ -261,7 +262,7 @@ image, and it passes when it ends with 0.
 ```
 
 `prove/examples haproxy` makes the HAProxy machine from above, finds its fault in some five minutes, and removes the machine
-again. `./try undo` puts everything back, except what `--install` installed; run `later rm` for your own machines first.
+again. `./try undo` puts virtax's own program back, and leaves what `--install` installed; run `later rm` for your own machines first.
 `./try --build` builds the patched program on your server and fetches none; [this is what it
 needs](docs/DEVELOPMENT.md#build-the-patched-virtax-vmm).
 
@@ -306,17 +307,18 @@ docs/              user guide, architecture, development, findings, and why a ho
 - **Your machine is safe from a skip.** `later` skips only copies that it made. The vmm itself refuses a machine that it does
   not know to be a copy, unless the order says `own_risk`.
 - **Copies start apart.** Each has a network of its own, with egress off, and an address of its own.
+  If the cluster has host services that a copy can reach, `later` names them.
 - **No half-moved machine.** If a move fails half way, the copy is ended and can never be saved or run again.
 - **Checks that are checked.** Faults of 29 kinds are planted on purpose, and the checks in [prove/](prove) have to notice
   each.
 
 A round is one run of a group of checks. [The results](results/README.md) have every figure, with the run that it came from.
 
-| In 500 rounds with the present `virtax-vmm`; copies with a planted fault are only in the last line | |
+| In 500 rounds with the present `virtax-vmm`, judged by the present limits; copies with a planted fault are only in the last line | |
 |---|---|
-| timers lost or early, times that a clock went back | 0 |
-| rows lost of those that Postgres had called committed, at least 7,140 in a round | 0 |
-| requests that a machine did not answer while up to four copies of it were skipped | 0 |
+| timers lost or early, times that a clock went back, in 148 rounds | 0 |
+| rows lost of those that Postgres had called committed, at least 7,140 in each of 18 rounds | 0 |
+| requests that a machine did not answer while up to four copies of it were skipped, in 21 rounds | 0 |
 | rounds in which `later find` named wrong seconds for HAProxy or FreeUnit | 0 of 17 |
 | planted faults that were noticed, of 29 kinds | 1,126 of 1,126 |
 
@@ -327,7 +329,7 @@ A round is one run of a group of checks. [The results](results/README.md) have e
 - [x] `find`, `fork`, `skip`, `rm`, and a verdict that separates “failed” from “cannot tell”
 - [x] Builds for virtax 0.1.17 to 0.1.21, with checksums
 - [x] `./try` and `./try undo` on a server with virtax and on an empty one
-- [x] Nineteen stock services taken 50 days ahead, at work there
+- [x] Nineteen of twenty stock services taken 50 days ahead, at work there
 
 **In progress**
 
@@ -337,7 +339,7 @@ A round is one run of a group of checks. [The results](results/README.md) have e
 **Planned**
 
 - [ ] Rounds on dedicated servers as well
-- [ ] Asking a copy on the way too, for faults that build up with each request
+- [ ] Asking a copy on the way too, as well as on arrival
 - [ ] Clusters of several workers
 
 ## Contributing
