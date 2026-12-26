@@ -14,7 +14,6 @@
 <path d="M561 354L581 354" fill="none" stroke="#ffd479" stroke-width="1.5" marker-end="url(#new)"/>
 <path d="M744 354L764 354" fill="none" stroke="#ffd479" stroke-width="1.5" marker-end="url(#new)"/>
 <path d="M479.5 420L479.5 450Q479.5 458 487.5 458L837.5 458Q845.5 458 845.5 450L845.5 420" fill="none" stroke="#7d8695" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#line)"/>
-<rect x="496" y="438" width="333" height="17" rx="2" fill="#101216"/>
 <text class="s" x="662.5" y="450" font-size="12" fill="#a3abb8" text-anchor="middle">any answer is no: let go, and no clock was changed</text>
 <rect x="234" y="74" width="26" height="32" rx="3" fill="#7fd18b"/>
 <rect x="234" y="174" width="26" height="32" rx="3" fill="#7fd18b"/>
@@ -82,10 +81,12 @@
 <text class="s" x="196" y="504" font-size="13" fill="#a3abb8">The second look counts, and from it to the end no processor runs. What comes in between, such as a</text>
 <text class="s" x="196" y="524" font-size="13" fill="#a3abb8">packet, stays in KVM and wakes the machine at step 5: after the time that was skipped.</text>
 <path d="M32 558H928" fill="none" stroke="#2c333e" stroke-width="1"/>
-<rect x="32" y="571" width="18" height="13" rx="3" fill="#3a3018" stroke="#3a3018" stroke-width="1"/>
-<text class="s" x="60" y="582" font-size="12" fill="#a3abb8">time that is skipped</text>
-<rect x="212.8" y="571" width="18" height="13" rx="3" fill="#2b2517" stroke="#ffd479" stroke-width="1"/>
-<text class="s" x="240.8" y="582" font-size="12" fill="#a3abb8">decides and moves</text>
-<path d="M373.98 578h20" fill="none" stroke="#7d8695" stroke-width="1.5" stroke-dasharray="4,3"/>
-<text class="s" x="401.98" y="582" font-size="12" fill="#a3abb8">no hop this time</text>
+<rect x="32" y="571" width="18" height="13" rx="3" fill="#7fd18b" stroke="#7fd18b" stroke-width="1"/>
+<text class="s" x="60" y="582" font-size="12" fill="#a3abb8">the machine's work</text>
+<rect x="199.72" y="571" width="18" height="13" rx="3" fill="#3a3018" stroke="#3a3018" stroke-width="1"/>
+<text class="s" x="227.72" y="582" font-size="12" fill="#a3abb8">time that is skipped</text>
+<rect x="380.52" y="571" width="18" height="13" rx="3" fill="#2b2517" stroke="#ffd479" stroke-width="1"/>
+<text class="s" x="408.52" y="582" font-size="12" fill="#a3abb8">decides and moves</text>
+<path d="M541.7 578h20" fill="none" stroke="#7d8695" stroke-width="1.5" stroke-dasharray="4,3"/>
+<text class="s" x="569.7" y="582" font-size="12" fill="#a3abb8">no hop this time</text>
 </svg>

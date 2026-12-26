@@ -95,7 +95,7 @@ The answers are a stream of `Skipping`: about one a second with `GOING`, and a l
 | `NO_TIMER` | nothing in the machine would ever wake it |
 | `STOPPED` | called off, or it could not go on; the machine is whole |
 | `OFF` | the machine powered itself off on the way |
-| `BROKEN` | the clocks were moved in part: the machine is stopped for good |
+| `BROKEN` | the clocks were moved in part, or the machine crashed on the way: it is stopped for good |
 
 The trip ends when nobody reads the answers any more. So Ctrl-C in `later` ends it too.
 
@@ -103,7 +103,7 @@ The trip ends when nobody reads the answers any more. So Ctrl-C in `later` ends 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="diagrams/component-architecture-dark.svg">
-  <img src="diagrams/component-architecture.svg" width="960" alt="Above, the parts of later: search, trips, copies, vx. Below, the modules that the six patches add to virtax-vmm.">
+  <img src="diagrams/component-architecture.svg" width="960" alt="Above, the parts of later: search, trips, copies, vx. Below, the modules of virtax-vmm that the six patches add or change.">
 </picture>
 
 To read the code, begin with `skip/rules.rs` in [patch 3](../patches/0003-Skip-a-running-machine-s-idle-time.patch), which

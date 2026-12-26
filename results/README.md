@@ -115,11 +115,11 @@ left more in virtax's pool than a bar allowed that is there no more. In 1, of **
 both faults were in the stretches that `later` named, but these were 13 and 90 minutes wide. It has 80 GiB in place of 40
 since.
 
-The other 9 were of **clocks-four**, whose own bars were set by its first 23 rounds. The 14 that count were made after
+The other 9 were of **clocks-four**, whose own bars were set by its first 23 rounds. The 16 that count were made after
 that. It had begun with the bars of 1 and 2 processors. By these 6 rounds did not catch a fault, as with 4 processors it
 shows less often, and in 3 on a Xeon 8573C up to 1.2% of the timers were 1 ms late or more. One of these 3 also ran out
 of the 110 s that its look at the disk had. Since then that look has 170 s, and late timers have no bar on Intel with 4
-processors. Two of the four Xeons that were met would have kept it. In none of the 37 did a clock go back or was a
+processors. Two of the four Xeons that were met would have kept it. In none of the 39 did a clock go back or was a
 timer lost or early, but where a fault was planted.
 
 GitHub shows four runs of **try** as failed for jobs beside these rounds. In 51421585345 ziglang.org stood still while

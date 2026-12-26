@@ -96,8 +96,8 @@ class Picture:
     def box(self, x, y, wide, high, head, *lines, kind="box", size=14, mono=False, tag=None, middle=False):
         """A box with its name, and below it lines of (face, words). `new` ones are what this repository adds."""
         fill, stroke, ink = {"box": ("box", "edge", "ink"), "new": ("new_box", "new", "new"), "good": ("good_box", "good", "good"),
-                             "bad": ("bad_box", "bad", "bad"), "plain": ("paper", "edge", "ink")}[kind]
-        self.rect(x, y, wide, high, fill, stroke, thick=1.5 if kind != "box" and kind != "plain" else 1)
+                             "bad": ("bad_box", "bad", "bad")}[kind]
+        self.rect(x, y, wide, high, fill, stroke, thick=1.5 if kind != "box" else 1)
         at, anchor = (x + wide / 2, "middle") if middle else (x + 12, "start")
         room = wide - 18
         self.text(at, y + 23, head, size, "monobold" if mono else "bold", ink, anchor, room=room - (width(tag, 10, "bold") + 16 if tag else 0))
@@ -112,10 +112,13 @@ class Picture:
 
     def zone(self, x, y, wide, high, words, note="", stroke="edge", dash=None):
         self.rect(x, y, wide, high, "zone", stroke, "zones", round=8, dash=dash)
-        self.text(x + 14, y + 22, words, 13, "bold", "dim" if stroke == "edge" else stroke, layer="zones", room=wide - 28)
-        if note:
-            self.text(x + 14 + width(words, 13, "bold") + 10, y + 22, note, 12, "sans", "dim", layer="zones",
-                      room=wide - 38 - width(words, 13, "bold"))
+        ink = "dim" if stroke == "edge" else stroke
+        if width(words, 13, "bold") + 10 + width(note, 12, "sans") > wide - 28:
+            sys.exit(f"{self.name}: the head of '{words}' does not fit")
+        # In one element, so that the note follows the name in any font.
+        more = f'<tspan dx="10" font-size="12" font-weight="400" fill="{{dim}}">{self.safe(note)}</tspan>' if note else ""
+        self.put("zones", f'<text class="s" x="{n(x + 14)}" y="{n(y + 22)}" font-size="13" fill="{{{ink}}}" font-weight="600">'
+                          f"{self.safe(words)}{more}</text>")
 
     def arrow(self, *points, kind="line", dash=None, both=False, thick=1.5, head=True):
         """From point to point, by right angles that are rounded."""
@@ -136,11 +139,8 @@ class Picture:
         self.put("lines", f'<path d="{path}" fill="none" stroke="{{{kind}}}" stroke-width="{n(thick)}"{more}{ends}/>')
 
     def label(self, x, y, *lines, fill="dim", anchor="middle", size=12, face="sans"):
-        """Words beside an arrow, on paper."""
+        """Words beside an arrow; none of them stands on a line."""
         for at, words in enumerate(lines):
-            wide = width(words, size, face)
-            begins = x - wide * {"start": 0, "middle": 0.5, "end": 1}[anchor]
-            self.rect(begins - 3, y + at * 16 - size, wide + 6, size + 5, "paper", layer="words", round=2)
             self.text(x, y + at * 16, words, size, face, fill, anchor, layer="words")
 
     def legend(self, *items):
@@ -154,7 +154,8 @@ class Picture:
                 self.shape(f"M{x} {y - 4}h20", stroke="new" if kind == "newarrow" else "line", layer="over", thick=1.5,
                            dash="4,3" if kind == "dashed" else None)
             else:
-                fill, stroke = {"new": ("new_box", "new"), "box": ("box", "edge"), "mine": ("good_box", "good"), "wash": ("new_wash", "new_wash")}[kind]
+                fill, stroke = {"new": ("new_box", "new"), "box": ("box", "edge"), "mine": ("good_box", "good"), "wash": ("new_wash", "new_wash"),
+                                "work": ("good", "good")}[kind]
                 self.rect(x, y - 11, 18, 13, fill, stroke, "over", round=3)
             x += 28
             self.text(x, y, words, 12, "sans", "dim")
@@ -257,15 +258,15 @@ def user_flow():
 
     y1 = 206
     row(y1, 2, "Look at each day", "Copies go on in steps of 400 s,", "5 s of real time for a day.")
-    x1 = axis(y1, 0, 26 * DAY, BY_DAYS, [(0, "now", "start", "dim"), (12 * DAY, "+12d", "middle", "dim"), (23.4 * DAY, "+24d", "end", "good"),
-                                       (25 * DAY, "+25d", "middle", "bad")])
+    x1 = axis(y1, 0, 26 * DAY, BY_DAYS, [(0, "now", "start", "dim"), (12 * DAY, "+12d", "middle", "dim"), (24.2 * DAY, "+24d", "end", "good"),
+                                       (24.8 * DAY, "+25d", "start", "bad")])
     y2 = 312
     low, high = clock(24, 19, 30), clock(24, 21)
     funnel(x1, y1 + 32, 24 * DAY, 25 * DAY, y2)
     row(y2, 3, "Halve the failing day", "until the stretch in which it", "fails is at most two hours.")
     x2 = axis(y2, 24 * DAY, 25 * DAY, [(clock(24, 12), 1), (clock(24, 18), 1), (high, 0), (low, 1)],
-              [(24 * DAY, "+24d", "start", "dim"), (clock(24, 12), "12h", "middle", "good"), (clock(24, 18), "18h", "end", "good"),
-               (low, "19h30", "middle", "good"), (clock(24, 21, 20), "21h", "start", "bad"), (25 * DAY, "+25d", "end", "dim")])
+              [(24 * DAY, "+24d", "start", "dim"), (clock(24, 12), "12h", "middle", "good"), (clock(24, 18), "18h", "middle", "good"),
+               (low, "19h30", "middle", "good"), (high, "21h", "middle", "bad"), (25 * DAY, "+25d", "end", "dim")])
     y3 = 418
     funnel(x2, y2 + 32, low, high, y3)
     row(y3, 4, "Go through it exactly", "from timer to timer now, so that", "no timer fires late. Halve again.")
@@ -280,11 +281,11 @@ def user_flow():
     second = lambda s: clock(24, 20, 31, s)
     x4 = axis(y4, begins, ends, [(second(21.6), 1), (second(24.6), 1), (second(27.4), 0)],
               [(second(21.6), "20h31m21.6s", "middle", "good"), (second(24.6), "24.6s", "middle", "good"), (second(27.4), "27.4s", "middle", "bad")])
-    p.shape(f"M{n(x4(second(24.6)) + 7)} {y4}H{n(x4(second(27.4)) - 8)}", stroke="new", thick=5)
+    p.shape(f"M{n(x4(second(24.6)) + 7)} {y4}H{n(x4(second(27.4)) - 8)}", stroke="new", layer="lines", thick=5)
 
     p.rect(32, 588, 896, 86, "box", "edge")
     p.text(48, 614, "The check begins to fail between +24d20h31m24.6s and +24d20h31m27.4s, in 3 of 3 tries", 14, "monobold", "new")
-    p.text(48, 638, "Exit code 1, after 3 min 29 s. The point from 12 s before the fault is kept, with the commands that", 13, "sans", "dim")
+    p.text(48, 638, "Exit code 1, after 3 min 29 s. The point from 12 s before the last pass is kept, with the commands that", 13, "sans", "dim")
     p.text(48, 658, "make a machine from it, so that you can look at the fault as often as you like.", 13, "sans", "dim")
     p.legend(("good", "the check passed in a copy"), ("bad", "it failed"), ("wash", "the stretch that is looked at more closely"))
     return p
@@ -342,7 +343,7 @@ def hop():
     p.text(48, 504, "Why nothing is lost", 14, "bold")
     p.text(196, 504, "The second look counts, and from it to the end no processor runs. What comes in between, such as a", 13, "sans", "dim", room=724)
     p.text(196, 524, "packet, stays in KVM and wakes the machine at step 5: after the time that was skipped.", 13, "sans", "dim")
-    p.legend(("wash", "time that is skipped"), ("new", "decides and moves"), ("dashed", "no hop this time"))
+    p.legend(("work", "the machine's work"), ("wash", "time that is skipped"), ("new", "decides and moves"), ("dashed", "no hop this time"))
     return p
 
 
@@ -366,7 +367,7 @@ def system_architecture():
     p.zone(32, 196, 232, 246, "virtax-vmm", "virtax's own")
     p.box(48, 236, 200, 190, "Your machine", ("sans", "Its service and its kernel"), ("sans", "stay as they are."), ("sans", ""), ("sans", "It serves on, today,"),
           ("sans", "in the same process."), ("sans", "later never skips it."), kind="good")
-    p.box(306, 268, 140, 142, "A point", ("sans", "of its memory and"), ("sans", "disk, in virtax's"), ("sans", "storage pool"))
+    p.box(306, 306, 140, 100, "A point", ("sans", "of its memory and"), ("sans", "disk, in virtax's"), ("sans", "storage pool"))
     p.zone(488, 196, 440, 246, "virtax-vmm with the six patches", "one for each copy", stroke="new")
     p.box(504, 234, 194, 90, "Takes the order", ("sans", "The call to “later” ends"), ("sans", "here, and never reaches"), ("sans", "the guest."), kind="new")
     p.box(718, 234, 194, 90, "Skips", ("sans", "The thread virtax-skip"), ("sans", "holds the processors and"), ("sans", "moves all clocks."), kind="new")
@@ -381,7 +382,7 @@ def system_architecture():
     p.arrow((698, 278), (718, 278), kind="new")
     p.arrow((815, 324), (815, 350), kind="new")
 
-    p.box(32, 480, 896, 50, "Linux with KVM, unchanged", kind="plain")
+    p.box(32, 480, 896, 50, "Linux with KVM, unchanged")
     p.text(250, 503, "runs the machines, and moves a clock when asked:", 12, "sans", "dim")
     for at, call in ((250, "KVM_RUN"), (330, "KVM_VCPU_TSC_OFFSET"), (498, "IA32_TSC_DEADLINE"), (650, "KVM_SET_CLOCK")):
         p.text(at, 521, call, 12, "mono")
@@ -400,11 +401,11 @@ def sequence():
     heads = [("later", "later", "new", "the command"), ("relay", "vx, control, worker", "box", "pass it on unread"), ("orders", "orders/later.rs", "new", "in virtax-vmm"),
              ("skip", "virtax-skip", "new", "a thread of virtax-vmm"), ("cpus", "virtax-cpu-N", "box", "one thread a vCPU")]
     bottom = 744
+    p.rect(568, 236, 376, 398, "zone", "new", "under", round=8)
     for key, name, kind, note in heads:
         p.shape(f"M{at[key]} 76V{bottom}", stroke="edge", dash="3,4", layer="under")
         p.box(at[key] - 82, 24, 164, 52, name, ("sans", note), kind=kind, size=13, middle=True)
-    p.rect(568, 236, 376, 398, "zone", "new", "under", round=8)
-    p.text(580, 256, "again and again: one hop", 12, "bold", "new", layer="zones")
+    p.text(678, 256, "again and again: one hop", 12, "bold", "new", layer="zones")
 
     def send(y, a, b, *words, kind="line", dash=None, face="sans"):
         p.arrow((at[a], y), (at[b], y), kind=kind, dash=dash)
@@ -426,7 +427,7 @@ def sequence():
     send(340, "skip", "cpus", "hold: out of KVM_RUN", kind="new")
     alone(362, "skip", "do the disks owe?")
     send(422, "skip", "cpus", "look: halted, timer, IRR", kind="new")
-    alone(444, "skip", "rules.rs: hop, and how far?")
+    alone(444, "skip", "rules.rs: hop? how far?")
     send(510, "skip", "cpus", "TSC offset, then", "the same deadline again", kind="new")
     alone(532, "skip", "KVM's clock, read back", mono="KVM_SET_CLOCK")
     send(610, "skip", "cpus", "let go: KVM_RUN", kind="new")
@@ -465,7 +466,7 @@ def component_architecture():
     p.arrow((680, 378), (616, 378), kind="new")
     p.arrow((364, 378), (300, 378), kind="new")
     row = [("vm/skip/asleep.rs", "patch 3", "do all vCPUs sleep?", "a file of statistics"), ("vm/hold.rs", "patch 1", "all threads out of", "KVM_RUN, at a gate"),
-           ("virtio/owed.rs", "patch 3", "does a disk still owe", "the machine an answer?"), ("arch/…/clocks.rs", "patch 2", "TSC, deadlines and", "KVM's clock, together")]
+           ("vm/virtio/owed.rs", "patch 3", "does a disk still owe", "the machine an answer?"), ("vm/…/clocks.rs", "patch 2", "TSC, deadlines and", "KVM's clock, together")]
     for i, (name, tag, one, two) in enumerate(row):
         x = 48 + i * 220
         p.box(x, 468, 204, 76, name, ("sans", one), ("sans", two), kind="new", mono=True, size=12.5, tag=tag)
@@ -482,10 +483,10 @@ def component_architecture():
 
 def data_flow():
     p = Picture("data-flow", 620, "How a claim is proved",
-                "A round begins by hand on a fresh runner. Copies start from one point: in one the skipping works as it is, in others something is spoilt."
+                "Rounds are started by hand, one to three groups of them on a fresh runner. Copies start from one point: in one the skipping works as it is, in others something is spoilt."
                 " Watchers write what they saw, the judge holds it against fixed bars, and the row is kept whether it passed or not. A tool writes"
                 " the table from the rows, and each push checks that the table still says what the rows say.")
-    p.zone(32, 28, 896, 250, "A round", "started by hand, on a fresh runner of GitHub for each")
+    p.zone(32, 28, 896, 250, "A round", "started by hand, on a fresh runner of GitHub for one to three groups")
     p.box(48, 112, 148, 88, "One machine", ("sans", "with a watcher that"), ("sans", "knows nothing of"), ("sans", "the skipping"))
     p.box(262, 66, 244, 76, "A copy, as things are", ("sans", "timers, clocks, rows and answers"), ("sans", "have to be right"), kind="good")
     p.box(262, 176, 244, 86, "Copies with a fault planted", ("sans", "20 ms too far, a clock left alone,"), ("sans", "a row deleted: the same watcher"), ("sans", "has to notice"), kind="bad")
@@ -547,9 +548,9 @@ def deployment():
     p.arrow((600, 352), (676, 352), kind="new")
     p.arrow((286, 507), (638, 507), (638, 376), (676, 376), kind="new")
     p.arrow((167, 388), (167, 472))
-    p.label(177, 434, "file and sums", anchor="start", size=11)
+    p.label(177, 434, "address and sums", anchor="start", size=11)
     p.label(481, 498, "fetches, compares, puts in place", fill="new")
-    p.legend(("new", "made by this repository"), ("box", "GitHub and virtax"), ("dashed", "taken back"))
+    p.legend(("new", "made by this repository"), ("box", "on GitHub, or virtax's own"), ("mine", "yours, left alone"), ("dashed", "taken back"))
     p.text(32, 592, "What virtax starts after ./try runs on the patched program, until it is started again after ./try undo.", 13, "sans", "dim")
     return p
 

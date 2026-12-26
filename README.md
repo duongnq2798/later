@@ -25,9 +25,9 @@ Some faults show only after weeks: a counter that overflows, a timer that dies, 
 copies of such a machine weeks ahead in minutes, and finds when its service begins to fail, to within a few seconds. The
 machine itself keeps serving.
 
-It is for whoever runs a service on virtax for longer than they can test it. `./try` puts a patched part of virtax in
-place. After that it takes one command and a check: a line of shell that asks the service whether it is well. The service
-and its kernel are not changed.
+It is for whoever runs a service on virtax for longer than they can test it. It takes one command and a check: a line of
+shell that asks the service whether it is well. The service and its kernel are not changed. One program of virtax is, and
+`./try undo` puts virtax's own back.
 
 <div align="center">
 <a href="https://duongnq2798.github.io/later/"><img src="docs/film.jpg" width="760" alt="A still of the film, with a play button: in a terminal, later finds that HAProxy begins to fail between 24 days 20 h 31 min 25.1 s and 27.9 s ahead, in 3 of 3 tries. A note says that 2^31 ms is 24 days 20 h 31 min 23.6 s."></a>
@@ -49,7 +49,7 @@ clock, which Linux lets nobody set.
 `later` forks the running machine and lets the copy live through those days without the waiting. An idle day takes two
 to five seconds:
 
-```
+```console
 $ ./later find haproxy --until 26d --ask 'for i in 1 2 3; do wget -T 2 -qO- 127.0.0.1:8080 || exit; sleep 0.7; done'
   ...
 +24d: reached in 5 s; date inside 2027-01-17 00:14:39; passed
@@ -61,9 +61,7 @@ The check begins to fail between +24d20h31m24.6s and +24d20h31m27.4s, in 3 of 3 
   ...
 ```
 
-That took three and a half minutes, and [here is all that it printed](results/examples.txt). The search by days jumps up to
-400 s at a time. Timers on the way then go off late, so it only shows where to look. The last two hours went exactly, from
-one timer to the next.
+That took three and a half minutes, and [here is all that it printed](results/examples.txt).
 
 | | Wait for it | Set the date | `later` |
 |---|---|---|---|
@@ -105,7 +103,15 @@ All of this was made during the virtax holiday hackathon, from 22 December 2026 
   <img src="docs/diagrams/user-flow.svg" width="960" alt="How later find works: take a point of the running machine, look at each day with a new copy, halve the day that fails, go through the last two hours exactly, and try the end twice more.">
 </picture>
 
-*The run from above; a few looks of step 4 are left out. Each dot is a copy that was asked once.*
+*The run from above; most looks of step 4 are left out. Each dot is a copy that was asked once.*
+
+1. **Take a point.** virtax captures the memory and the disk of your machine while it runs. A first copy is asked whether
+   all is well today.
+2. **Look at each day.** Each new copy goes a day farther and is asked once, on arrival. It goes in steps of up to 400 s.
+   Timers on the way then go off late, so this only shows where to look.
+3. **Halve the day that fails**, until at most two hours are left.
+4. **Go through these exactly**, from one timer to the next, and halve on.
+5. **Try the end twice more.** You get the seconds in which it begins to fail, and a point from just before them.
 
 And how does a day pass in five seconds? An idle machine does nothing until its next timer goes off, so that wait can be
 left out. virtax runs each machine in a process of its own, `virtax-vmm`. The patched one holds the machine's processors for
@@ -130,8 +136,55 @@ Then it lets go. We call that a hop:
 *Only the yellow parts are ours. The order to skip travels like any call to a guest service, and the patched vmm answers
 it before it would reach the guest. Machines that already ran stay on the program they were started with.*
 
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the rest: one order from start to end, the modules that the patches add,
-how a claim is proved, and how the patched program gets to a server and away again.
+Four more pictures, each behind its line:
+
+<details><summary><b>Components</b>: what the code is made of</summary>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/component-architecture-dark.svg">
+  <img src="docs/diagrams/component-architecture.svg" width="960" alt="Above, the parts of later: search, trips, copies, vx. Below, the modules of virtax-vmm that the six patches add or change.">
+</picture>
+
+*Above, the command. Below, what the six patches add to `virtax-vmm` or change in it. `skip/rules.rs` decides everything
+and knows nothing of KVM: begin there.*
+
+</details>
+
+<details><summary><b>Sequence</b>: one order to skip, from start to end</summary>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/sequence-dark.svg">
+  <img src="docs/diagrams/sequence.svg" width="960" alt="One order goes from later through vx, control and worker to the vmm, whose thread virtax-skip repeats hops and sends a word back each second.">
+</picture>
+
+*virtax passes the order on unread. The patched vmm answers it, hops until the time is reached, and says each second how
+far it is.*
+
+</details>
+
+<details><summary><b>Data flow</b>: how a claim is proved</summary>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/data-flow-dark.svg">
+  <img src="docs/diagrams/data-flow.svg" width="960" alt="A round makes right copies and copies with a planted fault. The judge holds the report against fixed limits, the row is kept, and the table is written from the rows.">
+</picture>
+
+*The watcher that has to find all in order also has to notice each planted fault. No figure in the table is typed by hand.*
+
+</details>
+
+<details><summary><b>Deployment</b>: from the patches to your server, and back</summary>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/deployment-dark.svg">
+  <img src="docs/diagrams/deployment.svg" width="960" alt="The patches are built and tested on GitHub, published as a release, and pinned by a lock file. ./try fetches it, compares the sums and puts it in place; ./try undo puts virtax's own back.">
+</picture>
+
+*GitHub builds and tests the program. `./try` compares its sums and puts it in place, and `./try undo` puts virtax's own back.*
+
+</details>
+
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) goes through each of them, and says what each choice costs.
 
 ## Key features
 
@@ -151,58 +204,68 @@ how a claim is proved, and how the patched program gets to a server and away aga
 | [virtax](https://github.com/boxd-sh/virtax) microVMs | They can be captured and copied while they run, memory and disk |
 | KVM on x86-64 | Lets the host move a guest's TSC, timers and clock by calls that it already has |
 | Rust, six patches to `virtax-vmm` | The language of the program that they change; nothing else of virtax is touched |
-| Python 3.10 or later, one file | `later` needs no packages, only `vx` and the patched `virtax-vmm` on the server |
+| Python 3, one file | `later` needs no packages, only `vx` and the patched `virtax-vmm` on the server |
 | C, in `prove/guest` | Watchers inside the machine that compare clocks and timers without a runtime in the way |
 | GitHub Actions | A fresh machine for one to three groups of checks, and a public log of each |
 
 ## Getting started
 
-**You need** an x86-64 server with KVM, Linux 6.17 or later, the TSC as its clock, `curl`, `python3`, and `sudo` that asks
-for no password. It is one of these:
+**You need** an x86-64 server with KVM, Linux 6.17 or later, the TSC as its clock, `curl`, Python 3.11 or later, and
+`sudo` that asks for no password. It is one of these:
 
 - a server with virtax 0.1.17 to 0.1.21 and one worker, where `vx` works;
 - an empty Ubuntu 26.04 with an ssh server.
 
-`./try` needs 4 GiB of free disk, or 7 with `--install`. Take a server for tests: until `./try undo`, each machine that
-virtax starts or wakes there runs on the patched program. Those that already run are left alone.
+An empty server needs 7 GiB of free disk. On one that has virtax, `./try` needs 4 GiB more than virtax keeps free for
+itself, which is 20 GiB or 2% of the disk, whichever is more, and 4 GiB in virtax's storage pool above what that keeps.
 
-```
+Take a server for tests: until `./try undo`, each machine that virtax starts or wakes there runs on the patched program.
+Those that already run are left alone.
+
+```sh
 git clone https://github.com/duongnq2798/later && cd later
 ./try            # on a server that has virtax
 ./try --install  # on an empty one: runs virtax's own installer first
 ```
 
 `./try` takes about three minutes, one more with `--install`. It says what it will change and goes on without asking, or
-refuses in one sentence. Then it
+refuses in one sentence. It ends with `PASS` or `FAILED`. On the way it
 
 1. finds a real fault: Node 10.8.0, whose [timers stop after 2^31 ms](https://github.com/nodejs/node/issues/22149), has to
    fail at 24d21h12m, and Node 10.9.0, where that is fixed, has to pass;
 2. skips a machine whose clocks are watched from inside, once as it should be and once with each of four planted faults,
    and says whether the watcher noticed them.
 
-Then look for a fault of your own. MACHINE is the name or the id of a running virtax machine. What follows `--ask` runs
-inside each copy, so it can use only what is in the image, and it passes when it ends with 0. `./try` leaves two machines
-running to begin with, `node-10.9.0` and `node-10.8.0`.
+No such server at hand? [Here it ran on five of GitHub's](https://github.com/duongnq2798/later/actions/runs/51819436936), one
+for each release of virtax. None of them had virtax before.
 
-```
-. ~/later-virtax/env                                                   # only after --install
-./later find MACHINE --until 26d --ask 'wget -qO- 127.0.0.1:8080'      # when does it begin to fail?
-./later fork MACHINE --to 7d,30d --ask 'wget -qO- 127.0.0.1:8080'      # is it well on these days?
-./later rm MACHINE                                                     # remove all that later made from it
+`./try` leaves two machines running, `node-10.9.0` and `node-10.8.0`. Find the fault of the second, then look at a machine
+of your own: MACHINE is its name or its id. What follows `--ask` runs inside each copy, so it can use only what is in the
+image, and it passes when it ends with 0.
+
+```sh
+. ~/later-virtax/env      # only after --install
+
+# When do the timers of Node 10.8.0 stop? It then still answers, but no longer with "ok". Two minutes.
+./later find node-10.8.0 --until 26d --ask '[ "$(wget -T 2 -qO- 127.0.0.1:8080)" = ok ]'
+
+./later find MACHINE --until 26d --ask 'wget -T 2 -qO- 127.0.0.1:8080'      # when does it begin to fail?
+./later fork MACHINE --to 7d,30d --ask 'wget -T 2 -qO- 127.0.0.1:8080'      # is it well on these days?
+./later rm MACHINE        # remove all that later made from it
 ```
 
 `prove/examples haproxy` makes the HAProxy machine from above, finds its fault in some five minutes, and removes the machine
 again. `./try undo` puts everything back, except what `--install` installed; run `later rm` for your own machines first.
-`./try --build` builds the patched program on your server and fetches none. It needs git, make, gcc, Rust by `rustup` and the
-headers of the running kernel, and some seven minutes more.
+`./try --build` builds the patched program on your server and fetches none; [this is what it
+needs](docs/DEVELOPMENT.md#build-the-patched-virtax-vmm).
 
 **Environment:** `vx` takes `VIRTAX_API` and `VIRTAX_API_KEY`, and `later` reaches virtax by `vx`. `./try --install` writes
-both to `~/later-virtax/env`. Nothing else has to be set. The [user guide](docs/USER_GUIDE.md) has all commands, what `./try` changes on your server,
-and what the answers mean.
+both to `~/later-virtax/env`. Nothing else has to be set. The [user guide](docs/USER_GUIDE.md) has all commands, what
+`./try` changes on your server, and what the answers mean.
 
 ## Project structure
 
-```
+```text
 later              the command: one file of Python 3
 try                puts the patched virtax-vmm in place, shows that it works, takes it back
 patches/           six patches to virtax-vmm; begin with 0003, skip/rules.rs
@@ -216,10 +279,20 @@ docs/              user guide, architecture, development, findings, and why a ho
 
 ## Integrations
 
-- **Scripts and CI:** the exit code is the verdict: 0 passed, 1 failed, 2 refused, 3 cannot be told. `--json` prints an
-  object for programs. The [guide](docs/USER_GUIDE.md#for-scripts) has an example.
-- **virtax:** everything goes through its own command `vx`. The vmm takes one gRPC call, `later.Later/Skip`, by `vx machine
-  call`; [its messages](docs/ARCHITECTURE.md#the-order-to-skip) are described with the architecture.
+- **Scripts and CI:** the exit code is the verdict: 0 passed, 1 failed, 2 refused, 3 cannot be told. What is refused says
+  why on standard error. With `--json`, `later find` prints one object, here [for Node
+  10.8.0](https://github.com/duongnq2798/later/actions/runs/51819436936) and shortened. The
+  [guide](docs/USER_GUIDE.md#for-scripts) has all of it, and an example for CI.
+
+  ```json
+  {"verdict": "failed", "failed_of_3": 3, "until": "26d", "every": "1d",
+   "passed_at": {"ahead": "24d20h28m59.6s", "uptime_s": 2147487.78, "date_inside": "2027-01-19T13:41:27Z"},
+   "failed_at": {"ahead": "24d20h29m0.4s", "uptime_s": 2147488.49, "date_inside": "2027-01-19T13:41:27Z"}}
+  ```
+
+- **virtax:** everything goes through its own command `vx`, which signs in with `VIRTAX_API_KEY`; `later` has no key of its
+  own. The vmm takes one gRPC call, `later.Later/Skip`, by `vx machine call`. [Its
+  messages](docs/ARCHITECTURE.md#the-order-to-skip) are described with the architecture.
 
 ## Security and reliability
 
@@ -235,18 +308,18 @@ What is there today:
 - **Checks that can fail.** Each check in [prove/](prove), except the one of speed, also runs with something spoilt, and
   has to notice it.
 
-| In all rounds that count, leaving out copies with a planted fault, but for the last line | |
+A round is one run of a group of checks. 460 count: those made with the present `virtax-vmm` and judged by the present
+limits. 456 of them were right. Of the other four, one was measured wrongly, two found virtax's storage pool full, and in
+one a disk did not answer for 10 s. 169 more are kept but do not count, as the limits or the `virtax-vmm` have changed
+since; 53 of those were not right. [The results](results/README.md) say why.
+
+| In the 460 rounds; copies with a planted fault are only in the last line | |
 |---|---|
 | timers lost or early, times that a clock went back | 0 |
 | rows lost of those that Postgres had called committed, at least 7,140 in a round | 0 |
 | requests that a machine did not answer while up to four copies of it were skipped | 0 |
 | rounds in which `later find` named wrong seconds for HAProxy or FreeUnit | 0 of 17 |
 | planted faults that were noticed, of 29 kinds | 1,046 of 1,046 |
-
-460 rounds count: those made with the present `virtax-vmm` and judged by the present limits. 456 of them were right. Of the
-other four, one was measured wrongly, two found virtax's storage pool full, and in one a disk did not answer for 10 s. 169
-more rounds are kept but do not count, as the limits or the `virtax-vmm` have changed since; 53 of those were not right.
-[The results](results/README.md) say why.
 
 **What to know before you use it:**
 
@@ -274,6 +347,8 @@ more rounds are kept but do not count, as the limits or the `virtax-vmm` have ch
 
 **In progress**
 
+- [ ] The next release of virtax: the patches are fitted to its source and tested [on a
+  branch](https://github.com/duongnq2798/later/tree/wip-0122), and wait for it to come out
 - [ ] The [report to FreeUnit](https://github.com/freeunitorg/freeunit/issues/1220): [a
   fix](https://github.com/freeunitorg/freeunit/pull/1238) is on its master, and waits for a release
 
@@ -287,7 +362,7 @@ more rounds are kept but do not count, as the limits or the `virtax-vmm` have ch
 
 Issues and pull requests are welcome. The tests need no virtax and no KVM:
 
-```
+```sh
 python3 -m unittest discover -s tests
 ```
 
@@ -295,8 +370,12 @@ python3 -m unittest discover -s tests
 
 ## License and credits
 
-virtax itself is boxd's, and is changed only by the six [patches](patches). The patches, and the `virtax-vmm` built from
-them, are under virtax's own terms, the [PolyForm Noncommercial License with its Small Company
-Exception](patches/LICENSE). All else is under the [Apache License 2.0](LICENSE). The film is made
+`later` is made by [duongnq2798](https://github.com/duongnq2798), and its code is under the [Apache License
+2.0](LICENSE). The six [patches](patches), and the `virtax-vmm` built from them, change a program of boxd's and are under
+virtax's own terms, the [PolyForm Noncommercial License with its Small Company Exception](patches/LICENSE): free for
+noncommercial use, and for companies of fewer than 25 people with less than 10 million USD of revenue in the last tax year.
+Any other company may evaluate them for 30 days, not in production.
+
+The film is made
 with Remotion. Its voice is [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), an open model, and its music is by
 ElevenLabs.

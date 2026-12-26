@@ -2,7 +2,7 @@
 
 ## Test without virtax
 
-```
+```sh
 python3 -m unittest discover -s tests   # all tests; no KVM, no virtax, no packages
 tools/table --check                     # results/README.md says what the rows in results/ say
 tools/draw --check                      # the pictures in docs/diagrams are what tools/draw draws
@@ -15,7 +15,7 @@ tools/draw --check                      # the pictures in docs/diagrams are what
 You need Linux on x86-64, git, curl, make, gcc, Rust by `rustup`, the headers of the running kernel, and some seven minutes.
 The tests need `erofs-utils` as well. Zig is fetched if it is missing.
 
-```
+```sh
 tools/build DIR OUT           # builds virtax-vmm to OUT; clones virtax to DIR and patches it, if DIR is not there
 tools/build DIR OUT --test    # and runs its tests, some of which need /dev/kvm
 tools/patches apply DIR       # puts the patches on a clean tree of virtax
@@ -30,9 +30,9 @@ program and puts it in place.
 
 ## What a push is checked by
 
-A push to `main` or to a branch `wip-...` runs the job `quick` of [prove.yml](../.github/workflows/prove.yml): the tests, which look at the pictures and
-at every link in the docs too, the table, the syntax of the scripts, the C programs, and whether the patches fit every release that has a lock in [vmm/](../vmm). It needs no
-KVM and builds no vmm.
+A push to `main` or to a branch `wip-...` runs the job `quick` of [prove.yml](../.github/workflows/prove.yml). It runs the tests, which
+also look at the pictures and at each link from page to page, and checks the table, the syntax of the scripts, the C
+programs, and that the patches fit each release that has a lock in [vmm/](../vmm). It needs no KVM and builds no vmm.
 
 Everything else is started by hand:
 
@@ -40,7 +40,7 @@ Everything else is started by hand:
 |---|---|
 | `prove` | builds the patched program, and runs groups of [prove/](../prove), each round on a machine of its own |
 | `release` | packs the program of a `prove` run and makes a GitHub release |
-| `try` | runs `./try`, `./try undo` and what can go wrong, on each release |
+| `try` | runs `./try`, `./try undo` and what can go wrong, on each release, and the README's own commands on the newest |
 | `patches` | builds the tree after each single patch |
 | `without virtax` | shows the two faults in plain Docker; also when its files change |
 

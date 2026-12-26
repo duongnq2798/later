@@ -14,8 +14,14 @@ How to install `later`, what each command does, how to read its answers, and whe
 
 ## Install and take back
 
-You need an x86-64 server with KVM, Linux 6.17 or later, and the TSC as its clock. It has virtax 0.1.17 to 0.1.21,
-or is an empty Ubuntu 26.04 with an ssh server.
+You need an x86-64 server with KVM, Linux 6.17 or later, the TSC as its clock, `curl`, Python 3.11 or later, and `sudo`.
+With `--install`, `sudo` must ask for no password; otherwise a `sudo -v` just before is enough. The server has virtax 0.1.17
+to 0.1.21 with one worker, or is an empty Ubuntu 26.04 with an ssh server. The README says [how much free disk it
+needs](../README.md#getting-started). Fetch the repository, and run all commands from its folder:
+
+```sh
+git clone https://github.com/duongnq2798/later && cd later
+```
 
 | | |
 |---|---|
@@ -31,8 +37,10 @@ capture take 900 s in place of 300.
 
 What it changes: it fetches a `virtax-vmm` that GitHub Actions built from these patches, checks it against the sum in
 [vmm/](../vmm), puts it in the place of virtax's own, and starts two machines. `--install` also puts virtax there, with
-packages and a kernel module, and starts the ssh server, which has to be installed (`apt install openssh-server`): all
-of that stays. It adds a key to `~/.ssh/authorized_keys`, which `./try undo` takes away.
+packages and a kernel module, and starts the ssh server, which has to be installed (`sudo apt install openssh-server`): all
+of that stays. Where less than 40 GiB are free, it also gives virtax's disks a file system in the file
+`/var/lib/virtax-room.img`. That is mounted only until the server's next restart, and `sudo mount -o loop
+/var/lib/virtax-room.img /var/lib/virtax/storage` mounts it again. It adds a key to `~/.ssh/authorized_keys`, which `./try undo` takes away.
 
 Machines that are already running are left alone, in the same process and program. Start none in the moment in which
 `./try` or `./try undo` changes the file: virtax could give it a process that is about to be ended, and would start it
@@ -42,12 +50,14 @@ otherwise finds a file that is not its own, and refuses while machines run.
 
 ## The commands
 
-```
+```text
 later find MACHINE --until TIME --ask CMD            finds when the check begins to fail
 later fork MACHINE --to TIME[,TIME...] [--ask CMD]   forks it, takes a fork to each time, and asks the check there
 later skip FORK --for TIME [--steps 400s]            takes a fork further ahead
 later rm MACHINE                                     removes all that later made from it
 ```
+
+Run it as `./later` from the repository, or put that folder on the PATH.
 
 A TIME is written like `26d`, `24d21h12m` or `90s`, and is at most 60 days. MACHINE is an id or a name, as `vx` has them.
 
@@ -115,9 +125,33 @@ make a machine from it. `later rm MACHINE` removes that point too.
 ## For scripts
 
 `--json` prints one object for each fork, and `later find --json` one at the end. What is refused prints none: look at the
-exit code first, and for the reason on standard error. In CI the exit code is enough:
+exit code first, and for the reason on standard error. This is [what it
+printed](https://github.com/duongnq2798/later/actions/runs/51819436936) for Node 10.8.0, with `why` shortened:
 
+```json
+{
+    "verdict": "failed",
+    "why": "its timer went off last at 2147483 s, 5 s ago; ...",
+    "said": "its timer went off last at 2147483 s, 5 s ago\n",
+    "failed_of_3": 3,
+    "until": "26d",
+    "every": "1d",
+    "passed_at": {"ahead": "24d20h28m59.6s", "uptime_s": 2147487.78, "date_inside": "2027-01-19T13:41:27Z"},
+    "failed_at": {"ahead": "24d20h29m0.4s", "uptime_s": 2147488.49, "date_inside": "2027-01-19T13:41:27Z"},
+    "point": {
+        "id": "pnt_0007779d7f0964401f8f",
+        "name": "later-757093da-at-24d20h28m43s",
+        "ahead": "24d20h28m43.3s", "uptime_s": 2147471.51, "date_inside": "2027-01-19T13:41:10Z"
+    },
+    "late_timers_ruled_out": false,
+    "connections_lost": 0,
+    "only_when_nobody_asks": false
+}
 ```
+
+`verdict` is `passed`, `failed` or `unproven`. `point` is the last good point, which is kept. In CI the exit code is enough:
+
+```sh
 verdict=0
 ./later fork web --to 7d,30d --ask 'wget -T 2 -qO- 127.0.0.1:8080' || verdict=$?
 ./later rm web
@@ -130,6 +164,8 @@ It says why in a sentence, with exit code 2, and leaves nothing behind. Most oft
 
 - **The patched `virtax-vmm` is not in place**: run `./try`.
 - **`later skip` was given a machine that `later` did not make**: it takes only its own forks, as there is no way back.
+- **The machine's image has no `sh`**, as one that is built from scratch: `later` looks at the machine by it, and asks the check
+  by it.
 - **The storage pool has too little room for the first point**: `later rm` what you no longer need. If the room runs out on
   the way, `later find` ends with 3.
 
@@ -145,7 +181,7 @@ there, slowly.
   pass day 25 in steps. [Taken there exactly](../results/trials.md#haproxy), in some 48 minutes, they fail like 3.5.1.
   When all passes in steps, `later find` says that this can be so.
 - **`later find` asks each copy once.** What builds up with each request is not found.
-- **A machine that is busy is not skipped.** One that reads 4 MiB from its disk every 20 ms gets ahead 9 to 24 times
+- **A machine that is busy is not skipped.** One that reads 4 MiB from its disk every 20 ms gets ahead 8 to 25 times
   as fast as real time, and one that computes gets ahead no faster than it would. What wakes up more often than every
   10 ms, as MySQL 9 does, keeps a machine from going in steps: `later find` and `later fork` end with 3, unless
   `--exactly` is given. A week then takes hours, where an idle service takes a quarter of an hour.
@@ -170,7 +206,7 @@ there, slowly.
   not do. Before 0.1.21 virtax keeps 64 MiB for each point even if nothing was written
   ([virtax#1936](https://github.com/boxd-sh/virtax/issues/1936)). Not even `later rm` can remove a machine that waits so,
   until there is room ([virtax#1992](https://github.com/boxd-sh/virtax/issues/1992)). virtax 0.1.20 was to mend that, and
-  its reporter still met it there.
+  its reporter still met it there and on 0.1.21.
 - **One worker, x86-64, virtax's own guest kernel**, and no `put_away`. Machines of 2 and 4 processors were tried less
   than those of 1, as [results](../results/README.md) shows, and of more not at all.
 

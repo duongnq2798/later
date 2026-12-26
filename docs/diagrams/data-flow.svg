@@ -1,15 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 620" width="960" height="620" role="img" aria-labelledby="data-flow-title data-flow-desc">
 <title id="data-flow-title">How a claim is proved</title>
-<desc id="data-flow-desc">A round begins by hand on a fresh runner. Copies start from one point: in one the skipping works as it is, in others something is spoilt. Watchers write what they saw, the judge holds it against fixed bars, and the row is kept whether it passed or not. A tool writes the table from the rows, and each push checks that the table still says what the rows say.</desc>
+<desc id="data-flow-desc">Rounds are started by hand, one to three groups of them on a fresh runner. Copies start from one point: in one the skipping works as it is, in others something is spoilt. Watchers write what they saw, the judge holds it against fixed bars, and the row is kept whether it passed or not. A tool writes the table from the rows, and each push checks that the table still says what the rows say.</desc>
 <style>.s{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif}.m{font-family:ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace}</style>
 <defs><marker id="line" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="#7b8492"/></marker><marker id="new" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="#8a5a00"/></marker><marker id="good" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="#1a7238"/></marker><marker id="bad" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="#c0262e"/></marker></defs>
 <rect x="0.5" y="0.5" width="959" height="619" rx="10" fill="#ffffff" stroke="#d5dae1"/>
 <rect x="32" y="28" width="896" height="250" rx="8" fill="#fafbfc" stroke="#b4bbc6" stroke-width="1"/>
-<text class="s" x="46" y="50" font-size="13" fill="#57606c" font-weight="600">A round</text>
-<text class="s" x="109.23" y="50" font-size="12" fill="#57606c">started by hand, on a fresh runner of GitHub for each</text>
+<text class="s" x="46" y="50" font-size="13" fill="#57606c" font-weight="600">A round<tspan dx="10" font-size="12" font-weight="400" fill="#57606c">started by hand, on a fresh runner of GitHub for one to three groups</tspan></text>
 <rect x="32" y="326" width="896" height="194" rx="8" fill="#fafbfc" stroke="#b4bbc6" stroke-width="1"/>
-<text class="s" x="46" y="348" font-size="13" fill="#57606c" font-weight="600">The repository</text>
-<text class="s" x="162.47" y="348" font-size="12" fill="#57606c">no figure in the table is typed by hand</text>
+<text class="s" x="46" y="348" font-size="13" fill="#57606c" font-weight="600">The repository<tspan dx="10" font-size="12" font-weight="400" fill="#57606c">no figure in the table is typed by hand</tspan></text>
 <path d="M196 140L221 140Q229 140 229 132L229 112Q229 104 237 104L262 104" fill="none" stroke="#7b8492" stroke-width="1.5" marker-end="url(#line)"/>
 <path d="M196 172L221 172Q229 172 229 180L229 211Q229 219 237 219L262 219" fill="none" stroke="#7b8492" stroke-width="1.5" marker-end="url(#line)"/>
 <path d="M506 104L531 104Q539 104 539 112L539 132Q539 140 547 140L572 140" fill="none" stroke="#7b8492" stroke-width="1.5" marker-end="url(#line)"/>
@@ -20,9 +18,7 @@
 <path d="M462 416L396 416" fill="none" stroke="#7b8492" stroke-width="1.5" marker-end="url(#line)"/>
 <path d="M164 416L212 416" fill="none" stroke="#7b8492" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#line)"/>
 <path d="M106 460L106 484Q106 492 114 492L804 492Q812 492 812 484L812 460" fill="none" stroke="#7b8492" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#line)"/>
-<rect x="704.2" y="292" width="136.8" height="17" rx="2" fill="#ffffff"/>
 <text class="s" x="838" y="304" font-size="12" fill="#57606c" text-anchor="end">a row, passed or not</text>
-<rect x="387.03" y="496" width="143.94" height="17" rx="2" fill="#ffffff"/>
 <text class="m" x="459" y="508" font-size="12" fill="#57606c" text-anchor="middle">tools/table --check</text>
 <rect x="48" y="112" width="148" height="88" rx="6" fill="#f5f6f8" stroke="#b4bbc6" stroke-width="1"/>
 <rect x="262" y="66" width="244" height="76" rx="6" fill="#e5f5ea" stroke="#1a7238" stroke-width="1.5"/>
