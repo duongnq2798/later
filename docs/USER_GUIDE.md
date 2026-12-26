@@ -152,6 +152,14 @@ there, slowly.
 - **A fork stands alone.** It has another address, and the connections that its service held to others are lost. `later`
   counts these, and does not blame the time for a check that fails after. A fork has no way out but one: where the
   cluster has host services, it still reaches them, with a date that is weeks ahead. `later` says so where it is so.
+- **Let the service be the machine's own command, and not one that `vx machine exec` runs.** On virtax 0.1.21 such a
+  program is ended within half a minute in every machine made from a point, and so in each copy that `later` makes
+  ([virtax#2141](https://github.com/boxd-sh/virtax/issues/2141)). The original serves on. `later find` then names a fault
+  less than half a minute ahead that is not the service's, or ends with 3 when the program is gone at once. One that
+  prints is ended as soon as it does, on 0.1.20 too. A program that its caller lets go of
+  [went on in the copies](https://github.com/duongnq2798/later/actions/runs/51902790463) on both releases:
+  `vx machine exec ID -- sh -c "setsid sh -c 'SERVICE' < /dev/null > /dev/null 2>&1 &"`. virtax has mended the first for
+  the release after 0.1.21.
 - **Before virtax 0.1.20 a copy's disk can be older than its memory**
   ([virtax#1987](https://github.com/boxd-sh/virtax/issues/1987)): each time that virtax had to try a capture again while
   the machine wrote, and now and then otherwise. What was written last is then missing on the copy's disk, and nothing
