@@ -7,8 +7,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: next
-  cancel-in-progress: true
+  group: next-${{ github.sha }}
 env:
   UPSTREAM: a9289226e8a5727aa6444a01a4917b2566be920a
   VIRTAX_VERSION: "0.1.22"
@@ -67,8 +66,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: {name: virtax-vmm, path: /home/runner/out, retention-days: 14}
 
+  # Only where the commit asks for it: the program may be the same as before.
   cluster:
     needs: build
+    if: contains(github.event.head_commit.message, '[clusters]')
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     strategy:
