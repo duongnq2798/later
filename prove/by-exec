@@ -50,5 +50,7 @@ done
 say "later fork: held"
 command timeout -k 10 300 "$prove/../later" fork "${id[held]}" --to 1h --ask "$check" 2>&1 || echo "later fork ended with $?"
 
+for name in "${all[@]}"; do timeout -k 10 120 "$prove/../later" rm "${id[$name]}" > /dev/null; done
+
 say "the originals, after all"
 for name in "${all[@]}"; do echo "$name: $(runs "${id[$name]}")"; done
