@@ -28,7 +28,7 @@ git clone https://github.com/duongnq2798/later && cd later
 | `./try` | on a server that has virtax: about three minutes |
 | `./try --install` | on an empty one: runs virtax's own installer first, one minute more |
 | `./try --build` | builds the patched `virtax-vmm` there and fetches none, some seven minutes more; also for another release that the patches fit |
-| `./try undo` | takes it back, but for what `--install` put there |
+| `./try undo` | takes it back, but for what `--install` put there; run `later rm` for your own machines first |
 
 `later` needs the patched `virtax-vmm`, which is in place from `./try` to `./try undo`. After `--install`, run
 `. ~/later-virtax/env` in each new shell: it sets `VIRTAX_API` and `VIRTAX_API_KEY`, by which `vx` reaches virtax, and puts
@@ -37,10 +37,10 @@ capture take 900 s in place of 300.
 
 What it changes: it fetches a `virtax-vmm` that GitHub Actions built from these patches, checks it against the sum in
 [vmm/](../vmm), puts it in the place of virtax's own, and starts two machines. `--install` also puts virtax there, with
-packages and a kernel module, and starts the ssh server, which has to be installed (`sudo apt install openssh-server`): all
-of that stays. Where less than 40 GiB are free, it also gives virtax's disks a file system in the file
-`/var/lib/virtax-room.img`. That is mounted only until the server's next restart, and `sudo mount -o loop
-/var/lib/virtax-room.img /var/lib/virtax/storage` mounts it again. It adds a key to `~/.ssh/authorized_keys`, which `./try undo` takes away.
+packages and a kernel module, and starts the ssh server, which has to be installed (`sudo apt install openssh-server`):
+all of that stays. Where less than 40 GiB are free, it also gives virtax's disks a file system in the file
+`/var/lib/virtax-room.img`. That is mounted only until the server's next restart, so such a server is one to try things
+on, and not one to keep. It adds a key to `~/.ssh/authorized_keys`, which `./try undo` takes away.
 
 Machines that are already running are left alone, in the same process and program. Start none in the moment in which
 `./try` or `./try undo` changes the file: virtax could give it a process that is about to be ended, and would start it
@@ -67,7 +67,7 @@ A TIME is written like `26d`, `24d21h12m` or `90s`, and is at most 60 days. MACH
 | `--ask CMD` | `find`, `fork` | the check |
 | `--ask-within TIME` | `find`, `fork` | how long the check may take: 30 s, unless given |
 | `--exactly` | `find`, `fork` | goes from timer to timer all the way: slower, but no timer fires late |
-| `--at-once N` | `fork` | how many forks go at once |
+| `--at-once N` | `fork` | how many forks go at once: as many as the server has processors for, unless given |
 | `--steps TIME` | `skip` | goes in steps of at most 400 s; without it, from timer to timer |
 | `--json` | `find`, `fork`, `skip` | prints for programs |
 

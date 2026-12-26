@@ -30,15 +30,16 @@ program and puts it in place.
 
 ## What a push is checked by
 
-A push to `main` or to a branch `wip-...` runs the job `quick` of [prove.yml](../.github/workflows/prove.yml). It runs the tests, which
-also look at the pictures and at each link from page to page, and checks the table, the syntax of the scripts, the C
-programs, and that the patches fit each release that has a lock in [vmm/](../vmm). It needs no KVM and builds no vmm.
+A push to `main` or to a branch `wip-...` runs the job `quick` of [prove.yml](../.github/workflows/prove.yml). It runs
+the tests, which also look at the pictures and at each link from page to page, and checks the table, the syntax of the
+scripts, the C programs, and that the patches fit each release that has a lock in [vmm/](../vmm). It needs no KVM and
+builds no vmm.
 
 Everything else is started by hand:
 
 | Workflow | What it does |
 |---|---|
-| `prove` | builds the patched program, and runs groups of [prove/](../prove), each round on a machine of its own |
+| `prove` | builds the patched program, and runs groups of [prove/](../prove), each round on a fresh machine; `clocks+speed` puts two groups on one |
 | `release` | packs the program of a `prove` run and makes a GitHub release |
 | `try` | runs `./try`, `./try undo` and what can go wrong, on each release, and the README's own commands on the newest |
 | `patches` | builds the tree after each single patch |

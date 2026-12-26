@@ -7,7 +7,7 @@
 
 [![tests on each push](https://img.shields.io/github/actions/workflow/status/duongnq2798/later/prove.yml?branch=main&event=push&label=tests)](https://github.com/duongnq2798/later/actions/workflows/prove.yml?query=branch%3Amain+event%3Apush)
 [![virtax 0.1.17 to 0.1.21](https://img.shields.io/badge/virtax-0.1.17_to_0.1.21-8a5a00)](vmm)
-[![planted faults noticed: 1,046 of 1,046](https://img.shields.io/badge/planted_faults_noticed-1%2C046_of_1%2C046-1a7337)](results/README.md)
+[![planted faults that the checks noticed: 1,126 of 1,126](https://img.shields.io/badge/planted_faults_that_the_checks_noticed-1%2C126_of_1%2C126-1a7337)](results/README.md)
 [![License: Apache 2.0, patches PolyForm Noncommercial](https://img.shields.io/badge/license-Apache_2.0_·_patches_PolyForm_NC-5b6472)](#license-and-credits)
 
 **[Watch the film](https://duongnq2798.github.io/later/)** ·
@@ -36,10 +36,10 @@ shell that asks the service whether it is well. The service and its kernel are n
 
 ## The problem
 
-This is Docker's official image of HAProxy 3.5.1, limited to 100 new sessions a second (`rate-limit sessions`). Three
-visitors come, one after the other, and all get an answer. Then nobody comes for 24 days, 20 hours and 31 minutes, and
-from that second on it answers nobody: 2^31 ms have gone by, and a counter's age no longer fits into a signed 32-bit
-number. [3.5.2 fails as well](results/trials.md#haproxy).
+Take a virtax machine made from Docker's official image of HAProxy 3.5.1, limited to 100 new sessions a second
+(`rate-limit sessions`). Three visitors come, one after the other, and all get an answer. Then nobody comes for 24 days,
+20 hours and 31 minutes, and from that second on it answers nobody: 2^31 ms have gone by, and a counter's age no longer
+fits into a signed 32-bit number. [3.5.2 fails as well](results/trials.md#haproxy).
 
 A test would have to wait 25 days to see that. Setting the date does not help: timers and uptime follow the monotonic
 clock, which Linux lets nobody set.
@@ -85,7 +85,8 @@ We suspected the first two from their source. `later` showed that the published 
 - **Vault 2.2** ends a login after 32 days, as documented, even if it is renewed. What `later` finds need not be a bug.
 
 [What was found](docs/FINDINGS.md) says why HAProxy and FreeUnit fail, and what was known before. Twenty stock services,
-nginx, Postgres and Redis among them, were also sent 50 days ahead: nineteen got there and did their work.
+nginx, Postgres and Redis among them, were also sent 50 days ahead: nineteen got there and did their work, and MySQL 9
+wakes too often to be skipped.
 
 ### What is new
 
@@ -107,8 +108,9 @@ All of this was made during the virtax holiday hackathon, from 22 December 2026 
 
 1. **Take a point.** virtax captures the memory and the disk of your machine while it runs. A first copy is asked whether
    all is well today.
-2. **Look at each day.** Each new copy goes a day farther and is asked once, on arrival. It goes in steps of up to 400 s.
-   Timers on the way then go off late, so this only shows where to look.
+2. **Look at each day.** Each new copy goes on from just before the last look that passed, a day farther, and is asked once,
+   on arrival. So nobody has asked it before. It goes in steps of up to 400 s: timers on the way go off late, and this
+   only shows where to look.
 3. **Halve the day that fails**, until at most two hours are left.
 4. **Go through these exactly**, from one timer to the next, and halve on.
 5. **Try the end twice more.** You get the seconds in which it begins to fail, and a point from just before them.
@@ -204,20 +206,21 @@ far it is.*
 | [virtax](https://github.com/boxd-sh/virtax) microVMs | They can be captured and copied while they run, memory and disk |
 | KVM on x86-64 | Lets the host move a guest's TSC, timers and clock by calls that it already has |
 | Rust, six patches to `virtax-vmm` | The language of the program that they change; nothing else of virtax is touched |
-| Python 3, one file | `later` needs no packages, only `vx` and the patched `virtax-vmm` on the server |
+| Python 3, one file | `later` needs no packages, only virtax's command `vx` and the patched `virtax-vmm` on the server |
 | C, in `prove/guest` | Watchers inside the machine that compare clocks and timers without a runtime in the way |
 | GitHub Actions | A fresh machine for one to three groups of checks, and a public log of each |
 
 ## Getting started
 
 **You need** an x86-64 server with KVM, Linux 6.17 or later, the TSC as its clock, `curl`, Python 3.11 or later, and
-`sudo` that asks for no password. It is one of these:
+`sudo`: for `--install` without a password, else after a `sudo -v`. It is one of these:
 
 - a server with virtax 0.1.17 to 0.1.21 and one worker, where `vx` works;
 - an empty Ubuntu 26.04 with an ssh server.
 
-An empty server needs 7 GiB of free disk. On one that has virtax, `./try` needs 4 GiB more than virtax keeps free for
-itself, which is 20 GiB or 2% of the disk, whichever is more, and 4 GiB in virtax's storage pool above what that keeps.
+An empty server needs 7 GiB of free disk for `./try --install`, and about 7 more for the search below. One that has virtax
+needs 24 GiB free, or on a disk of more than 1,000 GiB 2% of it and 4 GiB, and 4 GiB in virtax's storage pool above its
+reserve.
 
 Take a server for tests: until `./try undo`, each machine that virtax starts or wakes there runs on the patched program.
 Those that already run are left alone.
@@ -236,8 +239,8 @@ refuses in one sentence. It ends with `PASS` or `FAILED`. On the way it
 2. skips a machine whose clocks are watched from inside, once as it should be and once with each of four planted faults,
    and says whether the watcher noticed them.
 
-No such server at hand? [Here it ran on five of GitHub's](https://github.com/duongnq2798/later/actions/runs/51819436936), one
-for each release of virtax. None of them had virtax before.
+No such server at hand? [Here it ran on five of GitHub's](https://github.com/duongnq2798/later/actions/runs/51957983590), one
+for each release from 0.1.17 to 0.1.21. None of them had virtax before.
 
 `./try` leaves two machines running, `node-10.9.0` and `node-10.8.0`. Find the fault of the second, then look at a machine
 of your own: MACHINE is its name or its id. What follows `--ask` runs inside each copy, so it can use only what is in the
@@ -308,18 +311,18 @@ What is there today:
 - **Checks that can fail.** Each check in [prove/](prove), except the one of speed, also runs with something spoilt, and
   has to notice it.
 
-A round is one run of a group of checks. 460 count: those made with the present `virtax-vmm` and judged by the present
-limits. 456 of them were right. Of the other four, one was measured wrongly, two found virtax's storage pool full, and in
+A round is one run of a group of checks. 500 count: those made with the present `virtax-vmm` and judged by the present
+limits. 496 of them were right. Of the other four, one was measured wrongly, two found virtax's storage pool full, and in
 one a disk did not answer for 10 s. 169 more are kept but do not count, as the limits or the `virtax-vmm` have changed
 since; 53 of those were not right. [The results](results/README.md) say why.
 
-| In the 460 rounds; copies with a planted fault are only in the last line | |
+| In the 500 rounds; copies with a planted fault are only in the last line | |
 |---|---|
 | timers lost or early, times that a clock went back | 0 |
 | rows lost of those that Postgres had called committed, at least 7,140 in a round | 0 |
 | requests that a machine did not answer while up to four copies of it were skipped | 0 |
 | rounds in which `later find` named wrong seconds for HAProxy or FreeUnit | 0 of 17 |
-| planted faults that were noticed, of 29 kinds | 1,046 of 1,046 |
+| planted faults that were noticed, of 29 kinds | 1,126 of 1,126 |
 
 **What to know before you use it:**
 
@@ -331,7 +334,8 @@ since; 53 of those were not right. [The results](results/README.md) say why.
 - Whoever can call the cluster's API can skip any machine on the patched `virtax-vmm`, by `own_risk` an original too.
 - Days ahead go in steps, with timers late. A fault that builds up a little at each tick needs `--exactly`. One that
   builds up with each request is not found, as each copy is asked once.
-- A machine that is busy is not skipped, and one that wakes all the time, as MySQL 9 does, goes slowly or not at all.
+- A copy that is busy by itself is not skipped, and one that wakes all the time, as MySQL 9 does, goes slowly or not at
+  all. Visitors do not count: they stay with the original.
 - One worker, x86-64, virtax's own guest kernel.
 
 [All limits](docs/USER_GUIDE.md#limits) are in the user guide.
@@ -349,8 +353,6 @@ since; 53 of those were not right. [The results](results/README.md) say why.
 
 - [ ] The next release of virtax: the patches are fitted to its source and tested [on a
   branch](https://github.com/duongnq2798/later/tree/wip-0122), and wait for it to come out
-- [ ] The [report to FreeUnit](https://github.com/freeunitorg/freeunit/issues/1220): [a
-  fix](https://github.com/freeunitorg/freeunit/pull/1238) is on its master, and waits for a release
 
 **Planned**
 
@@ -360,7 +362,7 @@ since; 53 of those were not right. [The results](results/README.md) say why.
 
 ## Contributing
 
-Issues and pull requests are welcome. The tests need no virtax and no KVM:
+Issues and pull requests are welcome. The tests need Linux, but no virtax and no KVM:
 
 ```sh
 python3 -m unittest discover -s tests
@@ -371,10 +373,11 @@ python3 -m unittest discover -s tests
 ## License and credits
 
 `later` is made by [duongnq2798](https://github.com/duongnq2798), and its code is under the [Apache License
-2.0](LICENSE). The six [patches](patches), and the `virtax-vmm` built from them, change a program of boxd's and are under
-virtax's own terms, the [PolyForm Noncommercial License with its Small Company Exception](patches/LICENSE): free for
-noncommercial use, and for companies of fewer than 25 people with less than 10 million USD of revenue in the last tax year.
-Any other company may evaluate them for 30 days, not in production.
+2.0](LICENSE). The six [patches](patches), and the `virtax-vmm` built from them, change a program of boxd's and are
+under virtax's own terms, the [PolyForm Noncommercial License with its Small Company Exception](patches/LICENSE): free
+for noncommercial use, and for companies of fewer than 25 people with less than 10 million USD of revenue in the last
+tax year. Any other company may evaluate them for 30 days, not in production; more than that needs [a license from
+virtax's makers](https://virtax.dev/register).
 
 The film is made
 with Remotion. Its voice is [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), an open model, and its music is by

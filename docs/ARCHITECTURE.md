@@ -22,7 +22,7 @@ virtax runs each machine in a process of its own, `virtax-vmm`. Only that progra
 command that runs `vx`, and ends.
 
 A machine that already ran stays on the program that it was started with. `later` captures it to a **point**, its memory and
-its disks, and starts **copies** from that point. These run on the patched program. In `later find` each leg is a new copy
+its disks, and starts **copies** from that point. These run on the patched program. In `later find` each look is a new copy
 from the last good point, and only one goes at a time; `later fork` lets several go at once.
 
 ## How time is skipped
@@ -35,10 +35,10 @@ from the last good point, and only one goes at a time; `later fork` lets several
 A machine is idle when all its processors sleep, no interrupt is on its way to them, its disks owe it no answer and no
 timer is due. Nothing happens in it until its next timer goes off, unless something comes from outside, such as a
 packet. That is not lost, but it comes after the time that was skipped, so a wait for it can [time
-out](hop.md#what-it-does-not-claim). The patched `virtax-vmm` holds all processors in that moment, checks all of
-this again, moves the clocks and timers ahead, and lets them go. A machine of one processor is held for [0.07 ms in the
-median, 0.11 ms in 99 of 100 hops and 1.12 ms at the longest](../results/trials.md#how-long-the-processors-are-held). In
-KVM's words:
+out](hop.md#what-it-does-not-claim). The patched `virtax-vmm` holds all processors in that moment, checks all of this
+again, moves the clocks and timers ahead, and lets them go. That is a hop, and all hops of one order are a trip. A
+machine of one processor is held for [0.07 ms in the median, 0.11 ms in 99 of 100 hops and 1.12 ms at the
+longest](../results/trials.md#how-long-the-processors-are-held). In KVM's words:
 
 - **Asleep?** `blocking` in each vCPU's statistics (`KVM_GET_STATS_FD`) says so, without an exit of the guest. Halt
   polling is off meanwhile.
@@ -128,11 +128,10 @@ seconds that their sources give.
 The watchers run inside the machine and know nothing of the skipping: the programs in [prove/guest](../prove/guest) set a
 thousand timers, compare the TSC and five clocks of the kernel, read the disk, and write to Postgres.
 
-[prove/bars.json](../prove/bars.json) holds the limits by which a round is right. Each group runs at GitHub, on a machine
-that is made for it and at most two others. [results](../results) keeps the rounds, also those that failed, says why they
-did, and shows the worst figures of all that had the present `virtax-vmm` and limits. Four of these were not right: one
-for how it was measured, two because virtax's pool was full, and one because a disk did not answer for 10 s. While up to
-four copies were skipped, the slowest 1% of the machine's own answers came at most 3.5 ms later.
+[prove/bars.json](../prove/bars.json) holds the limits by which a round is right. Each group runs at GitHub, on a
+machine that is made for it and at most two others. [results](../results) keeps the rounds, also those that failed, says
+why they did, and shows the worst figures of all that had the present `virtax-vmm` and limits. While up to four copies
+were skipped, the slowest 1% of the machine's own answers came at most 3.5 ms later.
 
 ## From patches to a server
 
