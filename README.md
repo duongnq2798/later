@@ -30,8 +30,8 @@ place. After that it takes one command and a check: a line of shell that asks th
 and its kernel are not changed.
 
 <div align="center">
-<a href="https://duongnq2798.github.io/later/"><img src="docs/film.jpg" width="760" alt="A still of the film, with a play button: later finds that HAProxy 3.5.1 begins to fail 24 days, 20 hours and 31 minutes ahead, in 3 of 3 tries, while the original has answered 2,386 requests so far, every one."></a>
-<br><em>The film: 2 min 25 s, with sound and captions. A real run, recorded on a GitHub runner.</em>
+<a href="https://duongnq2798.github.io/later/"><img src="docs/film.jpg" width="760" alt="A still of the film, with a play button: in a terminal, later finds that HAProxy begins to fail between 24 days 20 h 31 min 25.1 s and 27.9 s ahead, in 3 of 3 tries. A note says that 2^31 ms is 24 days 20 h 31 min 23.6 s."></a>
+<br><em>The film: 2 min 52 s, with sound and captions. A real run in one take, recorded on a GitHub runner.</em>
 </div>
 
 ## The problem
@@ -298,4 +298,5 @@ python3 -m unittest discover -s tests
 virtax itself is boxd's, and is changed only by the six [patches](patches). The patches, and the `virtax-vmm` built from
 them, are under virtax's own terms, the [PolyForm Noncommercial License with its Small Company
 Exception](patches/LICENSE). All else is under the [Apache License 2.0](LICENSE). The film is made
-with Remotion, and its voice and music by ElevenLabs.
+with Remotion. Its voice is [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), an open model, and its music is by
+ElevenLabs.
