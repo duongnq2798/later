@@ -23,7 +23,7 @@ fitting() {
     local patch own
     for patch in "$here"/patches/0*.patch; do
         [ -e "$patch" ] || continue
-        own=$here/patches/$release/$(basename "$patch")
+        own=$here/patches/$release/${patch##*/}
         if [ -e "$own" ]; then echo "$own"; else echo "$patch"; fi
     done
 }
