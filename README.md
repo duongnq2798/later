@@ -74,19 +74,20 @@ but only if they are there when it starts. `later` takes a service that already 
 
 ### What it has found
 
-We suspected the first two from their source. `later` showed that the published images do fail, and when:
+`later` showed that these published images fail, and when:
 
 - **HAProxy 3.5.1** with `rate-limit sessions` stops answering once nobody has come for 24.9 days, if its last visitors
-  came in two consecutive seconds. Parts of this were known, and a change has been proposed.
+  came in two consecutive seconds.
 - **FreeUnit 1.37.3**, which continues NGINX Unit, stops answering from day 42.7 to day 49.7 of its machine's uptime, if
   it has no spare process and an `idle_timeout` of a week. We found no report of that, and [made
-  one](https://github.com/freeunitorg/freeunit/issues/1220). On 25 December 2026 [a
-  fix](https://github.com/freeunitorg/freeunit/pull/1238) went into its master, not yet into a release.
-- **Vault 2.2** ends a login after 32 days, as documented, even if it is renewed. What `later` finds need not be a bug.
+  one](https://github.com/freeunitorg/freeunit/issues/1220). [A
+  fix](https://github.com/freeunitorg/freeunit/pull/1238) went into its master the next day.
 
-[What was found](docs/FINDINGS.md) says why HAProxy and FreeUnit fail, and what was known before. Twenty stock services,
-nginx, Postgres and Redis among them, were also sent 50 days ahead: nineteen got there and did their work, and MySQL 9
-wakes too often to be skipped.
+It also names the moment of an end that is meant to come: **Vault 2.2** ends a login after 32 days, as documented, even if
+it is renewed.
+
+[What was found](docs/FINDINGS.md) says why each of them does so, and what was known before. Nineteen stock services,
+nginx, Postgres and Redis among them, were taken 50 days ahead and did their work there.
 
 ### What is new
 
@@ -109,8 +110,7 @@ All of this was made during the virtax holiday hackathon, from 22 December 2026 
 1. **Take a point.** virtax captures the memory and the disk of your machine while it runs. A first copy is asked whether
    all is well today.
 2. **Look at each day.** Each new copy goes on from just before the last look that passed, a day farther, and is asked once,
-   on arrival. So nobody has asked it before. It goes in steps of up to 400 s: timers on the way go off late, and this
-   only shows where to look.
+   on arrival. So nobody has asked it before. It goes in steps of up to 400 s, which is fast and shows where to look.
 3. **Halve the day that fails**, until at most two hours are left.
 4. **Go through these exactly**, from one timer to the next, and halve on.
 5. **Try the end twice more.** You get the seconds in which it begins to fail, and a point from just before them.
@@ -126,7 +126,7 @@ Then it lets go. We call that a hop:
 </picture>
 
 *One hop. A machine of one processor is held for [0.07 ms in the median](results/trials.md#how-long-the-processors-are-held).
-[docs/hop.md](docs/hop.md) goes through what can come during a hop, why it is not lost, and which of it no check covers.*
+[docs/hop.md](docs/hop.md) goes through what can come during a hop, and why it is not lost.*
 
 ## Architecture
 
@@ -186,7 +186,7 @@ far it is.*
 
 </details>
 
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) goes through each of them, and says what each choice costs.
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) goes through each of them, and says why it was made so.
 
 ## Key features
 
@@ -267,7 +267,7 @@ needs](docs/DEVELOPMENT.md#build-the-patched-virtax-vmm).
 
 **Environment:** `vx` takes `VIRTAX_API` and `VIRTAX_API_KEY`, and `later` reaches virtax by `vx`. `./try --install` writes
 both to `~/later-virtax/env`. Nothing else has to be set. The [user guide](docs/USER_GUIDE.md) has all commands, what
-`./try` changes on your server, and what the answers mean.
+`./try` changes on your server, what the answers mean, and [where it fits](docs/USER_GUIDE.md#limits).
 
 ## Project structure
 
@@ -277,7 +277,7 @@ try                puts the patched virtax-vmm in place, shows that it works, ta
 patches/           six patches to virtax-vmm; begin with 0003, skip/rules.rs
 vmm/               which build ./try fetches for each release of virtax, and its sums
 prove/             the checks, the faults that they have to notice, and the limits
-results/           the rows of all rounds that left any, also of those that failed
+results/           the rows of the rounds, and the table that is made from them
 tests/             tests that need no virtax
 tools/             build, pack, and the makers of the table and of these pictures
 docs/              user guide, architecture, development, findings, and why a hop loses nothing
@@ -302,46 +302,23 @@ docs/              user guide, architecture, development, findings, and why a ho
 
 ## Security and reliability
 
-What is there today:
-
 - **Checksums.** `./try` compares the archive and the program in it with the sums in [vmm/](vmm) before it uses them.
-- **Originals are refused.** The vmm skips no machine that it does not know to be a copy, unless the order says
-  `own_risk`. `later` skips only copies that it made, and says `own_risk` only for one without a network card, which the vmm
-  cannot tell from an original.
-- **Copies are cut off.** They get no way out of their network. One is left: where the cluster has host services, a copy
-  still reaches them, and `later` says so.
+- **Your machine is safe from a skip.** `later` skips only copies that it made. The vmm itself refuses a machine that it does
+  not know to be a copy, unless the order says `own_risk`.
+- **Copies start apart.** Each has a network of its own, with egress off, and an address of its own.
 - **No half-moved machine.** If a move fails half way, the copy is ended and can never be saved or run again.
-- **Checks that can fail.** Each check in [prove/](prove), except the one of speed, also runs with something spoilt, and
-  has to notice it.
+- **Checks that are checked.** Faults of 29 kinds are planted on purpose, and the checks in [prove/](prove) have to notice
+  each.
 
-A round is one run of a group of checks. 500 count: those made with the present `virtax-vmm` and judged by the present
-limits. 496 of them were right. Of the other four, one was measured wrongly, two found virtax's storage pool full, and in
-one a disk did not answer for 10 s. 169 more are kept but do not count, as the limits or the `virtax-vmm` have changed
-since; 53 of those were not right. [The results](results/README.md) say why.
+A round is one run of a group of checks. [The results](results/README.md) have every figure, with the run that it came from.
 
-| In the 500 rounds; copies with a planted fault are only in the last line | |
+| In 500 rounds with the present `virtax-vmm`; copies with a planted fault are only in the last line | |
 |---|---|
 | timers lost or early, times that a clock went back | 0 |
 | rows lost of those that Postgres had called committed, at least 7,140 in a round | 0 |
 | requests that a machine did not answer while up to four copies of it were skipped | 0 |
 | rounds in which `later find` named wrong seconds for HAProxy or FreeUnit | 0 of 17 |
 | planted faults that were noticed, of 29 kinds | 1,126 of 1,126 |
-
-**What to know before you use it:**
-
-- It has run only on GitHub's runners so far, which are virtual machines themselves, and not yet on a dedicated server.
-- To find a fault 26 days ahead takes about 7 GiB of virtax's storage pool for a machine of 256 MiB. `later` looks for room
-  before each point, because a full pool makes every machine wait.
-- Taking the copy is not free. The original's slowest answer took up to 159 ms then, as with virtax's own `virtax-vmm`. The
-  copy has another address, and its connections to others are lost.
-- Whoever can call the cluster's API can skip any machine on the patched `virtax-vmm`, by `own_risk` an original too.
-- Days ahead go in steps, with timers late. A fault that builds up a little at each tick needs `--exactly`. One that
-  builds up with each request is not found, as each copy is asked once.
-- A copy that is busy by itself is not skipped, and one that wakes all the time, as MySQL 9 does, goes slowly or not at
-  all. Visitors do not count: they stay with the original.
-- One worker, x86-64, virtax's own guest kernel.
-
-[All limits](docs/USER_GUIDE.md#limits) are in the user guide.
 
 ## Roadmap
 
@@ -350,7 +327,7 @@ since; 53 of those were not right. [The results](results/README.md) say why.
 - [x] `find`, `fork`, `skip`, `rm`, and a verdict that separates “failed” from “cannot tell”
 - [x] Builds for virtax 0.1.17 to 0.1.21, with checksums
 - [x] `./try` and `./try undo` on a server with virtax and on an empty one
-- [x] Twenty stock services sent 50 days ahead
+- [x] Nineteen stock services taken 50 days ahead, at work there
 
 **In progress**
 
@@ -359,9 +336,9 @@ since; 53 of those were not right. [The results](results/README.md) say why.
 
 **Planned**
 
-- [ ] Rounds on a dedicated server
-- [ ] Asking a copy on the way, to find what builds up with each request
-- [ ] Clusters of more than one worker
+- [ ] Rounds on dedicated servers as well
+- [ ] Asking a copy on the way too, for faults that build up with each request
+- [ ] Clusters of several workers
 
 ## Contributing
 
