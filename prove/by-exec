@@ -1,0 +1,54 @@
+#!/bin/bash
+# A trial, for this branch alone: what becomes of a program that was started by
+# `vx machine exec` in a machine that virtax makes from a point (virtax#2141),
+# and what `later` says of it. Beside it the same program as the machine's own.
+#   prove/by-exec OUT
+out=${1:?prove/by-exec OUT}
+. "$(dirname "$0")/lib.sh"
+trap tidy EXIT
+busybox=$(image busybox:1.37)
+net=$(network by-exec) apart=$(network copies)
+card=(--cpus 1 --memory 256M --net "eth0=$net")
+serve='mkdir -p /www; echo ok > /www/index.html; exec httpd -f -p 8080 -h /www'
+check='[ "$(wget -T 2 -qO- 127.0.0.1:8080)" = ok ]'
+runs() { inside "$1" sh -c "$check" > /dev/null 2>&1 && echo serves || echo "does not serve"; }
+says() { inside "$1" sh -c 'dmesg | grep -i "caller of a command" | tail -3' 2> /dev/null || true; }
+
+declare -A id
+all=(own held talks detached)
+id[own]=$(machine own "$busybox" "${card[@]}" -- sh -c "$serve")
+for name in held talks detached; do id[$name]=$(machine "$name" "$busybox" "${card[@]}" -- sleep 1000000); done
+# Whoever asked for it stays there all the while.
+vx machine exec "${id[held]}" --no-terminal -- sh -c "$serve" > /dev/null 2>&1 &
+vx machine exec "${id[talks]}" --no-terminal -- sh -c "while :; do echo tick; sleep 1; done & $serve" > /dev/null 2>&1 &
+# This one is given up by its caller, which has its answer at once.
+timeout 20 vx machine exec "${id[detached]}" --no-terminal -- sh -c "setsid sh -c '$serve' < /dev/null > /dev/null 2>&1 &" || echo "the caller ended with $?"
+sleep 5
+
+say "the originals"
+for name in "${all[@]}"; do echo "$name: $(runs "${id[$name]}")"; done
+
+say "copies made with vx alone, and never skipped"
+declare -A copy
+for name in "${all[@]}"; do
+    copy[$name]=$(copy_of "$(capture "${id[$name]}")" "copy-$name" "$apart")
+    echo "$name at once: $(runs "${copy[$name]}")"
+done
+sleep 40
+for name in "${all[@]}"; do
+    echo "$name 40 s later: $(runs "${copy[$name]}")"
+    says "${copy[$name]}"
+    stop "${copy[$name]}"
+done
+
+for name in "${all[@]}"; do
+    say "later find: $name"
+    code=0
+    command timeout -k 10 400 "$prove/../later" find "${id[$name]}" --until 3d --ask "$check" 2>&1 || code=$?
+    echo "$name: later find ended with $code"
+done
+say "later fork: held"
+command timeout -k 10 300 "$prove/../later" fork "${id[held]}" --to 1h --ask "$check" 2>&1 || echo "later fork ended with $?"
+
+say "the originals, after all"
+for name in "${all[@]}"; do echo "$name: $(runs "${id[$name]}")"; done

@@ -1,0 +1,32 @@
+name: by-exec
+# For this branch alone: what `later` says of a program run by `vx machine exec`.
+on:
+  push:
+    branches: [wip-by-exec]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  try:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        virtax: ["0.1.21", "0.1.20"]
+    env:
+      VIRTAX_VERSION: ${{ matrix.virtax }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          # The program that ./try puts in place there.
+          . "vmm/$VIRTAX_VERSION.lock"
+          curl -fsSL -o ~/vmm.tar.gz "$archive"
+          echo "$archive_sha256  $HOME/vmm.tar.gz" | sha256sum -c
+          mkdir ~/out ~/unpacked && tar -xzf ~/vmm.tar.gz -C ~/unpacked
+          find ~/unpacked -name virtax-vmm -exec cp {} ~/out/ \;
+          echo "$vmm_sha256  $HOME/out/virtax-vmm" | sha256sum -c
+          echo "$VIRTAX_VERSION" > ~/out/release
+      - run: bash prove/on-ci by-exec 1 ~/out/virtax-vmm
