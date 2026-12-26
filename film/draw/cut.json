@@ -39,7 +39,7 @@
    {"from": 2.5, "to": 5.3, "pane": "machines", "find": "later-\\w+-25d", "text": "this fork is on its way to day 25", "place": "below", "far": 14},
    {"from": 6.0, "to": 9.4, "pane": "main", "find": "\\+25d +\\d+ s", "text": "25 days in 44 s", "place": "below", "far": 60},
    {"from": 6.2, "to": 9.4, "pane": "main", "find": "FAILED: .*", "text": "day 25: the check fails", "place": "below", "far": 60},
-   {"from": 9.6, "to": 14.4, "pane": "main", "find": "24d22h in steps of 400 s", "text": "25 days: steps of 400 s, timers late; last 2 h exact", "place": "below", "far": 8},
+   {"from": 9.6, "to": 14.4, "pane": "main", "find": "24d22h in steps of 400 s", "text": "25 days: steps of 400 s, then the last 2 h exactly", "place": "below", "far": 8},
    {"from": 12.2, "to": 20.7, "pane": "main", "find": "up \\d+ min", "text": "the original", "place": "right", "far": 24},
    {"from": 13.4, "to": 20.7, "pane": "main", "find": "^ok", "text": "it answers: ok", "place": "below", "far": 14, "shift": 80},
    {"from": 15.7, "to": 20.7, "pane": "second", "find": "up 25 days, +\\d+ min", "text": "the fork", "place": "right", "far": 24},
@@ -99,16 +99,15 @@
   "notes": [
    {"from": 7.6, "to": 15.5, "pane": "main", "find": "0 of its timers were lost, 0 were early", "text": "none lost, none early", "place": "above", "far": 28},
    {"from": 12.5, "to": 15.5, "pane": "main", "find": "Four faults were planted in the skipping, and the programs inside found each", "text": "all four found", "place": "right", "far": 16},
-   {"from": 17.0, "to": 21.3, "pane": "main", "find": "\\d[\\d,]* of \\d[\\d,]*", "text": "in the 460 rounds that count; 169 are set aside", "place": "below", "last": true, "far": 34}],
+   {"from": 17.0, "to": 21.3, "pane": "main", "find": "\\d[\\d,]* of \\d[\\d,]*", "text": "of 29 kinds, in 460 rounds", "place": "below", "last": true, "far": 34}],
   "look": [[0, 1, 0, 58], [1.0, 1, 0, 58], [1.8, 1.45, 0, 58], [20.7, 1.45, 0, 58], [21.5, 1, 0, 58]]},
- {"name": "away", "long": 12.9,
+ {"name": "away", "long": 9.3,
   "says": [
    {"at": 1.6, "text": "The copies are removed."},
-   {"at": 3.9, "text": "So far, all this ran only on GitHub's runners."},
-   {"at": 8.0, "text": "The original HAProxy has answered every request."}],
+   {"at": 4.4, "text": "The original HAProxy has answered every request."}],
   "way": [[0, "scene"], [10.4, "scene+10.4"]],
   "notes": [
    {"from": 2.3, "to": 3.9, "pane": "main", "find": "removed \\d+ things that later made from control$", "text": "only what later made", "place": "right"},
-   {"from": 8.0, "to": 13.2, "pane": "asked", "find": "answered \\d+", "text": "not one failure: one would end the loop", "place": "right", "last": true}],
-  "look": [[0, 1, 0, 58], [6.9, 1, 0, 58], [7.7, 1.45, 1909, 960], [12.9, 1.45, 1909, 960]]}
+   {"from": 4.4, "to": 9.6, "pane": "asked", "find": "answered \\d+", "text": "not one failure: one would end the loop", "place": "right", "last": true}],
+  "look": [[0, 1, 0, 58], [3.3, 1, 0, 58], [4.1, 1.45, 1909, 960], [9.3, 1.45, 1909, 960]]}
 ]
