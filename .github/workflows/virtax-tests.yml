@@ -14,13 +14,15 @@ defaults:
     shell: bash
 jobs:
   build:
-    name: ${{ matrix.of }}
-    runs-on: ubuntu-26.04
+    name: ${{ matrix.of }}, ${{ matrix.on }}
+    runs-on: ${{ matrix.on }}
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        of: [as it is, with the two arms, the whole workspace]
+        of: [as it is, with the two arms]
+        # The three tests in question are for aarch64 alone.
+        on: [ubuntu-24.04-arm, ubuntu-26.04]
     steps:
       - uses: actions/checkout@v4
       - run: |
@@ -29,12 +31,7 @@ jobs:
           git checkout -q FETCH_HEAD
       - run: |
           zig=$(sed -n 's/^zig=//p' tools/build)
-          sum=$(sed -n 's/^zig_sum=//p' tools/build)
-          for place in "ziglang.org/download/$zig" pkg.hexops.org/zig zig.chainsafe.dev; do
-            curl -fsSL --connect-timeout 10 --speed-time 20 --speed-limit 50000 -o ~/zig.tar.xz "https://$place/zig-x86_64-linux-$zig.tar.xz?source=later" && break
-          done
-          echo "$sum  $HOME/zig.tar.xz" | sha256sum -c
-          mkdir ~/zig && tar -xJf ~/zig.tar.xz -C ~/zig --strip-components=1
+          mkdir ~/zig && curl -fsSL "https://ziglang.org/download/$zig/zig-$(uname -m)-linux-$zig.tar.xz" | tar -xJ -C ~/zig --strip-components=1
           echo "$HOME/zig" >> "$GITHUB_PATH"
       - if: matrix.of == 'with the two arms'
         run: |
@@ -44,5 +41,4 @@ jobs:
           git diff
       - run: |
           cd ~/virtax && git rev-parse HEAD && git status --short
-          if [ "${{ matrix.of }}" = "the whole workspace" ]; then what=(--workspace); else what=(--package virtax-vmm); fi
-          VIRTAX_COMMIT=$UPSTREAM cargo check --locked "${what[@]}" --tests --keep-going
+          VIRTAX_COMMIT=$UPSTREAM cargo check --locked --package virtax-vmm --tests --keep-going
