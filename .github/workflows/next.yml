@@ -39,6 +39,9 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           tools/patches apply ~/new
           tools/patches same ~/new
+          # Three tests of virtax's own do not build at this commit of its main, as they
+          # miss two answers that init has since: they are given them, for the lint alone.
+          sed -i 's/^\( *\)written::Written::Errors(_) | written::Written::Taken(_) => {}$/\1written::Written::Errors(_)\n\1| written::Written::Taken(_)\n\1| written::Written::Joined(_)\n\1| written::Written::Missed(_) => {}/' ~/new/worker/vmm/tests/{plugged_inside,plugged_net,two_nets}.rs
           mkdir -p ~/virtax && cp -a ~/new/. ~/virtax/
           tools/rules ~/virtax
       - run: tools/build ~/virtax ~/out --each
@@ -113,6 +116,9 @@ jobs:
           git fetch -q --depth 1 https://github.com/boxd-sh/virtax.git "$what"
           git checkout -q FETCH_HEAD && git tag "v$VIRTAX_VERSION"
           cd "$GITHUB_WORKSPACE" && tools/patches apply ~/virtax
+          # Three tests of virtax's own do not build at this commit of its main, as they
+          # miss two answers that init has since: they are given them, for the lint alone.
+          sed -i 's/^\( *\)written::Written::Errors(_) | written::Written::Taken(_) => {}$/\1written::Written::Errors(_)\n\1| written::Written::Taken(_)\n\1| written::Written::Joined(_)\n\1| written::Written::Missed(_) => {}/' ~/virtax/worker/vmm/tests/{plugged_inside,plugged_net,two_nets}.rs
           zig=$(sed -n 's/^zig=//p' tools/build)
           mkdir ~/zig && curl -fsSL "https://ziglang.org/download/$zig/zig-aarch64-linux-$zig.tar.xz" | tar -xJ -C ~/zig --strip-components=1
           export PATH=$HOME/zig:$PATH CARGO_PROFILE_RELEASE_LTO=off VIRTAX_RELEASE=$VIRTAX_VERSION VIRTAX_COMMIT=later
