@@ -1,0 +1,48 @@
+name: virtax-tests
+# For this branch alone: whether the tests of virtax-vmm build on virtax's own
+# main, with nothing of later in it.
+on:
+  push:
+    branches: [virtax-tests]
+permissions:
+  contents: read
+env:
+  UPSTREAM: ed9341fc209731c685da0b54eefecca27b0d88eb
+  CARGO_TERM_COLOR: never
+defaults:
+  run:
+    shell: bash
+jobs:
+  build:
+    name: ${{ matrix.of }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        of: [as it is, with the two arms, the whole workspace]
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          git init -q ~/virtax && cd ~/virtax
+          git fetch -q --depth 1 https://github.com/boxd-sh/virtax.git "$UPSTREAM"
+          git checkout -q FETCH_HEAD
+      - run: |
+          zig=$(sed -n 's/^zig=//p' tools/build)
+          sum=$(sed -n 's/^zig_sum=//p' tools/build)
+          for place in "ziglang.org/download/$zig" pkg.hexops.org/zig zig.chainsafe.dev; do
+            curl -fsSL --connect-timeout 10 --speed-time 20 --speed-limit 50000 -o ~/zig.tar.xz "https://$place/zig-x86_64-linux-$zig.tar.xz?source=later" && break
+          done
+          echo "$sum  $HOME/zig.tar.xz" | sha256sum -c
+          mkdir ~/zig && tar -xJf ~/zig.tar.xz -C ~/zig --strip-components=1
+          echo "$HOME/zig" >> "$GITHUB_PATH"
+      - if: matrix.of == 'with the two arms'
+        run: |
+          cd ~/virtax
+          sed -i 's/^\( *\)written::Written::Errors(_) | written::Written::Taken(_) => {}$/\1written::Written::Errors(_)\n\1| written::Written::Taken(_)\n\1| written::Written::Joined(_)\n\1| written::Written::Missed(_) => {}/' worker/vmm/tests/{plugged_inside,plugged_net,two_nets}.rs
+          cargo fmt --package virtax-vmm --check
+          git diff
+      - run: |
+          cd ~/virtax && git rev-parse HEAD && git status --short
+          if [ "${{ matrix.of }}" = "the whole workspace" ]; then what=(--workspace); else what=(--package virtax-vmm); fi
+          VIRTAX_COMMIT=$UPSTREAM cargo check --locked "${what[@]}" --tests --keep-going
