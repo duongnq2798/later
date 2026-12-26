@@ -63,7 +63,10 @@ new=asked-$(date +%s)
 /vx network list --json | grep -q "$new" || { echo "it did not keep what it was given"; exit 4; }
 said=$(/vx certificate get "$(cat /certificate)" --json) || exit 5
 of() { echo "$said" | sed -n "s/.*\"$1\": *\"\([^\"]*\)\".*/\1/p"; }
-echo "the certificate is $(of state) until $(of expires), and it is $(date -u +%FT%TZ)"
+state=$(of state) also=
+# From 0.1.22 on virtax says itself that its date has passed.
+[ "$state" != expired ] || { state=issued; also=", and virtax calls it expired"; }
+echo "the certificate is $state until $(of expires), and it is $(date -u +%FT%TZ)$also"
 [ "$(date -d "$(of expires)" +%s)" -gt "$(date +%s)" ]
 T
 declare -A id

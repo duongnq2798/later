@@ -8,8 +8,9 @@ instruction](https://github.com/duongnq2798/later/actions/runs/51763467706).
 
 Three of them do not fit v0.1.22 as they are, and are in [0.1.22/](0.1.22) as it needs them; `tools/patches` takes
 those for it. The third and the fourth add and remove the same lines, and only the lines around them are others. The
-fifth differs where virtax now ends an answer by itself once its vmm stops, and where it reads the first message of a
-call before it passes the call on.
+fifth differs where virtax now ends a stream by itself once its answers have ended, which the patch had to add before,
+and where it reads the first message of a call before it passes the call on. A later release takes them too, until it has
+a folder of its own.
 
 1. Holds all processors of a machine for a moment, each on its own thread.
 2. Reads the clocks of a held machine and moves them on together: the TSCs, the armed timers and KVM's clock.

@@ -23,7 +23,8 @@ tools/patches export          # writes patches/ anew from the commits in .virtax
 ```
 
 After a change in `patches/` give `tools/build` a new DIR. `export` deletes the old patches first, so `.virtax`, a clone of
-virtax with the patches as commits, has to be there.
+virtax with the patches as commits, has to be there. With `VIRTAX_VERSION=0.1.22`, and that release's commits checked out in it, it writes
+anew what is in `patches/0.1.22/`, and nothing else.
 
 They take virtax 0.1.17, or another release by `VIRTAX_VERSION=0.1.21`. On a server with virtax, `./try --build` builds the
 program and puts it in place.

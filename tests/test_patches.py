@@ -69,6 +69,29 @@ class Patches(unittest.TestCase):
         self.assertEqual(self.names("0.1.21"), ["0001-first.patch", "0002-second.patch"])
         self.assertEqual(self.names("0.1.22"), ["0001-first.patch", "0.1.22/0002-second.patch"])
 
+    def test_a_later_release_takes_the_newest_folder_before_it(self):
+        self.assertEqual(self.names("0.1.23"), ["0001-first.patch", "0.1.22/0002-second.patch"])
+        self.assertEqual(self.names("0.1.3"), ["0001-first.patch", "0002-second.patch"])
+        (self.root / "patches/0.1.100").mkdir()
+        (self.root / "patches/0.1.100/0001-first.patch").touch()
+        self.assertEqual(self.names("0.1.99"), ["0001-first.patch", "0.1.22/0002-second.patch"])
+        self.assertEqual(self.names("0.1.101"), ["0.1.100/0001-first.patch", "0.1.22/0002-second.patch"])
+
+    def test_export_writes_what_is_checked_out_and_only_for_its_own_release(self):
+        self.tree.rename(self.root / ".virtax")
+        self.tree = self.root / ".virtax"
+        self.git("checkout", "-q", "ours")
+        self.assertEqual(self.tool("0.1.22", "export").returncode, 2)
+        for version, branch, folder in (("0.1.17", "ours", "patches"), ("0.1.22", "ours-22", "patches/0.1.22")):
+            with self.subTest(version):
+                self.git("checkout", "-q", branch)
+                files = {path: path.read_text() for path in (self.root / "patches").rglob("*.patch")}
+                written = self.root / folder / "0002-second.patch"
+                written.write_text("")
+                done = self.tool(version, "export")
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertEqual({path: path.read_text() for path in (self.root / "patches").rglob("*.patch")}, files)
+
     def test_each_release_is_patched_and_writes_the_same_again(self):
         for version, text in (("0.1.17", "one\ntwo\nthree\nours\n"), ("0.1.22", "1\n2\n3\nours\n")):
             with self.subTest(version):
@@ -98,6 +121,18 @@ class Patches(unittest.TestCase):
         shutil.rmtree(self.root / "patches/0.1.22")
         self.git("checkout", "-q", "v0.1.22")
         self.assertEqual(self.tool("0.1.22", "apply", self.tree).returncode, 3)
+
+
+class Doubles(unittest.TestCase):
+    def test_what_differs_only_in_the_lines_around_it_goes_on_doing_so(self):
+        """Else a mend of one of the two would be missing in the other."""
+        def changes(patch):
+            lines = patch.read_text(encoding="utf-8").splitlines()
+            return [line for line in lines if line[:1] in ("+", "-") and line[:4] not in ("+++ ", "--- ")]
+        for number in ("0003", "0004"):
+            with self.subTest(number):
+                [first] = (HERE / "patches").glob(f"{number}-*.patch")
+                self.assertEqual(changes(HERE / "patches/0.1.22" / first.name), changes(first))
 
 
 if __name__ == "__main__":
