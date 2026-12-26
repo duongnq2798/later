@@ -1,0 +1,302 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: duongnq2798 <59973311+duongnq2798@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 07:04:17 +0700
+Subject: [PATCH 4/6] Let a skipped machine keep the time it got to
+
+virtax gives a machine the host's time of day whenever it comes back from a
+pause, from where it slept or from a point. That would take days off the date
+of a machine that was skipped. From its first trip on such a machine lives by
+its own time: it is told that it came back, with fresh randomness and all
+else, and its clock is left as it is.
+
+How far a machine is ahead is saved with it, so that its copies are ahead too.
+A build that does not know the field gives them the host's time.
+
+A machine that is ahead, or whose net has another hardware address than when
+its state was saved, is known to be a copy of another.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+
+diff --git a/worker/vmm/proto/virtax/vmm/saved.proto b/worker/vmm/proto/virtax/vmm/saved.proto
+index fa384f8792410f8fdf652da3ee97d0a14c5e1a97..972ce88049064870c04847657c5616c802bed144 100644
+--- a/worker/vmm/proto/virtax/vmm/saved.proto
++++ b/worker/vmm/proto/virtax/vmm/saved.proto
+@@ -18,6 +18,11 @@ message State {
+   // The slots whose device was taken away before the machine let go of it,
+   // and whose eject it still owes: none from a build before.
+   repeated uint32 owed = 13;
++  // How far, in nanoseconds, the machine's clocks were moved on ahead of the
++  // host's; a machine that is ahead lives by its own time. A build that does
++  // not know this field gives the machine the host's time of day. Numbered
++  // apart from virtax's own fields.
++  uint64 ahead = 1014;
+ }
+ 
+ enum Architecture {
+diff --git a/worker/vmm/src/saved.rs b/worker/vmm/src/saved.rs
+index 8b027ec6d576573577da92ba6af57f5aefdcd94b..74c4ebb9bed38bae654aa24219135dff4dab8627 100644
+--- a/worker/vmm/src/saved.rs
++++ b/worker/vmm/src/saved.rs
+@@ -88,4 +88,19 @@ mod tests {
+         assert_eq!(decode(&bytes), Err(Undecodable::Version(VERSION + 1)));
+         assert_eq!(decode(b"something else"), Err(Undecodable::Foreign));
+     }
++
++    /// How far a machine is ahead of the host is read by a build that knows
++    /// it, and does not keep the build before from reading the rest.
++    #[test]
++    fn a_state_that_is_ahead_is_read_by_a_build_that_knows_no_such_thing() {
++        let state = State {
++            cpus: 2,
++            ahead: 86_400_000_000_000,
++            ..State::default()
++        };
++        let bytes = encode(&state);
++        assert_eq!(decode(&bytes).unwrap().ahead, state.ahead);
++        let body = &bytes[MAGIC.len() + 4..];
++        assert_eq!(Before::decode(body).unwrap().cpus, 2);
++    }
+ }
+diff --git a/worker/vmm/src/vm/comeback.rs b/worker/vmm/src/vm/comeback.rs
+index 8465e71f24b4511d79adb5e706a977fb80c34a1d..ff3a894a623fb828a6c5fa0238233f81ce7f9829 100644
+--- a/worker/vmm/src/vm/comeback.rs
++++ b/worker/vmm/src/vm/comeback.rs
+@@ -103,14 +103,21 @@ pub fn booted(memory: &GuestMemoryMmap) -> anyhow::Result<()> {
+     write(memory, &blank())
+ }
+ 
+-pub fn carried(memory: &GuestMemoryMmap) -> anyhow::Result<()> {
++/// A time of day that the machine's module cannot set: it leaves the clock as
++/// it is, and does all else it does for a machine that came back.
++const ITS_OWN: u64 = u64::MAX;
++
++/// `ahead` is how far, in ns, the machine's clocks are ahead of the host's. One
++/// whose clocks are lives by its own time, and is never given the host's: that
++/// would take days off its date.
++pub fn carried(memory: &GuestMemoryMmap, ahead: u64) -> anyhow::Result<()> {
+     let before = read(memory)?.unwrap_or_else(blank);
+     write(
+         memory,
+         &Page {
+             why: Why::Carried as u32,
+             sequence: before.sequence.wrapping_add(1),
+-            time: now()?,
++            time: if ahead == 0 { now()? } else { ITS_OWN },
+             random: random()?,
+             ..before
+         },
+@@ -133,12 +140,12 @@ pub fn knows(memory: &GuestMemoryMmap, what: u32) -> anyhow::Result<bool> {
+ /// the page changes, so a carry not yet taken in is not lost and the
+ /// machine's generation stays what it is. A page whose module does not know
+ /// of resumes is left alone, and `false` says that the machine is not to be
+-/// told.
+-pub fn resumed(memory: &GuestMemoryMmap) -> anyhow::Result<bool> {
++/// told. Nor is one that is `ahead` of the host (see [`carried`]).
++pub fn resumed(memory: &GuestMemoryMmap, ahead: u64) -> anyhow::Result<bool> {
+     let Some(before) = read(memory)? else {
+         return Ok(false);
+     };
+-    if before.knows & KNOWS_RESUMES == 0 {
++    if before.knows & KNOWS_RESUMES == 0 || ahead > 0 {
+         return Ok(false);
+     }
+     let page = Page {
+@@ -192,10 +199,10 @@ mod tests {
+         let memory = memory();
+         booted(&memory).unwrap();
+         knows(&memory);
+-        carried(&memory).unwrap();
++        carried(&memory, 0).unwrap();
+         let carried = read(&memory).unwrap().unwrap();
+         let generation_before = generation(&memory);
+-        assert!(resumed(&memory).unwrap());
++        assert!(resumed(&memory, 0).unwrap());
+         let page = read(&memory).unwrap().unwrap();
+         assert_eq!(page.resumes, 1);
+         assert!(page.resumed >= carried.time);
+@@ -205,7 +212,7 @@ mod tests {
+         assert_eq!(page.time, carried.time);
+         assert_eq!(page.knows, KNOWS_RESUMES);
+         assert_eq!(generation(&memory), generation_before);
+-        assert!(resumed(&memory).unwrap());
++        assert!(resumed(&memory, 0).unwrap());
+         assert_eq!(read(&memory).unwrap().unwrap().resumes, 2);
+     }
+ 
+@@ -214,8 +221,8 @@ mod tests {
+         let memory = memory();
+         booted(&memory).unwrap();
+         knows(&memory);
+-        assert!(resumed(&memory).unwrap());
+-        carried(&memory).unwrap();
++        assert!(resumed(&memory, 0).unwrap());
++        carried(&memory, 0).unwrap();
+         let page = read(&memory).unwrap().unwrap();
+         assert_eq!(page.resumes, 1);
+         assert_eq!(page.knows, KNOWS_RESUMES);
+@@ -227,10 +234,10 @@ mod tests {
+         let memory = memory();
+         booted(&memory).unwrap();
+         let before = read(&memory).unwrap().unwrap();
+-        assert!(!resumed(&memory).unwrap());
++        assert!(!resumed(&memory, 0).unwrap());
+         assert_eq!(read(&memory).unwrap().unwrap(), before);
+         let empty = super::tests::memory();
+-        assert!(!resumed(&empty).unwrap());
++        assert!(!resumed(&empty, 0).unwrap());
+     }
+ 
+     #[test]
+@@ -239,7 +246,7 @@ mod tests {
+         booted(&memory).unwrap();
+         let first = generation(&memory);
+         assert_eq!(read(&memory).unwrap().unwrap().sequence, 0);
+-        carried(&memory).unwrap();
++        carried(&memory, 0).unwrap();
+         let page = read(&memory).unwrap().unwrap();
+         assert_eq!(page.sequence, 1);
+         assert_eq!(page.why, Why::Carried as u32);
+@@ -247,7 +254,7 @@ mod tests {
+         assert_ne!(page.random, [0; RANDOM]);
+         let second = generation(&memory);
+         assert_ne!(first, second);
+-        carried(&memory).unwrap();
++        carried(&memory, 0).unwrap();
+         assert_eq!(read(&memory).unwrap().unwrap().sequence, 2);
+         assert_ne!(generation(&memory), second);
+     }
+@@ -256,7 +263,23 @@ mod tests {
+     fn a_machine_from_before_the_page_starts_counting_at_one() {
+         let memory = memory();
+         assert_eq!(read(&memory).unwrap(), None);
+-        carried(&memory).unwrap();
++        carried(&memory, 0).unwrap();
+         assert_eq!(read(&memory).unwrap().unwrap().sequence, 1);
+     }
++
++    #[test]
++    fn a_machine_ahead_of_the_host_keeps_its_time_and_is_told_all_else() {
++        let memory = memory();
++        booted(&memory).unwrap();
++        knows(&memory);
++        let before = read(&memory).unwrap().unwrap();
++        carried(&memory, 1).unwrap();
++        let page = read(&memory).unwrap().unwrap();
++        assert_eq!(page.time, ITS_OWN);
++        assert_eq!(page.sequence, before.sequence + 1);
++        assert_eq!(page.why, Why::Carried as u32);
++        assert_ne!(page.random, before.random);
++        assert!(!resumed(&memory, 1).unwrap());
++        assert_eq!(read(&memory).unwrap().unwrap(), page);
++    }
+ }
+diff --git a/worker/vmm/src/vm/mod.rs b/worker/vmm/src/vm/mod.rs
+index b779206f5781b772d9ebe1701003c7eaf7b3b08e..64f7c6698dfd8e96a3f32452873e64e10b8c9b92 100644
+--- a/worker/vmm/src/vm/mod.rs
++++ b/worker/vmm/src/vm/mod.rs
+@@ -144,6 +144,7 @@ pub struct Vm {
+     /// Before the processors, which it has the threads of: it is dropped
+     /// first.
+     skip: skip::Skip,
++    copy: bool,
+     processors: Processors,
+     root: Arc<Mutex<pci::Root>>,
+     serial: Arc<Mutex<serial::Port>>,
+@@ -837,6 +838,8 @@ struct Built {
+     room: Room,
+     giver: Arc<memory::Giver>,
+     steps: Steps,
++    /// How far, in ns, the machine's clocks are ahead of the host's.
++    ahead: u64,
+ }
+ 
+ /// Makes the machine's processors and readies its interrupt controller for
+@@ -1099,12 +1102,14 @@ impl Built {
+             room,
+             giver,
+             steps,
++            ahead: 0,
+         })
+     }
+ 
+     /// Sets the machine's devices, interrupt controllers, clock, serial port
+     /// and processors from `state`.
+     fn set(&mut self, state: &saved::State) -> anyhow::Result<()> {
++        self.ahead = state.ahead;
+         let legacy = state
+             .legacy
+             .as_ref()
+@@ -1199,12 +1204,13 @@ impl Built {
+             room,
+             giver,
+             mut steps,
++            ahead,
+         } = self;
+         giver.seal()?;
+         let size = shape.size;
+         let reporting = shape.reporting;
+         let kernel = matches!(fittings.boot, crate::fitting::Boot::Kernel { .. });
+-        if how == How::Restored && kernel && comeback::resumed(&guest)? {
++        if how == How::Restored && kernel && comeback::resumed(&guest, ahead)? {
+             arch::tell_module(&vm).context("cannot tell the machine it was moved")?;
+         }
+         if matches!(wanted, Wanted::Pause) {
+@@ -1281,10 +1287,18 @@ impl Built {
+             vm.clone(),
+             root.clone(),
+             endings,
+-            0,
++            ahead,
+         );
++        // A copy brings its mother's hardware address, and is given another;
++        // a machine that comes back from where it slept is given its own.
++        let copy = ahead > 0
++            || lock(&root)
++                .stale()
++                .iter()
++                .any(|(_, label)| label.kind == saved::Kind::Net);
+         Ok(Vm {
+             skip,
++            copy,
+             paused_us: std::sync::atomic::AtomicU64::new(0),
+             processors,
+             root,
+@@ -1413,7 +1427,7 @@ impl Vm {
+                         Box::new(virtio::stand_in::StandIn::of(device)?),
+                     )?;
+                 }
+-                comeback::carried(&built.guest)?;
++                comeback::carried(&built.guest, state.ahead)?;
+                 built.set(state)?;
+                 built.finish(wanted, How::Carried)
+             }
+@@ -1594,6 +1608,12 @@ impl Vm {
+         &self.skip
+     }
+ 
++    /// Whether the machine is known to be a copy of another. One without a net
++    /// that was never skipped cannot be told from its mother.
++    pub fn is_copy(&self) -> bool {
++        self.copy
++    }
++
+     /// Lets the machine's processors run only `share` of the time; 1 lets
+     /// them run freely again.
+     pub fn throttle(&self, share: f64) {
+@@ -1640,7 +1660,7 @@ impl Vm {
+     }
+ 
+     fn tell_resumed(&self) -> anyhow::Result<()> {
+-        if comeback::resumed(&self.maker.guest)? {
++        if comeback::resumed(&self.maker.guest, self.skip.ahead())? {
+             arch::tell_module(&self.vm).context("cannot tell the machine it was resumed")?;
+         }
+         Ok(())
+@@ -1707,6 +1727,7 @@ impl Vm {
+             devices,
+             assets: String::new(),
+             owed,
++            ahead: self.skip.ahead(),
+         };
+         Ok((state, steps))
+     }

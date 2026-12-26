@@ -1,10 +1,13 @@
 #!/bin/bash
 # The patches in patches/ and the tree they are written in.
 #   tools/patches release      says for which release of virtax: the one they are written on, or VIRTAX_VERSION
+#   tools/patches list         names the files that this release takes, in order: one that it needs otherwise than
+#                              the others is in a folder of the release's name
 #   tools/patches apply DIR    puts them on a clean tree of that release, or ends with 3 where one does not fit
-#   tools/patches export       writes them again from the commits on .virtax's branch `later`
+#   tools/patches export       writes them again from the commits that are checked out in .virtax; for a release
+#                              that has a folder, those in it
 #   tools/patches same DIR     says whether what was applied to DIR writes the same patches, as it does on
-#                              the release they are written on
+#                              the release they are written on, and for one that has a folder those in it
 set -euo pipefail
 release=${VIRTAX_VERSION:-0.1.17}
 base=v$release
@@ -15,15 +18,30 @@ written() { # TREE FOLDER
         --no-renames -o "$2" "$base..HEAD"
 }
 
+# As they are for the release: from its own folder where they are there.
+fitting() {
+    local patch own
+    for patch in "$here"/patches/0*.patch; do
+        [ -e "$patch" ] || continue
+        own=$here/patches/$release/$(basename "$patch")
+        if [ -e "$own" ]; then echo "$own"; else echo "$patch"; fi
+    done
+}
+
+# Where those are that are written on the release itself.
+home=$here/patches
+[ ! -d "$here/patches/$release" ] || home=$here/patches/$release
+
 case ${1:-} in
 release) echo "$release" ;;
+list) fitting ;;
 apply)
     tree=${2:?the tree to patch}
     at=$(git -C "$tree" describe --tags --exact-match 2>/dev/null || true)
     [ "$at" = "$base" ] || { echo "$tree is not at $base (it is at ${at:-another commit})" >&2; exit 2; }
     [ -z "$(git -C "$tree" status --porcelain -uno)" ] || { echo "$tree has changes of its own" >&2; exit 2; }
-    for patch in "$here"/patches/0*.patch; do
-        [ -e "$patch" ] || continue
+    mapfile -t patches < <(fitting)
+    for patch in "${patches[@]}"; do
         echo "patch: $(basename "$patch" .patch)"
         git -C "$tree" -c core.autocrlf=false apply --check "$patch" || { echo "it does not fit $base" >&2; exit 3; }
         git -C "$tree" -c user.name=later -c user.email=later@localhost -c core.autocrlf=false \
@@ -31,21 +49,28 @@ apply)
     done
     ;;
 export)
-    rm -f "$here"/patches/0*.patch
-    written "$here/.virtax" "$here/patches"
-    ls "$here/patches"
+    again=$(mktemp -d)
+    trap 'rm -rf "$again"' EXIT
+    written "$here/.virtax" "$again"
+    if [ "$home" = "$here/patches" ]; then
+        rm -f "$home"/0*.patch
+        cp "$again"/0*.patch "$home"
+    else
+        for patch in "$home"/0*.patch; do cp "$again/$(basename "$patch")" "$patch"; done
+    fi
+    ls "$home"
     ;;
 same)
     again=$(mktemp -d)
     trap 'rm -rf "$again"' EXIT
     written "${2:?the tree to read}" "$again"
-    for patch in "$here"/patches/0*.patch "$again"/0*.patch; do
-        [ -e "$patch" ] || continue
-        cmp "$here/patches/$(basename "$patch")" "$again/$(basename "$patch")"
-    done
+    mapfile -t patches < <(cd "$home" && ls 0*.patch)
+    [ "$home" != "$here/patches" ] || [ "${patches[*]}" = "$(cd "$again" && echo 0*.patch)" ] ||
+        { echo "what was applied is not these patches: $(cd "$again" && echo 0*.patch)" >&2; exit 1; }
+    for patch in "${patches[@]}"; do cmp "$home/$patch" "$again/$patch"; done
     ;;
 *)
-    sed -n '2,7s/^# \{0,1\}//p' "$0" >&2
+    sed -n '2,10s/^# \{0,1\}//p' "$0" >&2
     exit 2
     ;;
 esac

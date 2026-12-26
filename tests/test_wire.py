@@ -12,7 +12,13 @@ HERE = pathlib.Path(__file__).resolve().parent
 
 class Wire(unittest.TestCase):
     def test_the_vmm_is_tested_by_the_same_bytes(self):
-        [patch] = (HERE.parent / "patches").glob("0005-*.patch")
+        patches = sorted((HERE.parent / "patches").rglob("0005-*.patch"))
+        self.assertTrue(patches)
+        for patch in patches:
+            with self.subTest(patch=patch.parent.name):
+                self.holds_known_bytes(patch)
+
+    def holds_known_bytes(self, patch):
         tests = patch.read_text(encoding="utf-8").split("later/tests.rs", 1)[1]
         # A literal that goes on in the next line ends in a backslash.
         tests = re.sub(r"\\\n\+ *", "", tests)

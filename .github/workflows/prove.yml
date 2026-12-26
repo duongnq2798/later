@@ -59,6 +59,7 @@ jobs:
             tree=~/virtax-$VIRTAX_VERSION
             git clone -q -c advice.detachedHead=false --depth 1 --branch "v$VIRTAX_VERSION" https://github.com/boxd-sh/virtax.git "$tree"
             tools/patches apply "$tree"
+            [ ! -d "patches/$VIRTAX_VERSION" ] || tools/patches same "$tree"
             tools/rules "$tree"
           done
       - run: tools/patches same ~/virtax-$(tools/patches release)

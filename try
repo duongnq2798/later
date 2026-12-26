@@ -188,7 +188,7 @@ build_vmm() {
     done
     [ -e "/lib/modules/$(uname -r)/build" ] || refuse "the headers of the kernel $(uname -r) are not here, and ./try --build needs them"
     # One for each release, and for the patches as they now are.
-    tree=$here/.target/virtax-$virtax-$(cat "$here"/patches/0*.patch | sha256sum | cut -c1-8)
+    tree=$here/.target/virtax-$virtax-$("$here/tools/patches" list | xargs -d '\n' cat | sha256sum | cut -c1-8)
     "$here/tools/build" "$tree" "$programs" || code=$?
     [ $code != 3 ] ||
         refuse "the patches do not fit virtax $virtax, and nothing was changed on this server: ./try --install puts $newest on an empty one"
