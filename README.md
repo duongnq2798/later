@@ -252,9 +252,12 @@ image, and it passes when it ends with 0.
 # When do the timers of Node 10.8.0 stop? It then still answers, but no longer with "ok". Two minutes.
 ./later find node-10.8.0 --until 26d --ask '[ "$(wget -T 2 -qO- 127.0.0.1:8080)" = ok ]'
 
-./later find MACHINE --until 26d --ask 'wget -T 2 -qO- 127.0.0.1:8080'      # when does it begin to fail?
-./later fork MACHINE --to 7d,30d --ask 'wget -T 2 -qO- 127.0.0.1:8080'      # is it well on these days?
-./later rm MACHINE        # remove all that later made from it
+# When does a service of yours begin to fail? Is it well on these two days?
+./later find MACHINE --until 26d --ask 'wget -T 2 -qO- 127.0.0.1:8080'
+./later fork MACHINE --to 7d,30d --ask 'wget -T 2 -qO- 127.0.0.1:8080'
+
+# Remove all that later made from it.
+./later rm MACHINE
 ```
 
 `prove/examples haproxy` makes the HAProxy machine from above, finds its fault in some five minutes, and removes the machine
@@ -289,8 +292,8 @@ docs/              user guide, architecture, development, findings, and why a ho
 
   ```json
   {"verdict": "failed", "failed_of_3": 3, "until": "26d", "every": "1d",
-   "passed_at": {"ahead": "24d20h28m59.6s", "uptime_s": 2147487.78, "date_inside": "2027-01-19T13:41:27Z"},
-   "failed_at": {"ahead": "24d20h29m0.4s", "uptime_s": 2147488.49, "date_inside": "2027-01-19T13:41:27Z"}}
+   "passed_at": {"ahead": "24d20h28m59.6s", "uptime_s": 2147487.78},
+   "failed_at": {"ahead": "24d20h29m0.4s", "uptime_s": 2147488.49}}
   ```
 
 - **virtax:** everything goes through its own command `vx`, which signs in with `VIRTAX_API_KEY`; `later` has no key of its
