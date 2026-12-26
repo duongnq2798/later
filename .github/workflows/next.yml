@@ -1,0 +1,119 @@
+name: next
+# A trial, for this branch alone: the patches on virtax's main, of which the
+# next release will be made.
+on:
+  push:
+    branches: [wip-0122-try]
+permissions:
+  contents: read
+concurrency:
+  group: next
+  cancel-in-progress: true
+env:
+  UPSTREAM: a9289226e8a5727aa6444a01a4917b2566be920a
+  VIRTAX_VERSION: "0.1.22"
+defaults:
+  run:
+    shell: bash
+jobs:
+  # Each patch alone: its format, clippy, the vmm's tests, those with KVM too.
+  each:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            /home/runner/virtax/target
+          key: next-each-${{ hashFiles('tools/build') }}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends erofs-utils
+      - run: &tree |
+          git init -q ~/new && cd ~/new
+          git fetch -q --depth 1 https://github.com/boxd-sh/virtax.git "$UPSTREAM"
+          git checkout -q FETCH_HEAD
+          # Not a release yet: a tag of our own stands in for it.
+          git tag "v$VIRTAX_VERSION"
+          cd "$GITHUB_WORKSPACE"
+          tools/patches apply ~/new
+          tools/patches same ~/new
+          mkdir -p ~/virtax && cp -a ~/new/. ~/virtax/
+          tools/rules ~/virtax
+      - run: tools/build ~/virtax ~/out --each
+
+  # The program, for the clusters below.
+  build:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            /home/runner/virtax/target
+          key: next-build-${{ hashFiles('tools/build') }}
+      - run: *tree
+      - run: |
+          tools/build ~/virtax ~/out
+          # There is no cluster of the coming release to install: it is tried in one of 0.1.21.
+          echo 0.1.21 > ~/out/release
+      - uses: actions/upload-artifact@v4
+        with: {name: virtax-vmm, path: /home/runner/out, retention-days: 14}
+
+  cluster:
+    needs: build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [clocks+speed, clocks-four, find, days+disks, serving, odd, real, itself]
+    env:
+      VIRTAX_VERSION: "0.1.21"
+      VMM: /home/runner/out/virtax-vmm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: virtax-vmm, path: /home/runner/out}
+      - run: |
+          lscpu | grep -E "Vendor|Model name"
+          chmod +x ~/out/*
+          for program in prove/guest/*.c; do
+            gcc -O2 -Wall -Wextra -Werror -static -pthread -o ~/out/"$(basename "$program" .c)" "$program"
+          done
+          bash prove/on-ci "${{ matrix.group }}" 1 "$VMM"
+      - if: failure()
+        run: |
+          free -h; df -h / /var/lib/virtax/storage || true
+          sudo journalctl --no-pager -n 200 -u virtax-worker -u virtax-storage || true
+          sudo dmesg | tail -50
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: "trial-${{ matrix.group }}", path: out, retention-days: 30, if-no-files-found: ignore}
+
+  # Whether it builds and is clean there.
+  arm64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        of: ["0.1.22"]
+    env:
+      VIRTAX_VERSION: ${{ matrix.of }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          if [ "$VIRTAX_VERSION" = 0.1.22 ]; then what=$UPSTREAM; else what=v$VIRTAX_VERSION; fi
+          git init -q ~/virtax && cd ~/virtax
+          git fetch -q --depth 1 https://github.com/boxd-sh/virtax.git "$what"
+          git checkout -q FETCH_HEAD && git tag "v$VIRTAX_VERSION"
+          cd "$GITHUB_WORKSPACE" && tools/patches apply ~/virtax
+          zig=$(sed -n 's/^zig=//p' tools/build)
+          mkdir ~/zig && curl -fsSL "https://ziglang.org/download/$zig/zig-aarch64-linux-$zig.tar.xz" | tar -xJ -C ~/zig --strip-components=1
+          export PATH=$HOME/zig:$PATH CARGO_PROFILE_RELEASE_LTO=off VIRTAX_RELEASE=$VIRTAX_VERSION VIRTAX_COMMIT=later
+          cd ~/virtax && cargo clippy --release --locked --package virtax-vmm --all-targets -- -D warnings
