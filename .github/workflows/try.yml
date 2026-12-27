@@ -5,7 +5,7 @@ on:
     inputs:
       newer:
         description: The release of virtax to upgrade to, and to build a virtax-vmm for on the server.
-        default: "0.1.21"
+        default: "0.1.23"
 permissions:
   contents: read
 defaults:
@@ -200,7 +200,7 @@ jobs:
           read -r mine theirs point disk < theirs
           ./later rm mine
           stop "$theirs"
-          vx machine remove "$theirs" --disks all
+          away "$theirs"
           vx point remove "$point"
           label=its=mine
           (tidy)
