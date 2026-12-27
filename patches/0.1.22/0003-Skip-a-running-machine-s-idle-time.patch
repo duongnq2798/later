@@ -227,7 +227,7 @@ index 0000000000000000000000000000000000000000..9b671fdc2eeb205df59dc305c0a3923d
 +}
 diff --git a/worker/vmm/src/vm/skip/kvm_tests.rs b/worker/vmm/src/vm/skip/kvm_tests.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..249c11394b15264d5c725b66c710c81279ffdf0c
+index 0000000000000000000000000000000000000000..d88f45a18af22def98fce37641a7457369d19e99
 --- /dev/null
 +++ b/worker/vmm/src/vm/skip/kvm_tests.rs
 @@ -0,0 +1,254 @@
@@ -245,7 +245,7 @@ index 0000000000000000000000000000000000000000..249c11394b15264d5c725b66c710c812
 +
 +use super::*;
 +use crate::vm::arch::{Psci, machine_for_tests};
-+use crate::vm::vcpu::{Buses, Gate, Processors};
++use crate::vm::vcpu::{Buses, Gate, Paused, Processors};
 +
 +const AT: u64 = 0x1000;
 +/// Runs on for ever: jmp $.
@@ -448,7 +448,7 @@ index 0000000000000000000000000000000000000000..249c11394b15264d5c725b66c710c812
 +#[ignore = "needs /dev/kvm"]
 +fn a_paused_machine_goes_on_no_trip() {
 +    let machine = machine(AWAKE);
-+    machine.processors.pause();
++    assert_eq!(machine.processors.pause(), Paused::Whole);
 +    assert!(machine.skip.start(HOUR, Box::new(|_| true)).is_err());
 +    assert!(!machine.skip.is_going());
 +}
