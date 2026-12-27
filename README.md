@@ -6,7 +6,7 @@
 </picture>
 
 [![tests on each push](https://img.shields.io/github/actions/workflow/status/duongnq2798/later/prove.yml?branch=main&event=push&label=tests)](https://github.com/duongnq2798/later/actions/workflows/prove.yml?query=branch%3Amain+event%3Apush)
-[![virtax 0.1.17 to 0.1.21](https://img.shields.io/badge/virtax-0.1.17_to_0.1.21-8a5a00)](vmm)
+[![virtax 0.1.17 to 0.1.23](https://img.shields.io/badge/virtax-0.1.17_to_0.1.23-8a5a00)](vmm)
 [![planted faults that the checks noticed: 1,126 of 1,126](https://img.shields.io/badge/planted_faults_that_the_checks_noticed-1%2C126_of_1%2C126-1a7337)](results/README.md)
 [![License: Apache 2.0, patches PolyForm Noncommercial](https://img.shields.io/badge/license-Apache_2.0_·_patches_PolyForm_NC-5b6472)](#license-and-credits)
 
@@ -216,7 +216,7 @@ far it is.*
 **You need** an x86-64 server with KVM, Linux 6.17 or later, the TSC as its clock, `curl`, Python 3.11 or later, and
 `sudo`: for `--install` without a password, else after a `sudo -v`. It is one of these:
 
-- a server with virtax 0.1.17 to 0.1.21 and one worker, where `vx` works;
+- a server with virtax 0.1.17 to 0.1.23 and one worker, where `vx` works;
 - an empty Ubuntu 26.04 with an ssh server.
 
 An empty server needs 7 GiB of free disk for `./try --install`, and about 7 more for the search below. One that has virtax
@@ -240,8 +240,8 @@ refuses in one sentence. It ends with `PASS` or `FAILED`. On the way it
 2. skips a machine whose clocks are watched from inside, once as it should be and once with each of four planted faults,
    and says whether the watcher noticed them.
 
-No such server at hand? [Here it ran on five of GitHub's](https://github.com/duongnq2798/later/actions/runs/51957983590), one
-for each release from 0.1.17 to 0.1.21. None of them had virtax before.
+No such server at hand? [Here it ran on seven of GitHub's](https://github.com/duongnq2798/later/actions/runs/52094433237), one
+for each release from 0.1.17 to 0.1.23. None of them had virtax before.
 
 `./try` leaves two machines running, `node-10.9.0` and `node-10.8.0`. Find the fault of the second, then look at a machine
 of your own: MACHINE is its name or its id. What follows `--ask` runs inside each copy, so it can use only what is in the
@@ -327,14 +327,9 @@ A round is one run of a group of checks. [The results](results/README.md) have e
 **Done**
 
 - [x] `find`, `fork`, `skip`, `rm`, and a verdict that separates “failed” from “cannot tell”
-- [x] Builds for virtax 0.1.17 to 0.1.21, with checksums
+- [x] Builds for virtax 0.1.17 to 0.1.23, with checksums
 - [x] `./try` and `./try undo` on a server with virtax and on an empty one
 - [x] Nineteen of twenty stock services taken 50 days ahead, at work there
-
-**In progress**
-
-- [ ] The next release of virtax: the patches are fitted to its source and tested [on a
-  branch](https://github.com/duongnq2798/later/tree/wip-0122), and wait for it to come out
 
 **Planned**
 

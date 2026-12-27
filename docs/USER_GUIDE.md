@@ -16,8 +16,9 @@ How to install `later`, what each command does, how to read its answers, and whe
 
 You need an x86-64 server with KVM, Linux 6.17 or later, the TSC as its clock, `curl`, Python 3.11 or later, and `sudo`.
 With `--install`, `sudo` must ask for no password; otherwise a `sudo -v` just before is enough. The server has virtax 0.1.17
-to 0.1.21 with one worker, or is an empty Ubuntu 26.04 with an ssh server. The README says [how much free disk it
-needs](../README.md#getting-started). Fetch the repository, and run all commands from its folder:
+to 0.1.23 with one worker, or is an empty Ubuntu 26.04 with an ssh server. The README says [how much free disk it
+needs](../README.md#getting-started); from virtax 0.1.22 on that much has to be free too where the worker makes disks from
+images, which is `/var/lib/virtax/worker/scratch` unless you chose another place. Fetch the repository, and run all commands from its folder:
 
 ```sh
 git clone https://github.com/duongnq2798/later && cd later
@@ -188,14 +189,15 @@ there, slowly.
 - **A fork stands alone.** It has another address, and the connections that its service held to others are lost. `later`
   counts these, and does not blame the time for a check that fails after. A fork has no way out but one: where the
   cluster has host services, it still reaches them, with a date that is weeks ahead. `later` says so where it is so.
-- **Let the service be the machine's own command, and not one that `vx machine exec` runs.** On virtax 0.1.21 such a
-  program is ended within half a minute in every machine made from a point, and so in each copy that `later` makes
-  ([virtax#2141](https://github.com/boxd-sh/virtax/issues/2141)). The original serves on. `later find` then names a fault
-  less than half a minute ahead that is not the service's, or ends with 3 when the program is gone at once. One that
-  prints is ended as soon as it does, on 0.1.20 too. A program that its caller lets go of
-  [went on in the copies](https://github.com/duongnq2798/later/actions/runs/51902790463) on both releases:
-  `vx machine exec ID -- sh -c "setsid sh -c 'SERVICE' < /dev/null > /dev/null 2>&1 &"`. virtax has mended the first for
-  the release after 0.1.21.
+- **Let the service be the machine's own command, and not one that `vx machine exec` runs.** In a machine made from a
+  point, and so in each copy that `later` makes, such a program is ended as soon as it prints. On virtax 0.1.21 it is
+  ended there within half a minute though it prints nothing
+  ([virtax#2141](https://github.com/boxd-sh/virtax/issues/2141)); [on 0.1.22 and
+  0.1.23](https://github.com/duongnq2798/later/actions/runs/52083100967) that is mended. The original serves on. `later
+  find` then names a fault less than half a minute ahead that is not the service's, or ends with 3 when the program is
+  gone at once. A program that its caller lets go of went on in the copies there and [on 0.1.20 and
+  0.1.21](https://github.com/duongnq2798/later/actions/runs/51902790463):
+  `vx machine exec ID -- sh -c "setsid sh -c 'SERVICE' < /dev/null > /dev/null 2>&1 &"`.
 - **Before virtax 0.1.20 a copy's disk can be older than its memory**
   ([virtax#1987](https://github.com/boxd-sh/virtax/issues/1987)): each time that virtax had to try a capture again while
   the machine wrote, and now and then otherwise. What was written last is then missing on the copy's disk, and nothing

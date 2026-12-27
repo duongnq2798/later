@@ -80,6 +80,9 @@ called issued on days 39, 41 and 50, on two machines
 script gives none. virtax 0.1.21 calls it issued on day 50 as well
 ([run](https://github.com/duongnq2798/later/actions/runs/51787980136)); how much it writes was not measured there.
 
+virtax 0.1.22 ([run](https://github.com/duongnq2798/later/actions/runs/52086718028)) and 0.1.23
+([run](https://github.com/duongnq2798/later/actions/runs/52086720116)) call it expired from the second on in which it ends.
+
 ## How long the processors are held
 
 For each hop the vmm holds all processors of the machine, and `virtax-vmm` tells how long, as `hop_held_ns` in a trip's

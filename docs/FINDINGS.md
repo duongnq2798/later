@@ -47,7 +47,7 @@ printed](../results/examples.txt).
 ## Fifty days on
 
 Counters of milliseconds overflow after 2^31 ms (24.9 days) or 2^32 ms (49.7 days). `later find --until 50d` looks past
-both. Twenty services, as their images are, were sent 25 and then 50 days ahead on each of virtax 0.1.17 to 0.1.21, in steps except
+both. Twenty services, as their images are, were sent 25 and then 50 days ahead on each of virtax 0.1.17 to 0.1.23, in steps except
 for the last two hours of each half. Nineteen got there and do their work, and in none did the kernel complain
 on the way:
 
@@ -71,7 +71,7 @@ well: the node still takes and keeps what it is given, and has renewed the certi
 issuer from its configuration. `later` names the second in which its certificate ends. [Twenty days
 after](../results/trials.md#virtaxs-control-node-whose-issuer-is-gone) virtax 0.1.17 to 0.1.21 still call it issued, though
 they add that the configuration has no such issuer. virtax's developers [confirmed
-it](https://github.com/boxd-sh/virtax/issues/2208) and mended it for the release after.
+it](https://github.com/boxd-sh/virtax/issues/2208) and mended it: 0.1.22 and 0.1.23 call it expired from that second on.
 
 ## What was there before
 
