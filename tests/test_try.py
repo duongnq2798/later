@@ -47,9 +47,12 @@ esac""",
 "grep -qsx "*) exit $IS_FOREIGN ;;
 "cat /etc/virtax/storage.toml") echo "local = \\"$STORAGE\\"" ;;
 "test -d $STORAGE") [ -n "$STORAGE" ] ;;
-"df "*) [ "${!#}" = "$STORAGE" ] || [ "${!#}" = /var/lib ] || { echo "nobody has its disks in ${!#}" >&2; exit 1; } ;;&
+"cat /etc/virtax/worker.env") echo "VIRTAX_WORKER_ARGS=\\"--outside eth0$WORKER_ARGS --network\\"" ;;
+"test -d "*) [ "$3" = "$SCRATCH" ] ;;
+"df "*) [ "${!#}" = "$STORAGE" ] || [ "${!#}" = "$SCRATCH" ] || [ "${!#}" = /var/lib ] || { echo "nobody has its disks in ${!#}" >&2; exit 1; } ;;&
 "df -B1 --output=size "*) echo "1B-blocks"; echo "$SIZE" ;;
 "df -B1 --output=avail /var/lib") echo Avail; echo "$FREE" ;;
+"df -B1 --output=avail $SCRATCH") echo Avail; echo "$SCRATCH_FREE" ;;
 "df -B1 --output=avail "*) echo Avail; echo "$STORAGE_FREE" ;;
 "awk -v file="*) echo "$STOCK" ;;
 "sha256sum /usr/local/bin/virtax-vmm") echo "$IN_PLACE  virtax-vmm" ;;
@@ -100,7 +103,8 @@ FIT = {
     "NO_KVM": "0", "STORAGE": "/var/lib/virtax/storage", "MADE": machines(),
     "HAS": "0.1.17", "SOMETHING": "", "PUTS_NONE_AWAY": "1", "IS_FOREIGN": "1", "UNREACHED": "",
     "NODES": nodes("worker-0"), "POOL": pool(4 * GIB), "MACHINES": machines(("web", "running", "running"), ("old", "hibernated", "hibernated")),
-    "SIZE": str(100 * GIB), "FREE": str(50 * GIB), "STORAGE_FREE": str(50 * GIB), "STOCK": STOCK, "IN_PLACE": STOCK,
+    "SIZE": str(100 * GIB), "FREE": str(50 * GIB), "STORAGE_FREE": str(50 * GIB), "WORKER_ARGS": "",
+    "SCRATCH": "/var/lib/virtax/worker/scratch", "SCRATCH_FREE": str(50 * GIB), "STOCK": STOCK, "IN_PLACE": STOCK,
 }
 EMPTY = {"HAS": "", "NODES": ""}  # A server without virtax.
 
@@ -363,6 +367,22 @@ class Refusals(Server):
             STORAGE="/data", STORAGE_FREE=str(23 * GIB),
         )
         self.refused("/etc/virtax/storage.toml does not say where virtax has its disks here", STORAGE="")
+
+    def test_too_little_room_where_disks_are_made_from_images(self):
+        """Virtax waits there without end for that room from 0.1.22 on."""
+        few = {"SCRATCH_FREE": str(23 * GIB)}
+        says = "{} has 23 GiB free, and ./try needs 4 GiB above the 20 GiB that virtax keeps free"
+        for release in ("0.1.21", "0.1.22", "0.1.100"):
+            self.lock(self.packed, release)
+        self.assertIn("It will now", self.run_try(HAS="0.1.21", **few).stdout)
+        for release in ("0.1.22", "0.1.100"):
+            with self.subTest(release):
+                self.assertIn("It will now", self.run_try(HAS=release).stdout)
+                self.changed.unlink(missing_ok=True)
+                self.refused(says.format("/var/lib/virtax/worker/scratch"), HAS=release, **few)
+        self.refused(says.format("/data/made"), HAS="0.1.22", WORKER_ARGS=" --scratch /data/made", SCRATCH="/data/made", **few)
+        # It is made with the first disk: until then the folder counts that it will be in.
+        self.refused(says.format("/data"), HAS="0.1.22", WORKER_ARGS=" --scratch /data/a/b", SCRATCH="/data", **few)
 
     def test_a_virtax_vmm_in_place_that_nobody_knows(self):
         self.refused(
