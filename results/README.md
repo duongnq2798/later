@@ -119,7 +119,7 @@ only been asked by their own health check.
 Of the 19 that failed, 3 did not catch a fault that skips past the disk: what it is known by was changed. In 2 a
 transaction took longer than the bar, 412 and 106 ms. Those rounds could not tell a slow host from time that was
 skipped. Since then the host's clock tells them apart: in the rounds that count four took longer than that bar, 118 to
-253 ms, and none of that was skipped. In 4 `later find` named up to 11 s in place of one, which was mended in `later`, or
+253 ms, and at most 0.7 ms of that was skipped. In 4 `later find` named up to 11 s in place of one, which was mended in `later`, or
 left more in virtax's pool than a bar allowed that is there no more. In 1, of **real** (51471162423), that pool was full:
 both faults were in the stretches that `later` named, but these were 13 and 90 minutes wide. It has 80 GiB in place of 40
 since.
