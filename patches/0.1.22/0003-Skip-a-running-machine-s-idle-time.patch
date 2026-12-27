@@ -18,7 +18,7 @@ clocks moved in part ends the machine.
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 
 diff --git a/worker/vmm/src/vm/mod.rs b/worker/vmm/src/vm/mod.rs
-index 7f7e9578dc83b4a03a8485949f8d87463f85ea33..b779206f5781b772d9ebe1701003c7eaf7b3b08e 100644
+index d307d0a21db1bcc0e7b67097f3db8fc92abfa2f6..1a74d961e796c254f2ca098b9faa9fc95d2c1654 100644
 --- a/worker/vmm/src/vm/mod.rs
 +++ b/worker/vmm/src/vm/mod.rs
 @@ -141,6 +141,9 @@ pub enum Unresizable {
@@ -31,7 +31,7 @@ index 7f7e9578dc83b4a03a8485949f8d87463f85ea33..b779206f5781b772d9ebe1701003c7ea
      processors: Processors,
      root: Arc<Mutex<pci::Root>>,
      serial: Arc<Mutex<serial::Port>>,
-@@ -1208,7 +1211,7 @@ impl Built {
+@@ -1209,7 +1212,7 @@ impl Built {
              maker.joins.hold();
          }
          gate.set(wanted);
@@ -40,7 +40,7 @@ index 7f7e9578dc83b4a03a8485949f8d87463f85ea33..b779206f5781b772d9ebe1701003c7ea
          steps.mark("started");
          if how == How::Carried {
              arch::tell(&vm, &hotplug, &fittings.boot, comeback::known(&guest)?)
-@@ -1273,7 +1276,15 @@ impl Built {
+@@ -1274,7 +1277,15 @@ impl Built {
          }
          steps.mark("told");
          steps.log(how.said());
@@ -56,16 +56,16 @@ index 7f7e9578dc83b4a03a8485949f8d87463f85ea33..b779206f5781b772d9ebe1701003c7ea
              paused_us: std::sync::atomic::AtomicU64::new(0),
              processors,
              root,
-@@ -1570,6 +1581,7 @@ impl Vm {
+@@ -1571,6 +1582,7 @@ impl Vm {
  
-     pub fn pause(&self) {
+     pub fn pause(&self) -> vcpu::Paused {
          let started = std::time::Instant::now();
 +        self.skip.end(skip::End::Stopped, "the machine is paused");
          self.maker.joins.hold();
-         self.processors.pause();
+         let paused = self.processors.pause();
          self.paused_us.store(
-@@ -1578,9 +1590,17 @@ impl Vm {
-         );
+@@ -1580,9 +1592,17 @@ impl Vm {
+         paused
      }
  
 +    pub fn skip(&self) -> &skip::Skip {
@@ -83,7 +83,7 @@ index 7f7e9578dc83b4a03a8485949f8d87463f85ea33..b779206f5781b772d9ebe1701003c7ea
      }
  
 diff --git a/worker/vmm/src/vm/pci.rs b/worker/vmm/src/vm/pci.rs
-index 21bf70d21dbbc35a00d608cde3fda7c183170bfe..0ada53a10b30359d664d91bee201efb00a72d614 100644
+index 77df2e5c4dfe3f8956791e5cc01fbbed650e68d5..05643d1dd6ca2d567f49b3af92454759c3454640 100644
 --- a/worker/vmm/src/vm/pci.rs
 +++ b/worker/vmm/src/vm/pci.rs
 @@ -51,6 +51,12 @@ pub trait Function: Send {
@@ -98,8 +98,8 @@ index 21bf70d21dbbc35a00d608cde3fda7c183170bfe..0ada53a10b30359d664d91bee201efb0
 +    }
      /// What serves the function is lost until it can be had back.
      fn lose(&mut self) {}
-     /// What the function is, by its kind and name, when the machine left it
-@@ -214,6 +220,15 @@ impl Root {
+     /// Whether its driver's start found what serves it out of reach, and it
+@@ -223,6 +229,15 @@ impl Root {
          }
      }
  
@@ -1681,7 +1681,7 @@ index 0000000000000000000000000000000000000000..946887bce05551e6a94766000275ef3e
 +    }
 +}
 diff --git a/worker/vmm/src/vm/vcpu.rs b/worker/vmm/src/vm/vcpu.rs
-index 2ad07177063b528e571f00211e4a20f41c9aba0f..e4ffcfbb6e7a4944b3b87bb6fbfff7fc85ef0094 100644
+index d6c8fc8013e6b8a10dc97c61968d284fb84dfa69..d1f62fc235ee451beb927075ad4fbdfd2df3ed94 100644
 --- a/worker/vmm/src/vm/vcpu.rs
 +++ b/worker/vmm/src/vm/vcpu.rs
 @@ -257,6 +257,7 @@ fn install() {
@@ -1693,7 +1693,7 @@ index 2ad07177063b528e571f00211e4a20f41c9aba0f..e4ffcfbb6e7a4944b3b87bb6fbfff7fc
      pub ports: Bus,
      pub memory: Bus,
 diff --git a/worker/vmm/src/vm/virtio/mod.rs b/worker/vmm/src/vm/virtio/mod.rs
-index eb92e9d29b54d6a3240d8d019ac700d03a561f2d..cdb9a4b11e8262a62219c21840c5a8b2a1126e2e 100644
+index eb775f5eb7aed7cee8598b3eb87d790a704518aa..403466168df9cd398f434ed2b4182b2642447af6 100644
 --- a/worker/vmm/src/vm/virtio/mod.rs
 +++ b/worker/vmm/src/vm/virtio/mod.rs
 @@ -4,6 +4,7 @@ pub mod block;
@@ -1704,7 +1704,7 @@ index eb92e9d29b54d6a3240d8d019ac700d03a561f2d..cdb9a4b11e8262a62219c21840c5a8b2
  pub mod pmem;
  mod ring;
  pub mod stand_in;
-@@ -1064,6 +1065,24 @@ impl Function for Transport {
+@@ -1111,6 +1112,24 @@ impl Function for Transport {
          Transport::needing_reset(self)
      }
  
@@ -1814,7 +1814,7 @@ index 0000000000000000000000000000000000000000..4827e86c53de666ecc5302057bc0fc10
 +    }
 +}
 diff --git a/worker/vmm/src/vm/virtio/transport_tests.rs b/worker/vmm/src/vm/virtio/transport_tests.rs
-index 902aa373ef8924bfbf9b1fa0fdebc861012c4d4b..e6d5cf956fe56112744d6482b5085ad3aaf6a9ff 100644
+index 34153503fb3baf0b852d670d526abc72ea9f3c99..369bcead491a8e521161511a56624e882b5222d5 100644
 --- a/worker/vmm/src/vm/virtio/transport_tests.rs
 +++ b/worker/vmm/src/vm/virtio/transport_tests.rs
 @@ -163,6 +163,40 @@ fn started(transport: &mut Transport, desc: u64) {

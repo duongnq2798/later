@@ -129,7 +129,7 @@ class Doubles(unittest.TestCase):
         def changes(patch):
             lines = patch.read_text(encoding="utf-8").splitlines()
             return [line for line in lines if line[:1] in ("+", "-") and line[:4] not in ("+++ ", "--- ")]
-        for number in ("0003", "0004"):
+        for number in ("0001", "0003", "0004"):
             with self.subTest(number):
                 [first] = (HERE / "patches").glob(f"{number}-*.patch")
                 self.assertEqual(changes(HERE / "patches/0.1.22" / first.name), changes(first))

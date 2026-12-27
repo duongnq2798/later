@@ -191,7 +191,7 @@ index 8465e71f24b4511d79adb5e706a977fb80c34a1d..ff3a894a623fb828a6c5fa0238233f81
 +    }
  }
 diff --git a/worker/vmm/src/vm/mod.rs b/worker/vmm/src/vm/mod.rs
-index b779206f5781b772d9ebe1701003c7eaf7b3b08e..64f7c6698dfd8e96a3f32452873e64e10b8c9b92 100644
+index 1a74d961e796c254f2ca098b9faa9fc95d2c1654..92c1ee821c8be075d2512e580847760ea813dbc4 100644
 --- a/worker/vmm/src/vm/mod.rs
 +++ b/worker/vmm/src/vm/mod.rs
 @@ -144,6 +144,7 @@ pub struct Vm {
@@ -211,7 +211,7 @@ index b779206f5781b772d9ebe1701003c7eaf7b3b08e..64f7c6698dfd8e96a3f32452873e64e1
  }
  
  /// Makes the machine's processors and readies its interrupt controller for
-@@ -1099,12 +1102,14 @@ impl Built {
+@@ -1100,12 +1103,14 @@ impl Built {
              room,
              giver,
              steps,
@@ -226,7 +226,7 @@ index b779206f5781b772d9ebe1701003c7eaf7b3b08e..64f7c6698dfd8e96a3f32452873e64e1
          let legacy = state
              .legacy
              .as_ref()
-@@ -1199,12 +1204,13 @@ impl Built {
+@@ -1200,12 +1205,13 @@ impl Built {
              room,
              giver,
              mut steps,
@@ -241,7 +241,7 @@ index b779206f5781b772d9ebe1701003c7eaf7b3b08e..64f7c6698dfd8e96a3f32452873e64e1
              arch::tell_module(&vm).context("cannot tell the machine it was moved")?;
          }
          if matches!(wanted, Wanted::Pause) {
-@@ -1281,10 +1287,18 @@ impl Built {
+@@ -1282,10 +1288,18 @@ impl Built {
              vm.clone(),
              root.clone(),
              endings,
@@ -261,7 +261,7 @@ index b779206f5781b772d9ebe1701003c7eaf7b3b08e..64f7c6698dfd8e96a3f32452873e64e1
              paused_us: std::sync::atomic::AtomicU64::new(0),
              processors,
              root,
-@@ -1413,7 +1427,7 @@ impl Vm {
+@@ -1414,7 +1428,7 @@ impl Vm {
                          Box::new(virtio::stand_in::StandIn::of(device)?),
                      )?;
                  }
@@ -270,7 +270,7 @@ index b779206f5781b772d9ebe1701003c7eaf7b3b08e..64f7c6698dfd8e96a3f32452873e64e1
                  built.set(state)?;
                  built.finish(wanted, How::Carried)
              }
-@@ -1594,6 +1608,12 @@ impl Vm {
+@@ -1596,6 +1610,12 @@ impl Vm {
          &self.skip
      }
  
@@ -283,7 +283,7 @@ index b779206f5781b772d9ebe1701003c7eaf7b3b08e..64f7c6698dfd8e96a3f32452873e64e1
      /// Lets the machine's processors run only `share` of the time; 1 lets
      /// them run freely again.
      pub fn throttle(&self, share: f64) {
-@@ -1640,7 +1660,7 @@ impl Vm {
+@@ -1642,7 +1662,7 @@ impl Vm {
      }
  
      fn tell_resumed(&self) -> anyhow::Result<()> {
@@ -292,7 +292,7 @@ index b779206f5781b772d9ebe1701003c7eaf7b3b08e..64f7c6698dfd8e96a3f32452873e64e1
              arch::tell_module(&self.vm).context("cannot tell the machine it was resumed")?;
          }
          Ok(())
-@@ -1707,6 +1727,7 @@ impl Vm {
+@@ -1709,6 +1729,7 @@ impl Vm {
              devices,
              assets: String::new(),
              owed,
