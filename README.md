@@ -7,7 +7,7 @@
 
 [![tests on each push](https://img.shields.io/github/actions/workflow/status/duongnq2798/later/prove.yml?branch=main&event=push&label=tests)](https://github.com/duongnq2798/later/actions/workflows/prove.yml?query=branch%3Amain+event%3Apush)
 [![virtax 0.1.17 to 0.1.23](https://img.shields.io/badge/virtax-0.1.17_to_0.1.23-8a5a00)](vmm)
-[![planted faults that the checks noticed: 1,126 of 1,126](https://img.shields.io/badge/planted_faults_that_the_checks_noticed-1%2C126_of_1%2C126-1a7337)](results/README.md)
+[![planted faults that the checks noticed: 1,338 of 1,338](https://img.shields.io/badge/planted_faults_that_the_checks_noticed-1%2C338_of_1%2C338-1a7337)](results/README.md)
 [![License: Apache 2.0, patches PolyForm Noncommercial](https://img.shields.io/badge/license-Apache_2.0_·_patches_PolyForm_NC-5b6472)](#license-and-credits)
 
 **[Watch the film](https://duongnq2798.github.io/later/)** ·
@@ -314,13 +314,13 @@ docs/              user guide, architecture, development, findings, and why a ho
 
 A round is one run of a group of checks. [The results](results/README.md) have every figure, with the run that it came from.
 
-| In 500 rounds with the present `virtax-vmm`, judged by the present limits; copies with a planted fault are only in the last line | |
+| In 588 rounds with the present `virtax-vmm`, judged by the present limits; copies with a planted fault are only in the last line | |
 |---|---|
-| timers lost or early, times that a clock went back, in 148 rounds | 0 |
-| rows lost of those that Postgres had called committed, at least 7,140 in each of 18 rounds | 0 |
-| requests that a machine did not answer while up to four copies of it were skipped, in 21 rounds | 0 |
-| rounds in which `later find` named wrong seconds for HAProxy or FreeUnit | 0 of 17 |
-| planted faults that were noticed, of 29 kinds | 1,126 of 1,126 |
+| timers lost or early, times that a clock went back, in 174 rounds | 0 |
+| rows lost of those that Postgres had called committed, at least 7,140 in each of 22 rounds | 0 |
+| requests that a machine did not answer while up to four copies of it were skipped, in 25 rounds | 0 |
+| rounds in which `later find` named wrong seconds for HAProxy or FreeUnit | 0 of 21 |
+| planted faults that were noticed, of 29 kinds | 1,338 of 1,338 |
 
 ## Roadmap
 
