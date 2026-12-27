@@ -1,0 +1,29 @@
+name: by-exec
+# For this branch alone: what `later` says of a program run by `vx machine exec`.
+on:
+  push:
+    branches: [wip-by-exec-0122]
+permissions:
+  contents: read
+  actions: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  try:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # The run of prove.yml that built each one's virtax-vmm.
+        include:
+          - {virtax: "0.1.22", from: "52080880613"}
+          - {virtax: "0.1.23", from: "52082036754"}
+    env:
+      VIRTAX_VERSION: ${{ matrix.virtax }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: virtax-vmm, path: /home/runner/out, run-id: "${{ matrix.from }}", github-token: "${{ github.token }}"}
+      - run: chmod +x ~/out/* && bash prove/on-ci by-exec 1 ~/out/virtax-vmm
