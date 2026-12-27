@@ -5,11 +5,9 @@
 <defs><marker id="line" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="#7d8695"/></marker><marker id="new" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="#ffd479"/></marker><marker id="good" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="#7fd18b"/></marker><marker id="bad" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="#ff8a80"/></marker></defs>
 <rect x="0.5" y="0.5" width="959" height="599" rx="10" fill="#101216" stroke="#2c333e"/>
 <rect x="32" y="196" width="232" height="246" rx="8" fill="#14171d" stroke="#4a5362" stroke-width="1"/>
-<text class="s" x="46" y="218" font-size="13" fill="#a3abb8" font-weight="600">virtax-vmm</text>
-<text class="s" x="132.05" y="218" font-size="12" fill="#a3abb8">virtax's own</text>
+<text class="s" x="46" y="218" font-size="13" fill="#a3abb8" font-weight="600">virtax-vmm<tspan dx="10" font-size="12" font-weight="400" fill="#a3abb8">virtax's own</tspan></text>
 <rect x="488" y="196" width="440" height="246" rx="8" fill="#14171d" stroke="#ffd479" stroke-width="1"/>
-<text class="s" x="502" y="218" font-size="13" fill="#ffd479" font-weight="600">virtax-vmm with the six patches</text>
-<text class="s" x="747.75" y="218" font-size="12" fill="#a3abb8">one for each copy</text>
+<text class="s" x="502" y="218" font-size="13" fill="#ffd479" font-weight="600">virtax-vmm with the six patches<tspan dx="10" font-size="12" font-weight="400" fill="#a3abb8">one for each copy</tspan></text>
 <path d="M190 95L250 95" fill="none" stroke="#ffd479" stroke-width="1.5" marker-end="url(#new)"/>
 <path d="M354 95L446 95" fill="none" stroke="#7d8695" stroke-width="1.5" marker-end="url(#line)"/>
 <path d="M608 95L700 95" fill="none" stroke="#7d8695" stroke-width="1.5" marker-end="url(#line)"/>
@@ -21,28 +19,22 @@
 <path d="M815 324L815 350" fill="none" stroke="#ffd479" stroke-width="1.5" marker-end="url(#new)"/>
 <path d="M148 442L148 480" fill="none" stroke="#7d8695" stroke-width="1.5" marker-end="url(#line)"/>
 <path d="M708 442L708 480" fill="none" stroke="#ffd479" stroke-width="1.5" marker-end="url(#new)"/>
-<rect x="203.92" y="72" width="32.16" height="17" rx="2" fill="#101216"/>
 <text class="s" x="220" y="84" font-size="12" fill="#a3abb8" text-anchor="middle">runs</text>
-<rect x="367.05" y="73" width="65.89" height="16" rx="2" fill="#101216"/>
 <text class="m" x="400" y="84" font-size="11" fill="#a3abb8" text-anchor="middle">gRPC 7400</text>
-<rect x="621.05" y="73" width="65.89" height="16" rx="2" fill="#101216"/>
 <text class="m" x="654" y="84" font-size="11" fill="#a3abb8" text-anchor="middle">gRPC 7403</text>
-<rect x="819" y="164" width="77.94" height="17" rx="2" fill="#101216"/>
 <text class="s" x="822" y="176" font-size="12" fill="#a3abb8">unix socket</text>
-<rect x="261.02" y="309" width="47.97" height="16" rx="2" fill="#101216"/>
 <text class="s" x="285" y="320" font-size="11" fill="#a3abb8" text-anchor="middle">capture</text>
-<rect x="448.01" y="366" width="35.98" height="16" rx="2" fill="#101216"/>
 <text class="s" x="466" y="377" font-size="11" fill="#a3abb8" text-anchor="middle">start</text>
 <rect x="32" y="60" width="158" height="70" rx="6" fill="#2b2517" stroke="#ffd479" stroke-width="1.5"/>
 <rect x="250" y="60" width="104" height="70" rx="6" fill="#1b1f27" stroke="#4a5362" stroke-width="1"/>
 <rect x="446" y="60" width="162" height="70" rx="6" fill="#1b1f27" stroke="#4a5362" stroke-width="1"/>
 <rect x="700" y="60" width="228" height="70" rx="6" fill="#1b1f27" stroke="#4a5362" stroke-width="1"/>
 <rect x="48" y="236" width="200" height="190" rx="6" fill="#16271c" stroke="#7fd18b" stroke-width="1.5"/>
-<rect x="306" y="268" width="140" height="142" rx="6" fill="#1b1f27" stroke="#4a5362" stroke-width="1"/>
+<rect x="306" y="306" width="140" height="100" rx="6" fill="#1b1f27" stroke="#4a5362" stroke-width="1"/>
 <rect x="504" y="234" width="194" height="90" rx="6" fill="#2b2517" stroke="#ffd479" stroke-width="1.5"/>
 <rect x="718" y="234" width="194" height="90" rx="6" fill="#2b2517" stroke="#ffd479" stroke-width="1.5"/>
 <rect x="504" y="350" width="408" height="76" rx="6" fill="#16271c" stroke="#7fd18b" stroke-width="1.5"/>
-<rect x="32" y="480" width="896" height="50" rx="6" fill="#101216" stroke="#4a5362" stroke-width="1"/>
+<rect x="32" y="480" width="896" height="50" rx="6" fill="#1b1f27" stroke="#4a5362" stroke-width="1"/>
 <text class="s" x="32" y="40" font-size="16" fill="#e6e6e6" font-weight="600">On your server</text>
 <text class="m" x="44" y="83" font-size="16" fill="#ffd479" font-weight="600">later</text>
 <text class="s" x="44" y="101" font-size="12" fill="#a3abb8">one Python file, no</text>
@@ -63,10 +55,10 @@
 <text class="s" x="60" y="331" font-size="12" fill="#a3abb8">It serves on, today,</text>
 <text class="s" x="60" y="349" font-size="12" fill="#a3abb8">in the same process.</text>
 <text class="s" x="60" y="367" font-size="12" fill="#a3abb8">later never skips it.</text>
-<text class="s" x="318" y="291" font-size="14" fill="#e6e6e6" font-weight="600">A point</text>
-<text class="s" x="318" y="309" font-size="12" fill="#a3abb8">of its memory and</text>
-<text class="s" x="318" y="327" font-size="12" fill="#a3abb8">disk, in virtax's</text>
-<text class="s" x="318" y="345" font-size="12" fill="#a3abb8">storage pool</text>
+<text class="s" x="318" y="329" font-size="14" fill="#e6e6e6" font-weight="600">A point</text>
+<text class="s" x="318" y="347" font-size="12" fill="#a3abb8">of its memory and</text>
+<text class="s" x="318" y="365" font-size="12" fill="#a3abb8">disk, in virtax's</text>
+<text class="s" x="318" y="383" font-size="12" fill="#a3abb8">storage pool</text>
 <text class="s" x="516" y="257" font-size="14" fill="#ffd479" font-weight="600">Takes the order</text>
 <text class="s" x="516" y="275" font-size="12" fill="#a3abb8">The call to “later” ends</text>
 <text class="s" x="516" y="293" font-size="12" fill="#a3abb8">here, and never reaches</text>

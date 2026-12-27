@@ -114,7 +114,7 @@ begin() {
     said=$(limit=60 inside "$off" sh -c "$ask" 2>&1) || code=$?
     object code:="$code" said="$(tail -c 300 <<< "$said")" > "$out/$group-$1-off.json"
     stop "$off"
-    timeout 60 vx machine remove "$off" --disks all > /dev/null
+    away "$off"
     machine "$1" "$disk" --cpus 1 --memory "$memory" --net "eth0=$net" "${words[@]}"
 }
 for name in "${all[@]}"; do

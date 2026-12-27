@@ -43,9 +43,10 @@ EXACTLY = 2 * 3600 * S
 KEPT = 4096
 
 # How many seconds later waits for an answer of vx, the next word of a trip, a
-# point, a fork to run, what should be there at once, and a check whose own time
-# is over. $LATER_LIMITS can give others, as {"point": 900} for a big machine.
-LIMITS = {"answer": 60, "word": 60, "point": 300, "start": 90, "soon": 10, "over": 10}
+# point, a fork to run, what should be there at once, a check whose own time is
+# over, and workers to let go of disks that are removed. $LATER_LIMITS can give
+# others, as {"point": 900} for a big machine.
+LIMITS = {"answer": 60, "word": 60, "point": 300, "start": 90, "soon": 10, "over": 10, "let go": 60}
 
 
 class Refusal(Exception):
@@ -507,12 +508,24 @@ def leftovers(vx, label):
 
 def remove(vx, things):
     """Removes these things, and says of each that stays why it does."""
-    stay = []
+    stay, until = [], None
     for thing in things:
         try:
             if thing.kind == "machine":
                 vx.ask("machine", "stop", thing.id, "--force", "--wait")
-            vx.ask(thing.kind, "remove", thing.id)
+            while True:
+                try:
+                    vx.ask(thing.kind, "remove", thing.id)
+                    break
+                except Refused as no:
+                    # From virtax 0.1.22 on a disk goes only once its worker has let
+                    # go of it, a moment after the machine that had it.
+                    if no.failure.get("failure") != "conflict" or not {"disk", "worker"} <= no.failure.keys():
+                        raise
+                    until = until or time.monotonic() + LIMITS["let go"]
+                    if time.monotonic() > until:
+                        raise
+                time.sleep(0.5)
         except Unproven as why:
             if not isinstance(why, Refused) or why.failure.get("failure") != "missing":
                 stay.append(f"the {thing.kind} {thing.name} ({thing.id}) stays: {why}")

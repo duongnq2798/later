@@ -105,7 +105,7 @@ index 0000000000000000000000000000000000000000..c30e89f1bb29c2ecb83d7e66acbc95da
 +  map<string, uint64> figures = 8;
 +}
 diff --git a/worker/vmm/src/orders.rs b/worker/vmm/src/orders.rs
-index 2af6fcc209d87161886cee6f271be3cdca8abaf3..a36ddba0c17b506994672fe81942f9c48d9e3307 100644
+index 88d7915e87f55e22f0fbac33cfe5e758d6e6dbfc..9cbfe58258d962c31ee26a669da54c75df199261 100644
 --- a/worker/vmm/src/orders.rs
 +++ b/worker/vmm/src/orders.rs
 @@ -6,7 +6,7 @@ use std::time::Duration;
@@ -125,9 +125,9 @@ index 2af6fcc209d87161886cee6f271be3cdca8abaf3..a36ddba0c17b506994672fe81942f9c4
  };
  
  const CONSOLE_BACKLOG: usize = 4096;
-@@ -60,6 +61,9 @@ struct Shared {
+@@ -62,6 +63,9 @@ struct Shared {
      changes: watch::Sender<proto::HoldingAnswer>,
-     out: mpsc::UnboundedSender<Vec<u8>>,
+     out: crate::vm::serial::Output,
      runs: std::sync::atomic::AtomicU64,
 +    /// How many calls ready the machine for a capture or a stop: it is sent
 +    /// on no trip meanwhile.
@@ -135,7 +135,7 @@ index 2af6fcc209d87161886cee6f271be3cdca8abaf3..a36ddba0c17b506994672fe81942f9c4
      telemetry: Option<virtax_program::telemetry::VmmSink>,
  }
  
-@@ -595,6 +599,7 @@ impl Orders {
+@@ -597,6 +601,7 @@ impl Orders {
                  changes,
                  out,
                  runs: std::sync::atomic::AtomicU64::new(0),
@@ -143,7 +143,7 @@ index 2af6fcc209d87161886cee6f271be3cdca8abaf3..a36ddba0c17b506994672fe81942f9c4
                  telemetry,
              }),
              console,
-@@ -902,6 +907,8 @@ impl Shared {
+@@ -907,6 +912,8 @@ impl Shared {
          let Some(vm) = vm else {
              return;
          };
@@ -152,7 +152,7 @@ index 2af6fcc209d87161886cee6f271be3cdca8abaf3..a36ddba0c17b506994672fe81942f9c4
          self.let_go(run, vm);
          let mut holding = lock(&self.holding);
          let Holding::Busy(held) = &mut *holding else {
-@@ -995,6 +1002,86 @@ impl Drop for Ended<'_> {
+@@ -1000,6 +1007,86 @@ impl Drop for Ended<'_> {
      }
  }
  
@@ -239,7 +239,7 @@ index 2af6fcc209d87161886cee6f271be3cdca8abaf3..a36ddba0c17b506994672fe81942f9c4
  type Answers<T> = Pin<Box<dyn Stream<Item = Result<T, Status>> + Send>>;
  
  /// Whether a call failed on its way to init rather than in init.
-@@ -1375,6 +1462,7 @@ impl vmm_server::Vmm for Orders {
+@@ -1381,6 +1468,7 @@ impl vmm_server::Vmm for Orders {
          &self,
          request: Request<proto::StopRequest>,
      ) -> Result<Response<proto::Busy>, Status> {
@@ -247,7 +247,7 @@ index 2af6fcc209d87161886cee6f271be3cdca8abaf3..a36ddba0c17b506994672fe81942f9c4
          let grace = request
              .into_inner()
              .grace
-@@ -1600,8 +1688,19 @@ impl vmm_server::Vmm for Orders {
+@@ -1613,8 +1701,19 @@ impl vmm_server::Vmm for Orders {
              .extensions()
              .get::<virtax_program::telemetry::grpc::ExtractedContext>()
              .map(|cx| cx.0.clone());
@@ -269,7 +269,7 @@ index 2af6fcc209d87161886cee6f271be3cdca8abaf3..a36ddba0c17b506994672fe81942f9c4
              Status::invalid_argument("a call names its method in its first message")
          })?;
          let own = crate::call::on_its_own(&first.method);
-@@ -1988,6 +2087,8 @@ fn no_such_device(name: &str) -> Status {
+@@ -2001,6 +2100,8 @@ fn no_such_device(name: &str) -> Status {
      )
  }
  
@@ -540,10 +540,10 @@ index 0000000000000000000000000000000000000000..433b2614f7789c349030a7267ab2f20f
 +mod tests;
 diff --git a/worker/vmm/src/orders/later/tests.rs b/worker/vmm/src/orders/later/tests.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..e23b85d2dfe33ef739edea5d3ea2713fab2e48e8
+index 0000000000000000000000000000000000000000..548627824c9492d1fbab63c6f08fd15f51ff69f6
 --- /dev/null
 +++ b/worker/vmm/src/orders/later/tests.rs
-@@ -0,0 +1,331 @@
+@@ -0,0 +1,332 @@
 +use std::collections::BTreeMap;
 +
 +use virtax_init_proto::init;
@@ -562,15 +562,19 @@ index 0000000000000000000000000000000000000000..e23b85d2dfe33ef739edea5d3ea2713f
 +const CALLED: &str = "/virtax.init.Init/Call";
 +const IS_TOLD: &str = "/virtax.init.Init/Told";
 +
++/// `bytes` as virtax itself says them to init. What else such a message has
++/// differs by the release, and so it is read here from the bytes alone.
++fn chunk(bytes: &[u8]) -> init::Chunk {
++    let bytes = bytes.into();
++    init::Chunk::decode(Chunk { bytes }.encode_to_vec().as_slice()).unwrap()
++}
++
 +/// What virtax itself says to init to call a guest service.
 +fn asked(service: &str, said: Option<&[u8]>) -> Vec<u8> {
 +    init::CallRequest {
 +        service: service.into(),
 +        method: "/later.Later/Skip".into(),
-+        said: said.map(|bytes| init::Chunk {
-+            bytes: bytes.to_vec(),
-+            ended: false,
-+        }),
++        said: said.map(chunk),
 +    }
 +    .encode_to_vec()
 +}
@@ -687,10 +691,7 @@ index 0000000000000000000000000000000000000000..e23b85d2dfe33ef739edea5d3ea2713f
 +                "",
 +                Some(
 +                    &init::CallRequest {
-+                        said: Some(init::Chunk {
-+                            bytes: said.clone(),
-+                            ended: false,
-+                        }),
++                        said: Some(chunk(&said)),
 +                        ..Default::default()
 +                    }
 +                    .encode_to_vec(),
@@ -922,10 +923,10 @@ index 0efdbf280633a82d08df2e5a0517d008ad309c0b..1cfb48b1c267dc65a9dc6e9b008a93b6
 +    assert_eq!(readying(), 0);
 +}
 diff --git a/worker/vmm/src/vm/mod.rs b/worker/vmm/src/vm/mod.rs
-index 64f7c6698dfd8e96a3f32452873e64e10b8c9b92..bfbd8ec48e374a360289668362e61298b3c6984f 100644
+index 92c1ee821c8be075d2512e580847760ea813dbc4..0b57d47a8455ef22c016e1c259cbad2fb83831b7 100644
 --- a/worker/vmm/src/vm/mod.rs
 +++ b/worker/vmm/src/vm/mod.rs
-@@ -1624,6 +1624,10 @@ impl Vm {
+@@ -1626,6 +1626,10 @@ impl Vm {
          self.processors.throttle(share);
      }
  
@@ -937,10 +938,10 @@ index 64f7c6698dfd8e96a3f32452873e64e10b8c9b92..bfbd8ec48e374a360289668362e61298
      /// link went down meanwhile is joined again; the names of those that
      /// cannot be had back, and the machine stays paused.
 diff --git a/worker/vmm/src/vm/vcpu.rs b/worker/vmm/src/vm/vcpu.rs
-index e4ffcfbb6e7a4944b3b87bb6fbfff7fc85ef0094..49046758c12b62c7de8d43fc7a46e6fa281d7336 100644
+index d1f62fc235ee451beb927075ad4fbdfd2df3ed94..a9371f9987c452852da9a399982e964c6c7c9d4a 100644
 --- a/worker/vmm/src/vm/vcpu.rs
 +++ b/worker/vmm/src/vm/vcpu.rs
-@@ -371,6 +371,10 @@ impl Processors {
+@@ -382,6 +382,10 @@ impl Processors {
          }
      }
  

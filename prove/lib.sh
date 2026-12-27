@@ -161,6 +161,14 @@ inside() {
 # stop MACHINE: at once. One that a fault has ended is stopped already.
 stop() { timeout 40 vx machine stop "$1" --force --wait > /dev/null || true; }
 
+# away MACHINE: removes a stopped one and then its disks. From virtax 0.1.22 on
+# a disk goes only once its worker has let go of it, a moment after its machine.
+away() {
+    local disks disk
+    disks=$(timeout 60 vx machine remove "$1" --json | python3 -c 'import json, sys; print(*json.load(sys.stdin)["left"])')
+    for disk in $disks; do soon 60 "the disk $disk to go" timeout 60 vx disk remove "$disk"; done
+}
+
 # tidy: takes away what this script made, and the leave to plant faults. It
 # goes on whatever fails: it is what runs when something has failed.
 tidy() {
@@ -382,6 +390,7 @@ name = "ctl-0"
 
 [[worker]]
 name = "worker-0"
+scratch = "/var/lib/virtax/storage/scratch"
 
 [worker.storage.pools.local]
 file = "/var/lib/virtax/pool.img"
@@ -403,7 +412,9 @@ T
     # every disk's writes back below that: a machine then waits for its first
     # write for ever. Where there is less, as on a runner of GitHub's, it gets
     # a file system of its own, of 64 GiB by its own account, whose file takes
-    # up only what is written to it. A restart of the host unmounts it.
+    # up only what is written to it. A restart of the host unmounts it. From
+    # 0.1.22 on the worker waits likewise where it makes disks from images, and
+    # so its scratch is there too.
     local storage=/var/lib/virtax/storage room=/var/lib/virtax-room.img
     sudo mkdir -p "$storage"
     if ! mountpoint -q "$storage" && [ "$(free_at "$storage")" -lt $enough ]; then

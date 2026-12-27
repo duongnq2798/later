@@ -126,16 +126,27 @@ print(sum(one["size"] - one.get("used", 0) for one in pool["volumes"]), pool.get
 }
 
 its_disk() {
-    local size keeps needs=$room
+    local size keeps scratch place places needs=$room
     if [ -n "$has" ]; then
         storage=$(sudo cat /etc/virtax/storage.toml 2> /dev/null |
             python3 -c 'import sys, tomllib; print(tomllib.load(sys.stdin.buffer)["local"])' 2> /dev/null) &&
             sudo test -d "$storage" || refuse "/etc/virtax/storage.toml does not say where virtax has its disks here"
+        places=("$storage")
+        # Where a worker makes disks from images, which counts from 0.1.22 on.
+        # It is not there before the first one.
+        if [ "$(printf '%s\n' 0.1.22 "$has" | sort -V | head -n 1)" = 0.1.22 ]; then
+            scratch=$(sudo cat /etc/virtax/worker.env 2> /dev/null | sed -n 's/.*--scratch \([^ "]*\).*/\1/p') || true
+            scratch=${scratch:-/var/lib/virtax/worker/scratch}
+            until [ "$scratch" = / ] || sudo test -d "$scratch"; do scratch=$(dirname "$scratch"); done
+            places+=("$scratch")
+        fi
         # virtax writes to no disk when its file system has less free than this.
-        size=$(sudo df -B1 --output=size "$storage" | tail -1 | tr -d ' ')
-        keeps=$((size / 50 > 20 << 30 ? size / 50 : 20 << 30))
-        [ "$(free_at "$storage")" -ge $((keeps + room)) ] ||
-            refuse "$storage has $(gib "$(free_at "$storage")") free, and ./try needs $(gib $room) above the $(gib $keeps) that virtax keeps free"
+        for place in "${places[@]}"; do
+            size=$(sudo df -B1 --output=size "$place" | tail -1 | tr -d ' ')
+            keeps=$((size / 50 > 20 << 30 ? size / 50 : 20 << 30))
+            [ "$(free_at "$place")" -ge $((keeps + room)) ] ||
+                refuse "$place has $(gib "$(free_at "$place")") free, and ./try needs $(gib $room) above the $(gib $keeps) that virtax keeps free"
+        done
     else
         needs=$((room + virtax_room))
     fi

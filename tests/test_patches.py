@@ -129,10 +129,15 @@ class Doubles(unittest.TestCase):
         def changes(patch):
             lines = patch.read_text(encoding="utf-8").splitlines()
             return [line for line in lines if line[:1] in ("+", "-") and line[:4] not in ("+++ ", "--- ")]
-        for number in ("0003", "0004"):
+        # But for what a pause has said since 0.1.22, which may not go unheard.
+        heard = {
+            "+use crate::vm::vcpu::{Buses, Gate, Processors};": "+use crate::vm::vcpu::{Buses, Gate, Paused, Processors};",
+            "+    machine.processors.pause();": "+    assert_eq!(machine.processors.pause(), Paused::Whole);",
+        }
+        for number in ("0001", "0003", "0004"):
             with self.subTest(number):
                 [first] = (HERE / "patches").glob(f"{number}-*.patch")
-                self.assertEqual(changes(HERE / "patches/0.1.22" / first.name), changes(first))
+                self.assertEqual(changes(HERE / "patches/0.1.22" / first.name), [heard.get(line, line) for line in changes(first)])
 
 
 if __name__ == "__main__":

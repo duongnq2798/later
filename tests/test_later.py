@@ -1195,6 +1195,23 @@ class Removes(Case):
         self.assertIn(f"the disk {disk['name']} ({disk['id']}) stays: a machine has the disk as a block\n", ran.err)
         self.assertEqual(sum(one["name"].startswith("later-") for one in self.there()["disks"].values()), 1)
 
+    def test_a_disk_that_its_worker_has_not_let_go_of_yet(self):
+        """From virtax 0.1.22 on that is refused for a moment after its machine went (cli/src/failure.rs:329)."""
+        held = {"failure": "conflict", "reason": "a worker has not let the disk go yet", "disk": "dsk_1", "worker": "worker-0"}
+        self.assertEqual(self.fork(ask=None).code, 0)
+        self.play(commands=[{"words": "disk remove *", "times": 2, "refuse": held}])
+        ran = self.later("rm", "web")
+        self.assertEqual((ran.code, ran.out, ran.err), (0, "removed 4 things that later made from web\n", ""), ran)
+        self.assertNothingLeft()
+        # One that is never let go of is not waited for without end.
+        self.cluster.unlink()
+        self.play()
+        self.assertEqual(self.fork(ask=None).code, 0)
+        self.play(commands=[{"words": "disk remove *", "refuse": held}])
+        ran = self.later("rm", "web", limits={"let go": 0.5})
+        self.assertEqual(ran.code, 3, ran)
+        self.assertRegex(ran.err, r"^the disk later-\S+ \(dsk_\w+\) stays: a worker has not let the disk go yet\n$")
+
     def test_a_machine_that_is_gone_itself(self):
         self.assertEqual(self.fork(ask=None).code, 0)
         cluster = self.there()

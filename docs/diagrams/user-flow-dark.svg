@@ -7,13 +7,12 @@
 <path d="M868 238L892 238L892 246L916 298H292L868 246z" fill="#3a3018" opacity="0.75"/>
 <path d="M799 344L838 344L838 352L916 404H292L799 352z" fill="#3a3018" opacity="0.75"/>
 <path d="M710.54 450L724.54 450L724.54 458L916 510H292L710.54 458z" fill="#3a3018" opacity="0.75"/>
-<path d="M617.93 524H797.07" fill="none" stroke="#ffd479" stroke-width="5"/>
 <path d="M292 206H916" fill="none" stroke="#7d8695" stroke-width="1.5"/>
 <path d="M292 312H916" fill="none" stroke="#7d8695" stroke-width="1.5"/>
 <path d="M292 418H916" fill="none" stroke="#7d8695" stroke-width="1.5"/>
 <path d="M292 524H916" fill="none" stroke="#7d8695" stroke-width="1.5"/>
 <path d="M460 116L580 116" fill="none" stroke="#ffd479" stroke-width="1.5" marker-end="url(#new)"/>
-<rect x="494.11" y="94" width="51.78" height="17" rx="2" fill="#101216"/>
+<path d="M617.93 524H797.07" fill="none" stroke="#ffd479" stroke-width="5"/>
 <text class="s" x="520" y="106" font-size="12" fill="#ffd479" text-anchor="middle">capture</text>
 <rect x="32" y="28" width="896" height="40" rx="6" fill="#1b1f27" stroke="#4a5362" stroke-width="1"/>
 <rect x="292" y="90" width="168" height="52" rx="6" fill="#16271c" stroke="#7fd18b" stroke-width="1.5"/>
@@ -62,8 +61,8 @@
 <path d="M889.9 203.9L894.1 208.1M894.1 203.9L889.9 208.1" stroke="#101216" stroke-width="1.6" fill="none"/>
 <text class="m" x="292" y="231" font-size="12" fill="#a3abb8">now</text>
 <text class="m" x="580" y="231" font-size="12" fill="#a3abb8" text-anchor="middle">+12d</text>
-<text class="m" x="853.6" y="231" font-size="12" fill="#7fd18b" text-anchor="end">+24d</text>
-<text class="m" x="892" y="231" font-size="12" fill="#ff8a80" text-anchor="middle">+25d</text>
+<text class="m" x="872.8" y="231" font-size="12" fill="#7fd18b" text-anchor="end">+24d</text>
+<text class="m" x="887.2" y="231" font-size="12" fill="#ff8a80">+25d</text>
 <circle cx="44" cy="307" r="13" fill="#3a3018" stroke="#101216" stroke-width="1.5"/>
 <text class="s" x="44" y="312" font-size="14" fill="#ffd479" font-weight="600" text-anchor="middle">3</text>
 <text class="s" x="68" y="312" font-size="15" fill="#e6e6e6" font-weight="600">Halve the failing day</text>
@@ -76,9 +75,9 @@
 <circle cx="799" cy="312" r="5" fill="#7fd18b" stroke="#101216" stroke-width="1.5"/>
 <text class="m" x="292" y="337" font-size="12" fill="#a3abb8">+24d</text>
 <text class="m" x="604" y="337" font-size="12" fill="#7fd18b" text-anchor="middle">12h</text>
-<text class="m" x="760" y="337" font-size="12" fill="#7fd18b" text-anchor="end">18h</text>
+<text class="m" x="760" y="337" font-size="12" fill="#7fd18b" text-anchor="middle">18h</text>
 <text class="m" x="799" y="337" font-size="12" fill="#7fd18b" text-anchor="middle">19h30</text>
-<text class="m" x="846.67" y="337" font-size="12" fill="#ff8a80">21h</text>
+<text class="m" x="838" y="337" font-size="12" fill="#ff8a80" text-anchor="middle">21h</text>
 <text class="m" x="916" y="337" font-size="12" fill="#a3abb8" text-anchor="end">+25d</text>
 <circle cx="44" cy="413" r="13" fill="#3a3018" stroke="#101216" stroke-width="1.5"/>
 <text class="s" x="44" y="418" font-size="14" fill="#ffd479" font-weight="600" text-anchor="middle">4</text>
@@ -111,7 +110,7 @@
 <text class="m" x="610.93" y="549" font-size="12" fill="#7fd18b" text-anchor="middle">24.6s</text>
 <text class="m" x="805.07" y="549" font-size="12" fill="#ff8a80" text-anchor="middle">27.4s</text>
 <text class="m" x="48" y="614" font-size="14" fill="#ffd479" font-weight="600">The check begins to fail between +24d20h31m24.6s and +24d20h31m27.4s, in 3 of 3 tries</text>
-<text class="s" x="48" y="638" font-size="13" fill="#a3abb8">Exit code 1, after 3 min 29 s. The point from 12 s before the fault is kept, with the commands that</text>
+<text class="s" x="48" y="638" font-size="13" fill="#a3abb8">Exit code 1, after 3 min 29 s. The point from 12 s before the last pass is kept, with the commands that</text>
 <text class="s" x="48" y="658" font-size="13" fill="#a3abb8">make a machine from it, so that you can look at the fault as often as you like.</text>
 <path d="M32 702H928" fill="none" stroke="#2c333e" stroke-width="1"/>
 <circle cx="40" cy="722" r="5" fill="#7fd18b" stroke="#101216" stroke-width="1.5"/>

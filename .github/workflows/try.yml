@@ -37,7 +37,8 @@ jobs:
           grep '^sudo asks for a password here: run sudo -v, and then ./try again$' said
           grep '^there is no virtax worker on this server' said
           grep "^sudo asks for a password here, and virtax's installer, .* give asked NOPASSWD in /etc/sudoers.d first$" said
-      - run: ls tests/test_*.py | xargs -P 4 -n 1 python3 -m unittest
+      # As the README has it: all of them in one process.
+      - run: python3 -m unittest discover -s tests
 
   # Those that ./try has a virtax-vmm for.
   releases:
@@ -61,8 +62,6 @@ jobs:
       matrix:
         virtax: ${{ fromJSON(needs.releases.outputs.locked) }}
     env:
-      # ./try fetches the release with it while the repository is private.
-      GH_TOKEN: ${{ github.token }}
       # Where ./try --install leaves vx, for the scripts of prove/ that look on.
       LAB: /home/runner/later-virtax
       VIRTAX_VERSION: ${{ matrix.virtax }}
@@ -136,6 +135,22 @@ jobs:
           # Their last one goes off within a second of 2^31 ms after Node began, and the check bears 5 s without.
           assert told["passed_at"]["uptime_s"] < 2147483.648 + 10 and told["failed_at"]["uptime_s"] > 2147483.648 + 4'
           ./later rm node-10.8.0
+      # Taken out of the README, so that it cannot name one that does not work.
+      - name: The commands of the README do what it says, on the newest release
+        run: |
+          [ "$VIRTAX_VERSION" = "$(basename -s .lock vmm/*.lock | sort -V | tail -1)" ] || exit 0
+          . ~/later-virtax/env
+          sed -n '/^```sh$/,/^```$/{/^\.\/later /p}' README.md > commands
+          cat commands
+          [ "$(cut -d' ' -f2,3 commands | paste -sd,)" = "find node-10.8.0,find MACHINE,fork MACHINE,rm MACHINE" ]
+          said() { local code=0; bash -c "$1" || code=$?; echo "ended with $code"; [ $code = "$2" ]; }
+          of() { sed -n "$1p" commands | sed "s/MACHINE/$2/"; }
+          said "$(of 1 -)" 1
+          said "$(of 4 node-10.8.0)" 0
+          for line in 2 3; do said "$(of $line node-10.9.0)" 0; done
+          said "$(of 4 node-10.9.0)" 0
+          prove/examples haproxy | tee example
+          grep "^The check begins to fail between +24d20h31m.* in 3 of 3 tries:$" example
       # A machine, a fork of it, and what was made from a machine of ./try's and
       # so has its labels. All of them run on the patched virtax-vmm.
       - name: Somebody uses the server meanwhile
@@ -265,7 +280,6 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     env:
-      GH_TOKEN: ${{ github.token }}
       LAB: /home/runner/later-virtax
       NEWER: ${{ inputs.newer }}
     steps:
