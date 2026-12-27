@@ -381,6 +381,7 @@ class Refusals(Server):
                 self.changed.unlink(missing_ok=True)
                 self.refused(says.format("/var/lib/virtax/worker/scratch"), HAS=release, **few)
         self.refused(says.format("/data/made"), HAS="0.1.22", WORKER_ARGS=" --scratch /data/made", SCRATCH="/data/made", **few)
+        self.refused(says.format("/data/made"), HAS="0.1.22", WORKER_ARGS=" --scratch=/data/made", SCRATCH="/data/made", **few)
         # It is made with the first disk: until then the folder counts that it will be in.
         self.refused(says.format("/data"), HAS="0.1.22", WORKER_ARGS=" --scratch /data/a/b", SCRATCH="/data", **few)
 

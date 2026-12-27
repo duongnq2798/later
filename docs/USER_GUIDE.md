@@ -207,8 +207,8 @@ there, slowly.
   for new disks, every write waits, in every machine. So `later` looks before each point, and stops where the room may
   not do. Before 0.1.21 virtax keeps 64 MiB for each point even if nothing was written
   ([virtax#1936](https://github.com/boxd-sh/virtax/issues/1936)). Not even `later rm` can remove a machine that waits so,
-  until there is room ([virtax#1992](https://github.com/boxd-sh/virtax/issues/1992)). virtax 0.1.20 was to mend that, and
-  its reporter still met it there and on 0.1.21.
+  until there is room ([virtax#1992](https://github.com/boxd-sh/virtax/issues/1992)). virtax 0.1.20 was to mend that;
+  its reporter still met it there and on 0.1.21, and another user on 0.1.22.
 - **One worker, x86-64, virtax's own guest kernel**, and no `put_away`. Machines of 2 and 4 processors were tried less
   than those of 1, as [results](../results/README.md) shows, and of more not at all.
 

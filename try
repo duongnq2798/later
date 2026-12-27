@@ -135,7 +135,7 @@ its_disk() {
         # Where a worker makes disks from images, which counts from 0.1.22 on.
         # It is not there before the first one.
         if [ "$(printf '%s\n' 0.1.22 "$has" | sort -V | head -n 1)" = 0.1.22 ]; then
-            scratch=$(sudo cat /etc/virtax/worker.env 2> /dev/null | sed -n 's/.*--scratch \([^ "]*\).*/\1/p') || true
+            scratch=$(sudo cat /etc/virtax/worker.env 2> /dev/null | sed -n "s/.*--scratch[= ]\([^ \"']*\).*/\1/p") || true
             scratch=${scratch:-/var/lib/virtax/worker/scratch}
             until [ "$scratch" = / ] || sudo test -d "$scratch"; do scratch=$(dirname "$scratch"); done
             places+=("$scratch")

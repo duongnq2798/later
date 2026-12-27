@@ -58,6 +58,9 @@ apply)
 export)
     on=$(git -C "$here/.virtax" describe --tags --abbrev=0)
     [ "$on" = "$base" ] || { echo "what is checked out in .virtax is on $on, and not on $base" >&2; exit 2; }
+    # Those of another release would else be written over those for the first ones.
+    [ "$home" != "$here/patches" ] || ! fitting | grep "^$here/patches/[^/]*/" > /dev/null ||
+        { echo "$base takes patches of an earlier release's folder: export those for that release" >&2; exit 2; }
     again=$(mktemp -d)
     trap 'rm -rf "$again"' EXIT
     written "$here/.virtax" "$again"

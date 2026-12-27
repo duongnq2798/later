@@ -92,6 +92,20 @@ class Patches(unittest.TestCase):
                 self.assertEqual(done.returncode, 0, done.stderr)
                 self.assertEqual({path: path.read_text() for path in (self.root / "patches").rglob("*.patch")}, files)
 
+    def test_export_for_a_release_that_takes_another_ones_folder_changes_nothing(self):
+        """Else its patches would stand in the place of those for the first releases."""
+        self.git("checkout", "-q", "v0.1.22")
+        self.git("commit", "-q", "--allow-empty", "-m", "0.1.23")
+        self.git("tag", "v0.1.23")
+        self.commit("first", "a", "a\n")
+        self.commit("second", "text", "1\n2\n3\nours\n")
+        self.tree.rename(self.root / ".virtax")
+        files = {path: path.read_text() for path in (self.root / "patches").rglob("*.patch")}
+        done = self.tool("0.1.23", "export")
+        self.assertEqual((done.returncode, done.stdout), (2, ""), done.stderr)
+        self.assertIn("takes patches of an earlier release's folder", done.stderr)
+        self.assertEqual({path: path.read_text() for path in (self.root / "patches").rglob("*.patch")}, files)
+
     def test_each_release_is_patched_and_writes_the_same_again(self):
         for version, text in (("0.1.17", "one\ntwo\nthree\nours\n"), ("0.1.22", "1\n2\n3\nours\n")):
             with self.subTest(version):
