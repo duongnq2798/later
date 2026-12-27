@@ -147,7 +147,7 @@ if [ -n "$made" ]; then
     if soon 90 "its fault" fails; then failed_after=$((SECONDS - from)); fi
     echo "the check ended with $at_first at first, and failed after $failed_after s"
     stop "$made"
-    timeout 60 vx machine remove "$made" --disks all > /dev/null
+    away "$made"
 fi
 for word in "${typed[@]}"; do
     [[ $word != NETWORK=* ]] || timeout 60 vx network remove "${word#*=}" > /dev/null

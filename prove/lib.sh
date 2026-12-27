@@ -161,6 +161,14 @@ inside() {
 # stop MACHINE: at once. One that a fault has ended is stopped already.
 stop() { timeout 40 vx machine stop "$1" --force --wait > /dev/null || true; }
 
+# away MACHINE: removes a stopped one and then its disks. From virtax 0.1.22 on
+# a disk goes only once its worker has let go of it, a moment after its machine.
+away() {
+    local disks disk
+    disks=$(timeout 60 vx machine remove "$1" --json | python3 -c 'import json, sys; print(*json.load(sys.stdin)["left"])')
+    for disk in $disks; do soon 60 "the disk $disk to go" timeout 60 vx disk remove "$disk"; done
+}
+
 # tidy: takes away what this script made, and the leave to plant faults. It
 # goes on whatever fails: it is what runs when something has failed.
 tidy() {

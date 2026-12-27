@@ -93,7 +93,7 @@ state() {
 
 put_away() {
     stop "$1"
-    vx machine remove "$1" --disks all > /dev/null
+    away "$1"
 }
 
 guest= mine= theirs=
