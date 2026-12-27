@@ -540,10 +540,10 @@ index 0000000000000000000000000000000000000000..433b2614f7789c349030a7267ab2f20f
 +mod tests;
 diff --git a/worker/vmm/src/orders/later/tests.rs b/worker/vmm/src/orders/later/tests.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..e23b85d2dfe33ef739edea5d3ea2713fab2e48e8
+index 0000000000000000000000000000000000000000..548627824c9492d1fbab63c6f08fd15f51ff69f6
 --- /dev/null
 +++ b/worker/vmm/src/orders/later/tests.rs
-@@ -0,0 +1,331 @@
+@@ -0,0 +1,332 @@
 +use std::collections::BTreeMap;
 +
 +use virtax_init_proto::init;
@@ -562,15 +562,19 @@ index 0000000000000000000000000000000000000000..e23b85d2dfe33ef739edea5d3ea2713f
 +const CALLED: &str = "/virtax.init.Init/Call";
 +const IS_TOLD: &str = "/virtax.init.Init/Told";
 +
++/// `bytes` as virtax itself says them to init. What else such a message has
++/// differs by the release, and so it is read here from the bytes alone.
++fn chunk(bytes: &[u8]) -> init::Chunk {
++    let bytes = bytes.into();
++    init::Chunk::decode(Chunk { bytes }.encode_to_vec().as_slice()).unwrap()
++}
++
 +/// What virtax itself says to init to call a guest service.
 +fn asked(service: &str, said: Option<&[u8]>) -> Vec<u8> {
 +    init::CallRequest {
 +        service: service.into(),
 +        method: "/later.Later/Skip".into(),
-+        said: said.map(|bytes| init::Chunk {
-+            bytes: bytes.to_vec(),
-+            ended: false,
-+        }),
++        said: said.map(chunk),
 +    }
 +    .encode_to_vec()
 +}
@@ -687,10 +691,7 @@ index 0000000000000000000000000000000000000000..e23b85d2dfe33ef739edea5d3ea2713f
 +                "",
 +                Some(
 +                    &init::CallRequest {
-+                        said: Some(init::Chunk {
-+                            bytes: said.clone(),
-+                            ended: false,
-+                        }),
++                        said: Some(chunk(&said)),
 +                        ..Default::default()
 +                    }
 +                    .encode_to_vec(),
