@@ -5,6 +5,7 @@
 ```sh
 python3 -m unittest discover -s tests   # all tests; no KVM, no virtax, no packages
 tools/table --check                     # results/README.md says what the rows in results/ say
+tools/summary --check                   # and so does results/summary.json, for a picture and for the page of the film
 tools/draw --check                      # the pictures in docs/diagrams are what tools/draw draws
 ```
 
@@ -59,7 +60,7 @@ Everything else is started by hand:
 3. Name its runs in `RUNS` of [prove/judge.py](../prove/judge.py), give it a function there that `verdict` knows, with a test,
    and limits in [prove/bars.json](../prove/bars.json). [tools/table](../tools/table) says in words what had to hold.
 4. Run it by the workflow `prove`. Put the file of rows that it leaves into [results/](../results) whole, also if a round
-   failed, and run `tools/table`.
+   failed, run `tools/table` and `tools/summary`, and then `tools/draw`.
 
 `later` never plants a fault. [prove/order.py](../prove/order.py) does, with code of its own for the protocol, so that the two
 check each other.
@@ -67,7 +68,7 @@ check each other.
 ## Change a picture
 
 [tools/draw](../tools/draw) draws every picture in [docs/diagrams](diagrams), once for a light and once for a dark page, with
-Python's standard library. Edit the picture's function, run `tools/draw`, and look at both files. It stops when a word does not
+Python's standard library. The figures of `fifty-days` come from `results/summary.json`. Edit the picture's function, run `tools/draw`, and look at both files. It stops when a word does not
 fit its box.
 
 ## Style

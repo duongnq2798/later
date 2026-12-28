@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Draws the pictures of README.md and docs/, each once for a light and once for a
-dark page, into docs/diagrams/. What a picture says stands in this file and nowhere else.
+dark page, into docs/diagrams/. What a picture says stands in this file and nowhere else,
+but for the figures of fifty_days: those are in results/summary.json, by tools/summary.
 
     tools/draw          writes them
     tools/draw --check  only looks, and fails when another picture lies there
@@ -10,6 +11,7 @@ system, as on the rest of the page, so each word is held against the room that i
 has in a wide one: a picture whose words might not fit is not drawn.
 """
 
+import json
 import pathlib
 import sys
 from xml.sax.saxutils import escape, quoteattr
@@ -555,7 +557,57 @@ def deployment():
     return p
 
 
-PICTURES = [banner, user_flow, hop, system_architecture, sequence, component_architecture, data_flow, deployment]
+def fifty_days():
+    said = json.loads((ROOT / "results" / "summary.json").read_text(encoding="utf-8"))
+    ends, services, ahead = said["ends"], said["services"], said["ahead_days"]
+    spoken = lambda s: f"{s // 60} min {s % 60:02} s"
+    rounds = [len(one["took_s"]) for one in ends + services]
+    high = 142 + 42 * len(ends) + 19 * len(services) + 76
+    p = Picture("fifty-days", high, f"{ahead} days ahead, in minutes",
+                "A line for each program over an axis of " + f"{ahead} days. "
+                + " ".join(f"{one['name']} {one['needs']} begins to fail on day {one['begins_s'] / DAY:.1f}; found in {spoken(one['median_s'])}."
+                           for one in ends)
+                + f" {len(services)} stock services are at work on day {ahead}: "
+                + ", ".join(f"{one['name']} after {spoken(one['median_s'])}" for one in services) + ".")
+    p.text(32, 44, f"{ahead} days ahead, in minutes", 22, "bold", "ink")
+    p.text(32, 68, f"{len(services)} stock services got there and did their work. Three published images fail on the way.", 13, "sans", "dim")
+    x = lambda days: 236 + days * 10.6
+    end, top = high - 76, 112
+    for days in range(0, ahead + 1, 10):
+        p.shape(f"M{n(x(days))} {top - 8}V{end}", stroke="frame")
+        p.text(x(days), top - 16, "today" if not days else f"day {days}", 12, "sans", "dim", "middle")
+    p.text(928, top - 16, "it took", 12, "bold", "new", "end")
+    y = top + 20
+    for one in ends:
+        fails, over = one["begins_s"] / DAY, one["stops_s"]
+        whole = int(one["begins_s"])
+        at = f"day {fails:.1f}" if over else f"after {whole // DAY} d {whole % DAY // 3600} h {whole % 3600 // 60} min"
+        p.text(32, y, one["name"], 13, "bold", "ink")
+        p.text(32, y + 15, one["needs"], 11.5, "sans", "dim", room=x(0) - 40)
+        p.shape(f"M{n(x(0))} {y}H{n(x(fails))}", stroke="new", layer="lines", thick=2)
+        if over:
+            p.shape(f"M{n(x(fails))} {y}H{n(x(over / DAY))}", stroke="bad", layer="lines", thick=2, dash="3,3")
+        p.cross(x(fails), y, 7, "bad")
+        words = f"fails {'from ' if over else ''}{at}"
+        p.rect(x(fails) - 14 - width(words, 12, "bold"), y - 18, width(words, 12, "bold"), 14, "paper", layer="zones", round=0)
+        p.text(x(fails) - 14, y - 7, words, 12, "bold", "bad", "end")
+        p.text(928, y, spoken(one["median_s"]), 13, "mono", "ink", "end")
+        p.text(928, y + 15, f"named to within {one['wide_s']} s", 11.5, "sans", "dim", "end")
+        y += 42
+    y += 6
+    for one in services:
+        p.text(32, y + 4, one["name"], 13, "sans", "ink")
+        p.shape(f"M{n(x(0))} {y}H{n(x(ahead))}", stroke="good", layer="lines", thick=1.5)
+        p.dot(x(ahead), y, 4.5, "good")
+        p.text(928, y + 4, spoken(one["median_s"]), 13, "mono", "ink", "end")
+        y += 19
+    p.text(32, high - 54, f"Medians of {min(rounds)} to {max(rounds)} rounds each, on virtax {said['releases'][0]['virtax']} to"
+           f" {said['releases'][-1]['virtax']}.", 12, "sans", "dim")
+    p.legend(("good", "at work on day 50"), ("bad", "begins to fail"))
+    return p
+
+
+PICTURES = [banner, fifty_days, user_flow, hop, system_architecture, sequence, component_architecture, data_flow, deployment]
 
 
 def main(words):

@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Writes results/summary.json: what the rows in results/ come to, for the picture
+that tools/draw makes of them and for the charts of the page of the film.
+
+    tools/summary          writes it
+    tools/summary --check  only looks, and fails when it says something else
+
+Which rows count, and when a planted fault was noticed, tools/table decides. Only
+rounds that left figures are in it. Of a service it has how long each round took.
+"""
+
+import importlib.machinery
+import importlib.util
+import json
+import math
+import pathlib
+import statistics
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+loader = importlib.machinery.SourceFileLoader("table", str(ROOT / "tools" / "table"))
+table = importlib.util.module_from_spec(importlib.util.spec_from_loader("table", loader))
+loader.exec_module(table)
+judge = table.judge
+
+# What reads the file looks at this first: another form has another number.
+FORMAT = 1
+AHEAD = 50
+# The services of stock-data, stock-web and stock-apps that are to get there.
+SERVICES = {
+    "nginx": "nginx 1", "httpd": "Apache httpd 2", "haproxy": "HAProxy, no limit", "caddy": "Caddy 2", "traefik": "Traefik 3",
+    "registry": "registry 3", "node": "Node 24", "redis": "Redis 8", "valkey": "Valkey 9", "postgres": "Postgres 18",
+    "mariadb": "MariaDB 12", "mongo": "MongoDB 8", "rabbitmq": "RabbitMQ 4", "nats": "NATS 2", "memcached": "memcached 1",
+    "consul": "Consul 2.1", "prometheus": "Prometheus 3", "gitea": "Gitea 28", "vault": "Vault 2.2",
+}
+# The faults of published images: group, run, name, what it takes, and from when to
+# when it shows, in seconds. HAProxy's counts from its last visitors, the others from
+# the start of the machine. docs/FINDINGS.md says why each comes when it does.
+SIGNED, UNSIGNED, WEEK = 2**31 / 1000, 2**32 / 1000, 7 * 86400
+ENDS = [
+    ("find", "node-10.8.0", "Node 10.8.0", "its timers stop", SIGNED, None),
+    ("real", "haproxy", "HAProxy 3.5.1", "with rate-limit sessions", SIGNED + 1, None),
+    ("real", "freeunit", "FreeUnit 1.37.3", "with an idle_timeout of a week", UNSIGNED - WEEK, UNSIGNED),
+]
+
+
+def summed(rows, vmms, bars):
+    """What the file is to say of these rows."""
+    counted = [row for row in rows if row["pass"] is not None and table.counts(row, vmms) and row["figures"]]
+    # The oldest rows do not say their release, but the lock of their vmm does.
+    release = lambda row: row.get("virtax") or vmms[row["vmm"]]
+    runs = {}
+    for row in sorted(counted, key=lambda row: row["at"], reverse=True):
+        run = runs.setdefault(row["run"], {"url": row["run"], "at": row["at"], "virtax": set(), "groups": set(), "rounds": 0, "right": 0})
+        run["virtax"].add(release(row))
+        run["groups"].add(row["group"])
+        run["rounds"] += 1
+        run["right"] += row["pass"]
+    at = {url: place for place, url in enumerate(runs)}
+
+    releases = {name: {"virtax": name, "vmm": vmm, "rounds": 0, "try": 0, "try_right": 0, "planted": 0, "noticed": 0}
+                for vmm, name in vmms.items()}
+    faults = {}
+    for row in counted:
+        mine = releases[release(row)]
+        mine["rounds"] += 1
+        if row["group"] == "try":
+            mine["try"] += 1
+            mine["try_right"] += row["pass"]
+        for name in table.runs_of(row):
+            group = table.judged_with(row["group"], name, bars)
+            if (group, name) not in table.FAULTS or name not in row["figures"]:
+                continue
+            seen = table.caught(row, name, judge.signs(group, bars).get(name, {}))
+            mine["planted"] += 1
+            mine["noticed"] += seen
+            fault = faults.setdefault((group, name), {"group": group, "spoilt": table.FAULTS[group, name], "noticed": [], "missed": []})
+            fault["noticed" if seen else "missed"].append(at[row["run"]])
+
+    services = []
+    for name, label in SERVICES.items():
+        there = [row["figures"][name] for row in counted if row["group"].startswith("stock-") and name in row["figures"]]
+        took = sorted(round(saw["took_s"]) for saw in there if saw.get("uptime_days", 0) >= AHEAD)
+        if took:
+            services.append({"name": label, "median_s": round(statistics.median(took)), "took_s": took})
+    ends = []
+    for group, name, label, needs, begins, stops in ENDS:
+        saws = [row["figures"][name] for row in counted if row["group"] == group and name in row["figures"]]
+        if saws:
+            # What is made of this file says that it always named them, and has to say another thing then.
+            if not all(saw.get("outside_s") == 0 and "wide_s" in saw for saw in saws):
+                sys.exit(f"in a round that counts `later find` did not name the seconds in which {label} begins to fail")
+            took = sorted(round(saw["took_s"]) for saw in saws)
+            ends.append({"name": label, "needs": needs, "begins_s": round(begins, 1), "stops_s": stops and round(stops, 1),
+                         "median_s": round(statistics.median(took)), "took_s": took,
+                         "wide_s": math.ceil(max(saw["wide_s"] for saw in saws) * 100 - 1e-6) / 100})
+    return {
+        "format": FORMAT,
+        "newest": max(row["at"] for row in counted) if counted else None,
+        "rounds": len(counted),
+        "planted": sum(one["planted"] for one in releases.values()),
+        "noticed": sum(one["noticed"] for one in releases.values()),
+        "ahead_days": AHEAD,
+        "ends": ends,
+        "services": sorted(services, key=lambda one: (one["median_s"], one["name"])),
+        "releases": sorted(releases.values(), key=lambda one: [int(part) for part in one["virtax"].split(".")]),
+        "faults": [faults[fault] | {"noticed": sorted(faults[fault]["noticed"]), "missed": sorted(faults[fault]["missed"])}
+                   for fault in table.FAULTS if fault in faults],
+        "runs": [run | {"virtax": sorted(run["virtax"], key=lambda name: [int(part) for part in name.split(".")]),
+                        "groups": sorted(run["groups"])} for run in runs.values()],
+    }
+
+
+def text(said):
+    """JSON with a line for each entry, so that a change can be read."""
+    lines = []
+    for key, value in said.items():
+        if isinstance(value, list):
+            inner = ",\n".join("  " + json.dumps(one, ensure_ascii=False) for one in value)
+            value = f"[\n{inner}\n ]" if value else "[]"
+        else:
+            value = json.dumps(value, ensure_ascii=False)
+        lines.append(f" {json.dumps(key)}: {value}")
+    return "{\n" + ",\n".join(lines) + "\n}\n"
+
+
+def main(words, root=ROOT):
+    if words not in ([], ["--check"]):
+        sys.exit("\n".join(__doc__.splitlines()[3:5]))
+    bars = json.loads((ROOT / "prove" / "bars.json").read_text(encoding="utf-8"))
+    right = text(summed(table.rows_in(root / "results"), table.locked(root), bars))
+    path = root / "results" / "summary.json"
+    if not words:
+        path.write_text(right, encoding="utf-8", newline="\n")
+    elif not path.is_file() or path.read_text(encoding="utf-8") != right:
+        sys.exit("results/summary.json does not say what the rows beside it do: tools/summary writes it anew")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

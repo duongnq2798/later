@@ -3,7 +3,8 @@
 Each file beside this one has the rows of one run at GitHub, a row for each round of each group, as the run gave them.
 Rounds that failed are kept too. Eight of the rounds that count were not right, one for how it was measured, two as
 virtax's pool was full, one as a disk did not answer for 10 s and four as the build before them had failed: more on that
-and on the rounds set aside is below the tables. `tools/table` writes from here on.
+and on the rounds set aside is below the tables. [`summary.json`](summary.json) sums the rows up for a picture and for
+the page of the film. `tools/table` writes from here on.
 
 <!-- what was proved: tools/table writes from here -->
 A machine is skipped when the time in which it only waits is jumped over: each jump is a hop, and all hops to one time are a trip. A copy is a machine that was started from a capture of another, and to fork is to make one. virtax-vmm is the program of virtax that runs a machine. A machine keeps the time by the TSC, a counter of the processor, and by KVM's clock, which its host gives it.

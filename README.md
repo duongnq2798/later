@@ -90,6 +90,14 @@ it is renewed.
 [What was found](docs/FINDINGS.md) says why each of them does so, and what was known before. Nineteen of twenty stock
 services, nginx, Postgres and Redis among them, were taken 50 days ahead and did their work there.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/fifty-days-dark.svg">
+  <img src="docs/diagrams/fifty-days.svg" width="960" alt="A line for each program over 50 days. Node 10.8.0 and HAProxy 3.5.1 with rate-limit sessions begin to fail after 24 days, 20 hours and 31 minutes, FreeUnit 1.37.3 on day 42.7. Nineteen stock services are at work on day 50, most of them after one to nine minutes.">
+</picture>
+
+*Drawn from the rows in [results/](results/README.md). [The page of the film](https://duongnq2798.github.io/later/#figures) plays
+it, and has a dot with its log for each planted fault.*
+
 ### What is new
 
 Taking a copy of a machine that already serves weeks ahead, with KVM and the guest's kernel as they were, and finding when
@@ -280,7 +288,7 @@ vmm/               which build ./try fetches for each release of virtax, and its
 prove/             the checks, the faults that they have to notice, and the limits
 results/           the rows of the rounds, and the table that is made from them
 tests/             tests that need no virtax
-tools/             build, pack, and the makers of the table and of these pictures
+tools/             build, pack, and the makers of the table, of its summary and of these pictures
 docs/              user guide, architecture, development, findings, and why a hop loses nothing
 ```
 
