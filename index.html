@@ -18,6 +18,73 @@
   .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 24px 48px; margin-top: 36px }
   pre { margin: 0 0 12px; padding: 14px 18px; background: #1b1f27; border: 1px solid #343b49; border-radius: 8px; overflow-x: auto;
         font: 15px/1.6 ui-monospace, "Cascadia Mono", Consolas, monospace }
+  .figures { margin-top: 56px }
+  .figures h2 { font-size: 26px; line-height: 1.25; margin: 0 0 6px }
+  .figures section { margin-top: 56px }
+  .figures .two { margin-top: 0 }
+  .figures button { font: inherit; font-size: 16px; color: #ffd479; background: none; border: 1px solid #6b5a2e; border-radius: 6px; padding: 6px 14px; min-height: 40px; cursor: pointer }
+  .figures button:hover { background: #2b2517 }
+  .figures button:focus-visible, summary:focus-visible { outline: 2px solid #ffd479; outline-offset: 3px }
+  .big { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 28px 40px; margin: 24px 0 0; padding: 24px 0; border: solid #343b49; border-width: 1px 0 }
+  .big div { display: flex; flex-direction: column-reverse; justify-content: flex-end }
+  .big dd { margin: 0; font: 700 34px/1.2 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: -1px; color: #ffd479; white-space: nowrap }
+  .big dt { color: #b9c0cb; font-size: 16px; line-height: 1.45; margin-top: 4px }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: center; margin: 14px 0 18px }
+  .bar p { margin: 0 }
+  .days { --name: 230px; --took: 104px; --range: 176px; font-size: 16px; line-height: 1.3 }
+  .day { display: grid; grid-template-columns: var(--name) minmax(0, 1fr) var(--took) var(--range); gap: 0 20px; align-items: center; min-height: 28px }
+  .day.ends { min-height: 60px }
+  .day:hover .name { color: #fff }
+  .day small { display: block; color: #98a0ad; font-size: 14px }
+  .took, .range, .axis { font-variant-numeric: tabular-nums }
+  .took { text-align: right; white-space: nowrap }
+  .range { color: #98a0ad; font-size: 15px; white-space: nowrap }
+  .axis, .heads, .heads .range { color: #98a0ad; font-size: 14px }
+  .axis { position: relative; height: 24px }
+  .axis span { position: absolute; transform: translateX(-50%); white-space: nowrap }
+  .axis span:first-child { transform: none }
+  .axis span:last-child { transform: translateX(-100%) }
+  .way { position: relative; align-self: stretch; background: repeating-linear-gradient(90deg, #262c36 0 1px, transparent 1px 20%) }
+  .way::after { content: ""; position: absolute; right: 0; top: 0; bottom: 0; width: 1px; background: #262c36 }
+  .way i { position: absolute; left: 0; top: calc(50% - 1.5px); height: 3px; width: 100%; background: #7fd18b; transform-origin: 0 50% }
+  .ends .way i { background: #ffd479 }
+  .way b { position: absolute; z-index: 1; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: #7fd18b }
+  .ends .way b { width: 18px; height: 18px; margin: -9px 0 0 -9px; background: #ff8a80; color: #101216; font: 700 14px/18px system-ui, sans-serif; text-align: center }
+  .way em { position: absolute; top: 4px; font-style: normal; font-size: 14px; color: #ff8a80; background: linear-gradient(#101216, #101216) content-box; white-space: nowrap; transform: translateX(-100%); padding-right: 14px }
+  .way u { position: absolute; top: calc(50% - 1.5px); height: 3px; background: repeating-linear-gradient(90deg, #ff8a80 0 5px, transparent 5px 9px) }
+  .going .way b, .going .way em, .going .way u, .going .took { visibility: hidden }
+  .going .heads .took, .going .there .way b, .going .there .way em, .going .there .way u, .going .there .took { visibility: visible }
+  .field { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 18px 20px; margin: 12px 0 20px }
+  .field h3 { font-size: 16px; font-weight: 400; line-height: 1.35; margin: 0 }
+  .field h3 small { display: block; color: #98a0ad; font-size: 14px }
+  .field svg { display: block; width: 100%; cursor: pointer; touch-action: manipulation }
+  .field circle { fill: #7fd18b }
+  .field .dimmed circle { fill: #3d5a44 }
+  .field .dimmed circle.same { fill: #7fd18b }
+  .field circle.missed { fill: #ff8a80 }
+  .field .dimmed circle.on { fill: #ffd479 }
+  .says { min-height: 3.1em; margin: 0; max-width: none }
+  table { border-collapse: collapse; width: 100%; font-size: 16px; font-variant-numeric: tabular-nums }
+  th { text-align: left; font-weight: 400; color: #98a0ad; font-size: 14px; vertical-align: bottom }
+  th, td { padding: 9px 16px 9px 0; border-bottom: 1px solid #262c36; white-space: nowrap }
+  th:last-child, td:last-child { padding-right: 0 }
+  td.long { white-space: normal }
+  th.n, td.n { text-align: right }
+  .wide { overflow-x: auto }
+  details { margin-top: 12px }
+  summary { cursor: pointer; color: #7fd18b; padding: 8px 0 }
+  @media (max-width: 900px) { .range { display: none } .day { grid-template-columns: var(--name) minmax(0, 1fr) var(--took) } }
+  @media (max-width: 640px) {
+    .days { --name: 112px; --took: 82px; font-size: 14px }
+    .day { gap: 0 10px }
+    .day small, .way em, .axis, .heads { font-size: 12px }
+    .axis span:nth-child(even) { display: none }
+    .day.ends { min-height: 84px }
+    .way em { top: 12px; padding-right: 0; transform: none; left: 0 !important }
+    .field { grid-template-columns: minmax(0, 1fr); gap: 8px }
+    .field svg { margin-bottom: 14px }
+    .figures h2 { font-size: 23px }
+  }
 </style>
 <main>
   <h1>later</h1>
@@ -29,6 +96,31 @@
     href="https://github.com/duongnq2798/later/blob/main/results/README.md">the results</a> have those since. The voice is
     Kokoro-82M, an open model, and the music is by ElevenLabs. <a
     href="https://github.com/duongnq2798/later/tree/wip-demo/film">The recording, and what draws the film from it</a></p>
+  <div class="figures" id="figures" hidden>
+    <h2>What it measured</h2>
+    <p class="dim" id="asof"></p>
+    <dl class="big" id="big"></dl>
+    <section>
+      <h2 id="days-head"></h2>
+      <p id="days-says"></p>
+      <div class="bar"><button type="button" id="again">Play it</button><p class="dim" id="gone"></p></div>
+      <div class="days" id="days"></div>
+    </section>
+    <section>
+      <h2 id="field-head"></h2>
+      <p>To see that the checks can fail, faults are planted for them to notice: in a timer, a clock, a disk, an answer.
+        Each dot is one such fault, and opens the log of its run at GitHub.</p>
+      <p class="dim says" id="field-says"></p>
+      <div class="field" id="field"></div>
+      <details><summary id="kinds-head"></summary><div class="wide"><table id="kinds"></table></div></details>
+    </section>
+    <div class="two">
+      <section><h2 id="releases-head"></h2><div class="wide"><table id="releases"></table></div></section>
+      <section><h2>The newest runs</h2><div class="wide"><table id="runs"></table></div></section>
+    </div>
+  </div>
+  <noscript><p>The charts of what was measured need JavaScript. <a
+    href="https://github.com/duongnq2798/later/blob/main/results/README.md">The same figures as a table</a></p></noscript>
   <div class="two">
     <section>
       <h2>Try it</h2>
@@ -46,4 +138,5 @@
     </section>
   </div>
 </main>
+<script src="figures.js"></script>
 </html>
