@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 705" width="960" height="705" role="img" aria-labelledby="fifty-days-dark-title fifty-days-dark-desc">
 <title id="fifty-days-dark-title">50 days ahead, in minutes</title>
-<desc id="fifty-days-dark-desc">A line for each program over an axis of 50 days. Node 10.8.0 its timers stop begins to fail on day 24.9; found in 1 min 57 s. HAProxy 3.5.1 with rate-limit sessions begins to fail on day 24.9; found in 4 min 26 s. FreeUnit 1.37.3 with an idle_timeout of a week begins to fail on day 42.7; found in 4 min 02 s. 19 stock services are at work on day 50: HAProxy, no limit after 1 min 14 s, nginx 1 after 1 min 16 s, Node 24 after 1 min 17 s, Apache httpd 2 after 1 min 19 s, memcached 1 after 1 min 34 s, MariaDB 12 after 1 min 46 s, Redis 8 after 2 min 01 s, Valkey 9 after 2 min 09 s, registry 3 after 2 min 19 s, Caddy 2 after 2 min 30 s, Traefik 3 after 2 min 32 s, Postgres 18 after 3 min 08 s, NATS 2 after 3 min 32 s, RabbitMQ 4 after 4 min 27 s, MongoDB 8 after 7 min 43 s, Vault 2.2 after 8 min 06 s, Prometheus 3 after 8 min 20 s, Gitea 28 after 8 min 34 s, Consul 2.1 after 32 min 53 s.</desc>
+<desc id="fifty-days-dark-desc">A line for each program over an axis of 50 days. HAProxy 3.5.1 (rate-limit sessions, unvisited) begins to fail on day 24.9; found in 4 min 26 s. FreeUnit 1.37.3 (with an idle_timeout of a week) begins to fail on day 42.7; found in 4 min 02 s. Node 10.8.0 (with a fault fixed in 10.9.0) begins to fail on day 24.9; found in 1 min 57 s. 19 stock services are at work on day 50: HAProxy, no limit after 1 min 14 s, nginx 1 after 1 min 16 s, Node 24 after 1 min 17 s, Apache httpd 2 after 1 min 19 s, memcached 1 after 1 min 34 s, MariaDB 12 after 1 min 46 s, Redis 8 after 2 min 01 s, Valkey 9 after 2 min 09 s, registry 3 after 2 min 19 s, Caddy 2 after 2 min 30 s, Traefik 3 after 2 min 32 s, Postgres 18 after 3 min 08 s, NATS 2 after 3 min 32 s, RabbitMQ 4 after 4 min 27 s, MongoDB 8 after 7 min 43 s, Vault 2.2 after 8 min 06 s, Prometheus 3 after 8 min 20 s, Gitea 28 after 8 min 34 s, Consul 2.1 after 32 min 53 s.</desc>
 <style>.s{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif}.m{font-family:ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace}</style>
 <defs><marker id="line" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="#7d8695"/></marker><marker id="new" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="#ffd479"/></marker><marker id="good" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="#7fd18b"/></marker><marker id="bad" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="#ff8a80"/></marker></defs>
 <rect x="0.5" y="0.5" width="959" height="704" rx="10" fill="#101216" stroke="#2c333e"/>
@@ -11,12 +11,12 @@
 <path d="M660 104V629" fill="none" stroke="#2c333e" stroke-width="1"/>
 <path d="M766 104V629" fill="none" stroke="#2c333e" stroke-width="1"/>
 <rect x="288.9" y="114" width="196.56" height="14" rx="0" fill="#101216"/>
-<rect x="288.9" y="156" width="196.56" height="14" rx="0" fill="#101216"/>
-<rect x="541.35" y="198" width="133.38" height="14" rx="0" fill="#101216"/>
+<rect x="485.19" y="156" width="189.54" height="14" rx="0" fill="#101216"/>
+<rect x="288.9" y="198" width="196.56" height="14" rx="0" fill="#101216"/>
 <path d="M236 132H499.46" fill="none" stroke="#ffd479" stroke-width="2"/>
-<path d="M236 174H499.46" fill="none" stroke="#ffd479" stroke-width="2"/>
-<path d="M236 216H688.73" fill="none" stroke="#ffd479" stroke-width="2"/>
-<path d="M688.73 216H762.93" fill="none" stroke="#ff8a80" stroke-width="2" stroke-dasharray="3,3"/>
+<path d="M236 174H688.73" fill="none" stroke="#ffd479" stroke-width="2"/>
+<path d="M688.73 174H762.93" fill="none" stroke="#ff8a80" stroke-width="2" stroke-dasharray="3,3"/>
+<path d="M236 216H499.46" fill="none" stroke="#ffd479" stroke-width="2"/>
 <path d="M236 264H766" fill="none" stroke="#7fd18b" stroke-width="1.5"/>
 <path d="M236 283H766" fill="none" stroke="#7fd18b" stroke-width="1.5"/>
 <path d="M236 302H766" fill="none" stroke="#7fd18b" stroke-width="1.5"/>
@@ -45,27 +45,27 @@
 <text class="s" x="660" y="96" font-size="12" fill="#a3abb8" text-anchor="middle">day 40</text>
 <text class="s" x="766" y="96" font-size="12" fill="#a3abb8" text-anchor="middle">day 50</text>
 <text class="s" x="928" y="96" font-size="12" fill="#ffd479" font-weight="600" text-anchor="end">it took</text>
-<text class="s" x="32" y="132" font-size="13" fill="#e6e6e6" font-weight="600">Node 10.8.0</text>
-<text class="s" x="32" y="147" font-size="11.5" fill="#a3abb8">its timers stop</text>
+<text class="s" x="32" y="132" font-size="13" fill="#e6e6e6" font-weight="600">HAProxy 3.5.1</text>
+<text class="s" x="32" y="147" font-size="11.5" fill="#a3abb8">rate-limit sessions, unvisited</text>
 <circle cx="499.46" cy="132" r="8.5" fill="#ff8a80" stroke="#101216" stroke-width="1.5"/>
 <path d="M496.52 129.06L502.4 134.94M502.4 129.06L496.52 134.94" stroke="#101216" stroke-width="1.6" fill="none"/>
 <text class="s" x="485.46" y="125" font-size="12" fill="#ff8a80" font-weight="600" text-anchor="end">fails after 24 d 20 h 31 min</text>
-<text class="m" x="928" y="132" font-size="13" fill="#e6e6e6" text-anchor="end">1 min 57 s</text>
-<text class="s" x="928" y="147" font-size="11.5" fill="#a3abb8" text-anchor="end">named to within 0.79 s</text>
-<text class="s" x="32" y="174" font-size="13" fill="#e6e6e6" font-weight="600">HAProxy 3.5.1</text>
-<text class="s" x="32" y="189" font-size="11.5" fill="#a3abb8">with rate-limit sessions</text>
-<circle cx="499.46" cy="174" r="8.5" fill="#ff8a80" stroke="#101216" stroke-width="1.5"/>
-<path d="M496.52 171.06L502.4 176.94M502.4 171.06L496.52 176.94" stroke="#101216" stroke-width="1.6" fill="none"/>
-<text class="s" x="485.46" y="167" font-size="12" fill="#ff8a80" font-weight="600" text-anchor="end">fails after 24 d 20 h 31 min</text>
-<text class="m" x="928" y="174" font-size="13" fill="#e6e6e6" text-anchor="end">4 min 26 s</text>
-<text class="s" x="928" y="189" font-size="11.5" fill="#a3abb8" text-anchor="end">named to within 2.83 s</text>
-<text class="s" x="32" y="216" font-size="13" fill="#e6e6e6" font-weight="600">FreeUnit 1.37.3</text>
-<text class="s" x="32" y="231" font-size="11.5" fill="#a3abb8">with an idle_timeout of a week</text>
-<circle cx="688.73" cy="216" r="8.5" fill="#ff8a80" stroke="#101216" stroke-width="1.5"/>
-<path d="M685.79 213.06L691.67 218.94M691.67 213.06L685.79 218.94" stroke="#101216" stroke-width="1.6" fill="none"/>
-<text class="s" x="674.73" y="209" font-size="12" fill="#ff8a80" font-weight="600" text-anchor="end">fails from day 42.7</text>
-<text class="m" x="928" y="216" font-size="13" fill="#e6e6e6" text-anchor="end">4 min 02 s</text>
-<text class="s" x="928" y="231" font-size="11.5" fill="#a3abb8" text-anchor="end">named to within 4.13 s</text>
+<text class="m" x="928" y="132" font-size="13" fill="#e6e6e6" text-anchor="end">4 min 26 s</text>
+<text class="s" x="928" y="147" font-size="11.5" fill="#a3abb8" text-anchor="end">found to within 2.83 s</text>
+<text class="s" x="32" y="174" font-size="13" fill="#e6e6e6" font-weight="600">FreeUnit 1.37.3</text>
+<text class="s" x="32" y="189" font-size="11.5" fill="#a3abb8">with an idle_timeout of a week</text>
+<circle cx="688.73" cy="174" r="8.5" fill="#ff8a80" stroke="#101216" stroke-width="1.5"/>
+<path d="M685.79 171.06L691.67 176.94M691.67 171.06L685.79 176.94" stroke="#101216" stroke-width="1.6" fill="none"/>
+<text class="s" x="674.73" y="167" font-size="12" fill="#ff8a80" font-weight="600" text-anchor="end">fails from day 42.7 to 49.7</text>
+<text class="m" x="928" y="174" font-size="13" fill="#e6e6e6" text-anchor="end">4 min 02 s</text>
+<text class="s" x="928" y="189" font-size="11.5" fill="#a3abb8" text-anchor="end">found to within 4.13 s</text>
+<text class="s" x="32" y="216" font-size="13" fill="#e6e6e6" font-weight="600">Node 10.8.0</text>
+<text class="s" x="32" y="231" font-size="11.5" fill="#a3abb8">with a fault fixed in 10.9.0</text>
+<circle cx="499.46" cy="216" r="8.5" fill="#ff8a80" stroke="#101216" stroke-width="1.5"/>
+<path d="M496.52 213.06L502.4 218.94M502.4 213.06L496.52 218.94" stroke="#101216" stroke-width="1.6" fill="none"/>
+<text class="s" x="485.46" y="209" font-size="12" fill="#ff8a80" font-weight="600" text-anchor="end">fails after 24 d 20 h 31 min</text>
+<text class="m" x="928" y="216" font-size="13" fill="#e6e6e6" text-anchor="end">1 min 57 s</text>
+<text class="s" x="928" y="231" font-size="11.5" fill="#a3abb8" text-anchor="end">found to within 0.79 s</text>
 <text class="s" x="32" y="268" font-size="13" fill="#e6e6e6">HAProxy, no limit</text>
 <circle cx="766" cy="264" r="4.5" fill="#7fd18b" stroke="#101216" stroke-width="1.5"/>
 <text class="m" x="928" y="268" font-size="13" fill="#e6e6e6" text-anchor="end">1 min 14 s</text>

@@ -33,7 +33,7 @@ release's commits checked out, it writes anew what is in `patches/0.1.22/`, and 
 ## What a push is checked by
 
 A push to `main` or to a branch `wip-...` runs the job `quick` of [prove.yml](../.github/workflows/prove.yml). It runs
-the tests, which also look at the pictures and at each link from page to page, and checks the table, the syntax of the
+the tests, which also look at the pictures and at each link from page to page, and checks the table and its summary, the syntax of the
 scripts, the C programs, and that the patches fit each release that has a lock in [vmm/](../vmm). It needs no KVM and
 builds no vmm.
 

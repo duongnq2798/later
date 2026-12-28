@@ -92,7 +92,7 @@ services, nginx, Postgres and Redis among them, were taken 50 days ahead and did
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/fifty-days-dark.svg">
-  <img src="docs/diagrams/fifty-days.svg" width="960" alt="A line for each program over 50 days. Node 10.8.0 and HAProxy 3.5.1 with rate-limit sessions begin to fail after 24 days, 20 hours and 31 minutes, FreeUnit 1.37.3 on day 42.7. Nineteen stock services are at work on day 50, most of them after one to nine minutes.">
+  <img src="docs/diagrams/fifty-days.svg" width="960" alt="A line for each program over 50 days. HAProxy 3.5.1 with rate-limit sessions begins to fail 24 days, 20 hours and 31 minutes after its last visitors, Node 10.8.0 after as long an uptime, FreeUnit 1.37.3 on day 42.7. Nineteen stock services are at work on day 50, most of them after one to nine minutes.">
 </picture>
 
 *Drawn from the rows in [results/](results/README.md). [The page of the film](https://duongnq2798.github.io/later/#figures) plays

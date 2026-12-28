@@ -565,7 +565,7 @@ def fifty_days():
     high = 142 + 42 * len(ends) + 19 * len(services) + 76
     p = Picture("fifty-days", high, f"{ahead} days ahead, in minutes",
                 "A line for each program over an axis of " + f"{ahead} days. "
-                + " ".join(f"{one['name']} {one['needs']} begins to fail on day {one['begins_s'] / DAY:.1f}; found in {spoken(one['median_s'])}."
+                + " ".join(f"{one['name']} ({one['needs']}) begins to fail on day {one['begins_s'] / DAY:.1f}; found in {spoken(one['median_s'])}."
                            for one in ends)
                 + f" {len(services)} stock services are at work on day {ahead}: "
                 + ", ".join(f"{one['name']} after {spoken(one['median_s'])}" for one in services) + ".")
@@ -581,7 +581,7 @@ def fifty_days():
     for one in ends:
         fails, over = one["begins_s"] / DAY, one["stops_s"]
         whole = int(one["begins_s"])
-        at = f"day {fails:.1f}" if over else f"after {whole // DAY} d {whole % DAY // 3600} h {whole % 3600 // 60} min"
+        at = f"day {fails:.1f} to {over / DAY:.1f}" if over else f"after {whole // DAY} d {whole % DAY // 3600} h {whole % 3600 // 60} min"
         p.text(32, y, one["name"], 13, "bold", "ink")
         p.text(32, y + 15, one["needs"], 11.5, "sans", "dim", room=x(0) - 40)
         p.shape(f"M{n(x(0))} {y}H{n(x(fails))}", stroke="new", layer="lines", thick=2)
@@ -592,7 +592,7 @@ def fifty_days():
         p.rect(x(fails) - 14 - width(words, 12, "bold"), y - 18, width(words, 12, "bold"), 14, "paper", layer="zones", round=0)
         p.text(x(fails) - 14, y - 7, words, 12, "bold", "bad", "end")
         p.text(928, y, spoken(one["median_s"]), 13, "mono", "ink", "end")
-        p.text(928, y + 15, f"named to within {one['wide_s']} s", 11.5, "sans", "dim", "end")
+        p.text(928, y + 15, f"found to within {one['wide_s']} s", 11.5, "sans", "dim", "end")
         y += 42
     y += 6
     for one in services:

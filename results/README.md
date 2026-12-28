@@ -60,7 +60,7 @@ Faults were planted to see that these checks can fail. One is caught only when i
 | serving | The machine's vmm is held still for 0.3 s. | the slowest 1% of the answers (p99) later by: **96.8&nbsp;ms** (min&nbsp;50&nbsp;ms) | **25 of 25** |
 | serving | The service drops a request. | requests failed: **1** (min&nbsp;1) | **25 of 25** |
 | serving | The machine's date is set back by 1 s. | its clock moved by: **1,062&nbsp;ms** (min&nbsp;900&nbsp;ms) | **25 of 25** |
-| stock | Nothing is spoilt: beside them goes Node 10.8.0, whose timers stop after 2^31 ms. | its timer went off last at: **2,147,093&nbsp;s** (min&nbsp;2,147,000&nbsp;s) | **61 of 61** |
+| stock | A program with a known fault goes beside them: Node 10.8.0, whose timers stop after 2^31 ms. | its timer went off last at: **2,147,093&nbsp;s** (min&nbsp;2,147,000&nbsp;s) | **61 of 61** |
 | odd | A service sets its own machine's date back by an hour on the way. | a fork's date off by: **3,598&nbsp;s** (min&nbsp;3,000&nbsp;s) | **34 of 34** |
 | odd | Of the machines that were forked one is stopped, and one is started anew. | forked machines that do not answer: **1** (min&nbsp;1)<br>their uptime off by: **195&nbsp;s** (min&nbsp;60&nbsp;s) | **34 of 34** |
 | odd | KVM refuses to move the clock of the second processor. | the trip ends as BROKEN, the machine is stopped, and no point of it can be taken | **34 of 34** |

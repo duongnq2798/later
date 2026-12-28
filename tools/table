@@ -278,7 +278,7 @@ FAULTS = {
     ("serving", "fault-stalled"): "The machine's vmm is held still for 0.3 s.",
     ("serving", "fault-dropped"): "The service drops a request.",
     ("serving", "fault-date"): "The machine's date is set back by 1 s.",
-    ("stock", "fault-old-node"): "Nothing is spoilt: beside them goes Node 10.8.0, whose timers stop after 2^31 ms.",
+    ("stock", "fault-old-node"): "A program with a known fault goes beside them: Node 10.8.0, whose timers stop after 2^31 ms.",
     ("odd", "date-back"): "A service sets its own machine's date back by an hour on the way.",
     ("odd", "fault-originals"): "Of the machines that were forked one is stopped, and one is started anew.",
     ("odd", "broken"): "KVM refuses to move the clock of the second processor.",

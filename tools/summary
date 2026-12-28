@@ -6,7 +6,8 @@ that tools/draw makes of them and for the charts of the page of the film.
     tools/summary --check  only looks, and fails when it says something else
 
 Which rows count, and when a planted fault was noticed, tools/table decides. Only
-rounds that left figures are in it. Of a service it has how long each round took.
+rounds that left figures are in it. Of a service it has how long each round
+took that got there.
 """
 
 import importlib.machinery
@@ -38,9 +39,9 @@ SERVICES = {
 # the start of the machine. docs/FINDINGS.md says why each comes when it does.
 SIGNED, UNSIGNED, WEEK = 2**31 / 1000, 2**32 / 1000, 7 * 86400
 ENDS = [
-    ("find", "node-10.8.0", "Node 10.8.0", "its timers stop", SIGNED, None),
-    ("real", "haproxy", "HAProxy 3.5.1", "with rate-limit sessions", SIGNED + 1, None),
+    ("real", "haproxy", "HAProxy 3.5.1", "rate-limit sessions, unvisited", SIGNED + 1, None),
     ("real", "freeunit", "FreeUnit 1.37.3", "with an idle_timeout of a week", UNSIGNED - WEEK, UNSIGNED),
+    ("find", "node-10.8.0", "Node 10.8.0", "with a fault fixed in 10.9.0", SIGNED, None),
 ]
 
 
@@ -79,7 +80,8 @@ def summed(rows, vmms, bars):
 
     services = []
     for name, label in SERVICES.items():
-        there = [row["figures"][name] for row in counted if row["group"].startswith("stock-") and name in row["figures"]]
+        # With no signs to look for, caught() says that the judge found nothing wrong with it.
+        there = [row["figures"][name] for row in counted if row["group"].startswith("stock-") and table.caught(row, name, {})]
         took = sorted(round(saw["took_s"]) for saw in there if saw.get("uptime_days", 0) >= AHEAD)
         if took:
             services.append({"name": label, "median_s": round(statistics.median(took)), "took_s": took})
@@ -103,7 +105,7 @@ def summed(rows, vmms, bars):
         "ahead_days": AHEAD,
         "ends": ends,
         "services": sorted(services, key=lambda one: (one["median_s"], one["name"])),
-        "releases": sorted(releases.values(), key=lambda one: [int(part) for part in one["virtax"].split(".")]),
+        "releases": sorted((one for one in releases.values() if one["rounds"]), key=lambda one: [int(part) for part in one["virtax"].split(".")]),
         "faults": [faults[fault] | {"noticed": sorted(faults[fault]["noticed"]), "missed": sorted(faults[fault]["missed"])}
                    for fault in table.FAULTS if fault in faults],
         "runs": [run | {"virtax": sorted(run["virtax"], key=lambda name: [int(part) for part in name.split(".")]),

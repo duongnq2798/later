@@ -9,7 +9,7 @@ import re
 import unittest
 
 from tests import test_table
-from tests.test_table import INTEL, NEXT, died, row
+from tests.test_table import INTEL, NEXT, died, failed, row
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 loader = importlib.machinery.SourceFileLoader("summary", str(ROOT / "tools" / "summary"))
@@ -56,6 +56,27 @@ class Summary(unittest.TestCase):
         self.assertNotIn("nginx 1", names)
         self.assertIn("Caddy 2", names)
 
+    def test_a_service_that_was_ill_there_has_no_time(self):
+        names = [one["name"] for one in self.said(failed(row("stock-web", 1), "nginx: its check ends with 1 at last: "))["services"]]
+        self.assertNotIn("nginx 1", names)
+        self.assertIn("Caddy 2", names)
+
+    def test_a_round_that_failed_is_not_called_right(self):
+        said = self.said(row("try", 1), failed(row("try", 1, round_=2), "originals: silent"))
+        self.assertEqual([(one["try_right"], one["try"]) for one in said["releases"]], [(1, 2)])
+        self.assertEqual({one["url"]: (one["right"], one["rounds"]) for one in said["runs"]}, {"https://run/1": (1, 1), "https://run/2": (0, 1)})
+
+    def test_a_release_without_rounds_is_not_in_it(self):
+        self.lock("vmm/0.1.18.lock", NEXT, "0.1.18")
+        self.assertEqual([one["virtax"] for one in self.said(row("clocks", 1))["releases"]], ["0.1.17"])
+
+    def test_a_search_has_its_median_and_its_widest_stretch(self):
+        rows = [row("real", 1, round_=round_) for round_ in (1, 2, 3)]
+        for one, took, wide in zip(rows, (100, 220, 130), (1.5, 2.831, 2)):
+            one["figures"]["haproxy"] |= {"took_s": took, "wide_s": wide}
+        [one] = [one for one in self.said(*rows)["ends"] if one["name"] == "HAProxy 3.5.1"]
+        self.assertEqual((one["begins_s"], one["median_s"], one["took_s"], one["wide_s"]), (2147484.6, 130, [100, 130, 220], 2.84))
+
     def test_a_search_that_named_other_seconds_is_not_passed_over(self):
         one = row("real", 1)
         one["figures"]["haproxy"]["outside_s"] = 4
@@ -77,6 +98,8 @@ class Summary(unittest.TestCase):
         found = [(int(a), int(b) - int(c or 0)) for a, b, c in re.findall(r"\| \*\*(\d+) of (\d+)\*\*(?:<br>(\d+) without a result)? \|", table)]
         self.assertEqual([(len(one["noticed"]), len(one["noticed"]) + len(one["missed"])) for one in said["faults"]], found)
         self.assertEqual(len(said["services"]), len(summary.SERVICES))
+        stock = {name for group, sizes in summary.judge.RUNS.items() if group.startswith("stock-") for name in sizes[1]}
+        self.assertEqual(set(summary.SERVICES), stock - {"mysql", "fault-old-node", "originals"})
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn(f"In {said['rounds']} rounds", readme)
         self.assertIn(f"{said['noticed']:,} of {said['planted']:,}", readme)
