@@ -27,7 +27,7 @@ After a change in `patches/` give `tools/build` a new DIR. `export` reads them f
 patches as commits; with another release checked out there it changes nothing. With `VIRTAX_VERSION=0.1.22`, and that
 release's commits checked out, it writes anew what is in `patches/0.1.22/`, and nothing else.
 
-`tools/build` and `apply` take virtax 0.1.17, or another release by `VIRTAX_VERSION=0.1.23`. On a server with virtax,
+`tools/build` and `apply` take virtax 0.1.17, or another release by `VIRTAX_VERSION=0.1.29`. On a server with virtax,
 `./try --build` builds the program and puts it in place.
 
 ## What a push is checked by

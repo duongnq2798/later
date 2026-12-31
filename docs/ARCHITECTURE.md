@@ -56,8 +56,8 @@ lost, and which of it no check covers.
 Time is skipped in two ways:
 
 - **Exactly** is from timer to timer, some ten in a second of an idle service. None goes off early, and none is passed
-  over. Idle Postgres and Node went at least 441 times as fast as real time.
-- **In steps** is for days, and takes two to five seconds for each day of an idle service. A step is 400 s at most,
+  over. Idle Postgres and Node went at least 407 times as fast as real time.
+- **In steps** is for days, and takes one to ten seconds for each day of an idle service. A step is 400 s at most,
   as the guest's kernel can go some 440 s without a look at its clock. Timers that are passed go off late.
 
 A skipped machine keeps its own time. virtax sets a machine's date to the host's whenever it comes back from a pause, a

@@ -103,7 +103,7 @@ at tests of the patches that did not know a field which that release has more. T
 and the ten faults that they were to plant are those "without a result": none of these was planted. The tests were
 mended, and all rounds on 0.1.23 since were right.
 
-Of those that were set aside 48 were right, and had a virtax-vmm that another build has taken the place of since. The
+Of those that were set aside 78 were right, and had a virtax-vmm that another build has taken the place of since. The
 other 151 had one that is still used, and bars that were changed since. Of those without a verdict
 
 - 20 are of two runs that only tried how to measure a disk that is not waited for (51308154820, 51309443328): their jobs
@@ -119,24 +119,25 @@ only been asked by their own health check.
 
 Of the 19 that failed, 3 did not catch a fault that skips past the disk: what it is known by was changed. In 2 a
 transaction took longer than the bar, 412 and 106 ms. Those rounds could not tell a slow host from time that was
-skipped. Since then the host's clock tells them apart: in the rounds that count four took longer than that bar, 118 to
+skipped. Since then the host's clock tells them apart: in the rounds that count five took longer than that bar, 118 to
 253 ms, and at most 0.7 ms of that was skipped. In 4 `later find` named up to 11 s in place of one, which was mended in `later`, or
 left more in virtax's pool than a bar allowed that is there no more. In 1, of **real** (51471162423), that pool was full:
 both faults were in the stretches that `later` named, but these were 13 and 90 minutes wide. It has 80 GiB in place of 40
 since.
 
-The other 9 were of **clocks-four**, whose own bars were set by its first 23 rounds. The 20 that count were made after
+The other 9 were of **clocks-four**, whose own bars were set by its first 23 rounds. The 32 that count were made after
 that. It had begun with the bars of 1 and 2 processors. By these 6 rounds did not catch a fault, as with 4 processors it
 shows less often, and in 3 on a Xeon 8573C up to 1.2% of the timers were 1 ms late or more. One of these 3 also ran out
 of the 110 s that its look at the disk had. Since then that look has 170 s, and late timers have no bar on Intel with 4
-processors. Two of the four Xeons that were met would have kept it. In none of these 45 rounds did a clock go back or was a
+processors. Two of the four Xeons that were met would have kept it. In none of these 57 rounds did a clock go back or was a
 timer lost or early, but where a fault was planted.
 
-GitHub shows four runs of **try** as failed for jobs beside these rounds. In 51421585345 ziglang.org stood still while
+GitHub shows five runs of **try** as failed for jobs beside these rounds. In 51421585345 ziglang.org stood still while
 `./try --build` fetched Zig, which has other places to come from since then. In 51425633822 a unit test looked for git's
 old words. In 51637926610 `./try undo` left a network behind after `./try` had been killed, and in
-51741183770 `./try --build` went on after a Ctrl-C that came just as one of its programs ended. Both were mended since.
+51741183770 `./try --build` went on after a Ctrl-C that came just as one of its programs ended. Both were mended since. In 52979727673 the
+tests found that `summary.json` had not been written anew for the rows beside it.
 
-Not here are the runs that ended before a round began (51278924034, 51281677832), one that only tried what copies take
+Not here are the runs that ended before a round began (51278924034, 51281677832, 52985900930), one that only tried what copies take
 of the storage pool (51321318566), and those of `./try` before 23 December 2026, 19:41 UTC, which left no rows yet: 12
 of these 18 failed.

@@ -16,7 +16,7 @@ How to install `later`, what each command does, how to read its answers, and whe
 
 You need an x86-64 server with KVM, Linux 6.17 or later, the TSC as its clock, `curl`, Python 3.11 or later, and `sudo`.
 With `--install`, `sudo` must ask for no password; otherwise a `sudo -v` just before is enough. The server has virtax 0.1.17
-to 0.1.23 with one worker, or is an empty Ubuntu 26.04 with an ssh server. The README says [how much free disk it
+to 0.1.29 with one worker, or is an empty Ubuntu 26.04 with an ssh server. The README says [how much free disk it
 needs](../README.md#getting-started); from virtax 0.1.22 on that much has to be free too where the worker makes disks from
 images, which is `/var/lib/virtax/worker/scratch` unless you chose another place. Fetch the repository, and run all commands from its folder:
 

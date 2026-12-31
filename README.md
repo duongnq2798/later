@@ -6,8 +6,8 @@
 </picture>
 
 [![tests on each push](https://img.shields.io/github/actions/workflow/status/duongnq2798/later/prove.yml?branch=main&event=push&label=tests)](https://github.com/duongnq2798/later/actions/workflows/prove.yml?query=branch%3Amain+event%3Apush)
-[![virtax 0.1.17 to 0.1.23](https://img.shields.io/badge/virtax-0.1.17_to_0.1.23-8a5a00)](vmm)
-[![planted faults that the checks noticed: 1,338 of 1,338](https://img.shields.io/badge/planted_faults_that_the_checks_noticed-1%2C338_of_1%2C338-1a7337)](results/README.md)
+[![virtax 0.1.17 to 0.1.29](https://img.shields.io/badge/virtax-0.1.17_to_0.1.29-8a5a00)](vmm)
+[![planted faults that the checks noticed: 1,910 of 1,910](https://img.shields.io/badge/planted_faults_that_the_checks_noticed-1%2C910_of_1%2C910-1a7337)](results/README.md)
 [![License: Apache 2.0, patches PolyForm Noncommercial](https://img.shields.io/badge/license-Apache_2.0_·_patches_PolyForm_NC-5b6472)](#license-and-credits)
 
 **[Watch the film](https://duongnq2798.github.io/later/)** ·
@@ -47,7 +47,7 @@ clock, which Linux lets nobody set.
 ## The solution
 
 `later` forks the running machine and lets the copy live through those days without the waiting. For an idle HAProxy
-a day takes two to five seconds:
+a day takes two to six seconds:
 
 ```console
 $ ./later find haproxy --until 26d --ask 'for i in 1 2 3; do wget -T 2 -qO- 127.0.0.1:8080 || exit; sleep 0.7; done'
@@ -224,7 +224,7 @@ far it is.*
 **You need** an x86-64 server with KVM, Linux 6.17 or later, the TSC as its clock, `curl`, Python 3.11 or later, and
 `sudo`: for `--install` without a password, else after a `sudo -v`. It is one of these:
 
-- a server with virtax 0.1.17 to 0.1.23 and one worker, where `vx` works;
+- a server with virtax 0.1.17 to 0.1.29 and one worker, where `vx` works;
 - an empty Ubuntu 26.04 with an ssh server.
 
 An empty server needs 7 GiB of free disk for `./try --install`, and about 7 more for the search below. One that has virtax
@@ -240,7 +240,7 @@ git clone https://github.com/duongnq2798/later && cd later
 ./try --install  # on an empty one: runs virtax's own installer first
 ```
 
-`./try` takes about three minutes, one more with `--install`. It says what it will change and goes on without asking, or
+`./try` takes two to five minutes, one more with `--install`. It says what it will change and goes on without asking, or
 refuses in one sentence. It ends with `PASS` or `FAILED`. On the way it
 
 1. finds a real fault: Node 10.8.0, whose [timers stop after 2^31 ms](https://github.com/nodejs/node/issues/22149), has to
@@ -248,8 +248,8 @@ refuses in one sentence. It ends with `PASS` or `FAILED`. On the way it
 2. skips a machine whose clocks are watched from inside, once as it should be and once with each of four planted faults,
    and says whether the watcher noticed them.
 
-No such server at hand? [Here it ran on seven of GitHub's](https://github.com/duongnq2798/later/actions/runs/52094433237), one
-for each release from 0.1.17 to 0.1.23. None of them had virtax before.
+No such server at hand? [Here it ran on thirteen of GitHub's](https://github.com/duongnq2798/later/actions/runs/52094433237), one
+for each release from 0.1.17 to 0.1.29. None of them had virtax before.
 
 `./try` leaves two machines running, `node-10.9.0` and `node-10.8.0`. Find the fault of the second, then look at a machine
 of your own: MACHINE is its name or its id. What follows `--ask` runs inside each copy, so it can use only what is in the
@@ -258,7 +258,7 @@ image, and it passes when it ends with 0.
 ```sh
 . ~/later-virtax/env      # only after --install
 
-# When do the timers of Node 10.8.0 stop? It then still answers, but no longer with "ok". Two minutes.
+# When do the timers of Node 10.8.0 stop? It then still answers, but no longer with "ok". Two to three minutes.
 ./later find node-10.8.0 --until 26d --ask '[ "$(wget -T 2 -qO- 127.0.0.1:8080)" = ok ]'
 
 # When does a service of yours begin to fail? Is it well on these two days?
@@ -322,20 +322,20 @@ docs/              user guide, architecture, development, findings, and why a ho
 
 A round is one run of a group of checks. [The results](results/README.md) have every figure, with the run that it came from.
 
-| In 588 rounds with the present `virtax-vmm`, judged by the present limits; copies with a planted fault are only in the last line | |
+| In 820 rounds with the present `virtax-vmm`, judged by the present limits; copies with a planted fault are only in the last line | |
 |---|---|
-| timers lost or early, times that a clock went back, in 174 rounds | 0 |
-| rows lost of those that Postgres had called committed, at least 7,140 in each of 22 rounds | 0 |
-| requests that a machine did not answer while up to four copies of it were skipped, in 25 rounds | 0 |
-| rounds in which `later find` named wrong seconds for HAProxy or FreeUnit | 0 of 21 |
-| planted faults that were noticed, of 29 kinds | 1,338 of 1,338 |
+| timers lost or early, times that a clock went back, in 236 rounds | 0 |
+| rows lost of those that Postgres had called committed, at least 7,140 in each of 34 rounds | 0 |
+| requests that a machine did not answer while up to four copies of it were skipped, in 37 rounds | 0 |
+| rounds in which `later find` named wrong seconds for HAProxy or FreeUnit | 0 of 33 |
+| planted faults that were noticed, of 29 kinds | 1,910 of 1,910 |
 
 ## Roadmap
 
 **Done**
 
 - [x] `find`, `fork`, `skip`, `rm`, and a verdict that separates “failed” from “cannot tell”
-- [x] Builds for virtax 0.1.17 to 0.1.23, with checksums
+- [x] Builds for virtax 0.1.17 to 0.1.29, with checksums
 - [x] `./try` and `./try undo` on a server with virtax and on an empty one
 - [x] Nineteen of twenty stock services taken 50 days ahead, at work there
 

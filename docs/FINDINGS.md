@@ -47,16 +47,16 @@ printed](../results/examples.txt).
 ## Fifty days on
 
 Counters of milliseconds overflow after 2^31 ms (24.9 days) or 2^32 ms (49.7 days). `later find --until 50d` looks past
-both. Twenty services, as their images are, were sent 25 and then 50 days ahead on each of virtax 0.1.17 to 0.1.23, in steps except
+both. Twenty services, as their images are, were sent 25 and then 50 days ahead on each of virtax 0.1.17 to 0.1.29, in steps except
 for the last two hours of each half. Nineteen got there and do their work, and in none did the kernel complain
 on the way:
 
 | | until day 50 |
 |---|---|
-| nginx 1, Apache httpd 2, HAProxy LTS (without `rate-limit sessions`), Caddy 2, Traefik 3, registry 3, Node 24, Redis 8, Valkey 9, Postgres 18, MariaDB 12, memcached 1 | 1 to 4 minutes |
-| NATS 2, RabbitMQ 4 | 3 to 6 minutes |
+| nginx 1, Apache httpd 2, HAProxy LTS (without `rate-limit sessions`), Caddy 2, Traefik 3, registry 3, Node 24, Redis 8, Valkey 9, MariaDB 12, memcached 1 | 1 to 6 minutes |
+| Postgres 18, NATS 2, RabbitMQ 4 | 3 to 11 minutes |
 | MongoDB 8, Gitea 28, Prometheus 3, Vault 2.2 | 6 to 14 minutes |
-| Consul 2.1 | 24 to 48 minutes |
+| Consul 2.1 | 24 to 49 minutes |
 | MySQL 9 | `later fork` says that it cannot get there: it wakes up all the time |
 
 Services that store data had to write one more item and still have all earlier ones; the others had to do their usual
@@ -66,12 +66,12 @@ restarts a part of itself and goes on would pass. Node 10.8.0, whose [timers
 stop after 2^31 ms](https://github.com/nodejs/node/issues/22149), went beside them, and its fault was found each time.
 
 virtax's own control node goes there too. [prove/itself](../prove/itself) runs one alone in a machine, a cluster of one
-that has issued a certificate for 30 days. `later find --until 50d --every 5d` says in some three minutes that all is
+that has issued a certificate for 30 days. `later find --until 50d --every 5d` says in three to seven minutes that all is
 well: the node still takes and keeps what it is given, and has renewed the certificate twice. A second one has lost the
 issuer from its configuration. `later` names the second in which its certificate ends. [Twenty days
 after](../results/trials.md#virtaxs-control-node-whose-issuer-is-gone) virtax 0.1.19 to 0.1.21 still call it issued, though
 they add that the configuration has no such issuer. virtax's developers [confirmed
-it](https://github.com/boxd-sh/virtax/issues/2208) and mended it: 0.1.22 and 0.1.23 call it expired from that second on.
+it](https://github.com/boxd-sh/virtax/issues/2208) and mended it: since 0.1.22 it is called expired from that second on.
 
 ## What was there before
 

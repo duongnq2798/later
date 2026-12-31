@@ -116,5 +116,8 @@ from before it did.
 | 0.1.26 | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 | [3](https://github.com/duongnq2798/later/actions/runs/52957625937) |
 | 0.1.29 | 6 of 6 | 6 of 6 | 6 of 6 | 6 of 6 | [4](https://github.com/duongnq2798/later/actions/runs/52957623111) |
 
+In steps the releases since v0.1.26 take longer than those before, also without that wait: to day 50 nginx took 217 to
+299 s, and 71 to 91 s before them. From timer to timer no such difference shows.
+
 The waiting takes no time that shows: 24 days in steps took 91 to 104 s without it on the idle host, and 91 to 101 s with
 it. The last job of these runs, which collects verdicts, failed: this script gives none.
