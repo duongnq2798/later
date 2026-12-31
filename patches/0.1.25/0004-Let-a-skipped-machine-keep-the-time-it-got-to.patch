@@ -210,7 +210,7 @@ index 8465e71f24b4511d79adb5e706a977fb80c34a1d..2c1073855a303e17269d1b547e8601d8
 +    }
  }
 diff --git a/worker/vmm/src/vm/mod.rs b/worker/vmm/src/vm/mod.rs
-index f34c977f97277c9475c94fe469a5d7bf7726d17e..af94c23420303370d1958fadca85a53acb27f589 100644
+index f34c977f97277c9475c94fe469a5d7bf7726d17e..ae43464e15a13faa2abc61df7227fe6bbf7b7a40 100644
 --- a/worker/vmm/src/vm/mod.rs
 +++ b/worker/vmm/src/vm/mod.rs
 @@ -144,6 +144,7 @@ pub struct Vm {
@@ -317,34 +317,31 @@ index f34c977f97277c9475c94fe469a5d7bf7726d17e..af94c23420303370d1958fadca85a53a
      /// Lets the machine's processors run only `share` of the time; 1 lets
      /// them run freely again.
      pub fn throttle(&self, share: f64) {
-@@ -1878,18 +1904,20 @@ impl Vm {
+@@ -1878,17 +1904,19 @@ impl Vm {
              self.maker.joins.hold();
              return Err(lost);
          }
-+        if let Some(still) = lock(&self.still).take() {
-+            let back = self.with_vcpus(|vm, vcpus| arch::run_on(vm, vcpus, &still));
-+            self.skip.goes_on(back.is_ok());
-+            if let Err(error) = back {
-+                tracing::warn!(
-+                    "the machine's clocks are not set back at its resume: it counts the pause: {error:#}"
-+                );
-+            }
-+        }
-         if self.kernel
-             && let Err(error) = self.tell_resumed()
-         {
-             tracing::warn!("the machine is resumed without its clock put right: {error:#}");
-         }
--        if let Some(still) = lock(&self.still).take()
--            && let Err(error) = self.with_vcpus(|vm, vcpus| arch::run_on(vm, vcpus, &still))
+-        if self.kernel
+-            && let Err(error) = self.tell_resumed()
 -        {
--            tracing::warn!(
--                "the machine's clocks are not set back at its resume: it counts the pause: {error:#}"
--            );
+-            tracing::warn!("the machine is resumed without its clock put right: {error:#}");
 -        }
+         if let Some(still) = lock(&self.still).take()
+             && let Err(error) = self.with_vcpus(|vm, vcpus| arch::run_on(vm, vcpus, &still))
+         {
+             tracing::warn!(
+                 "the machine's clocks are not set back at its resume: it counts the pause: {error:#}"
+             );
++            self.skip.goes_on(false);
++        }
++        self.skip.goes_on(true);
++        if self.kernel
++            && let Err(error) = self.tell_resumed()
++        {
++            tracing::warn!("the machine is resumed without its clock put right: {error:#}");
+         }
          self.paused.send_replace(false);
          self.processors.resume();
-         self.running.set(true);
 @@ -1924,7 +1952,7 @@ impl Vm {
      }
  

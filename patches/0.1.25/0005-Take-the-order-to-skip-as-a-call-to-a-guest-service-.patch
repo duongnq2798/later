@@ -923,7 +923,7 @@ index 326d287e84cbae5c96dd4394ab1a4b2ca8f2d1c9..61d45a5fd4a4561e6bc5f6b703135e98
 +    assert_eq!(readying(), 0);
 +}
 diff --git a/worker/vmm/src/vm/mod.rs b/worker/vmm/src/vm/mod.rs
-index af94c23420303370d1958fadca85a53acb27f589..687c71ba68e4a0b8a7d8ff7bf3f32b89156facd4 100644
+index ae43464e15a13faa2abc61df7227fe6bbf7b7a40..6060f2c10bc746101df41c1c52aca97667269599 100644
 --- a/worker/vmm/src/vm/mod.rs
 +++ b/worker/vmm/src/vm/mod.rs
 @@ -1889,6 +1889,10 @@ impl Vm {
