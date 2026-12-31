@@ -2098,7 +2098,7 @@ index 76586602bf36f7dedfef17534f865fccd267529b..5f22f8c3c733a425a4df0eae849e53e8
  /// is paused, saved, taken up again and restored as it was set.
  #[test]
 diff --git a/worker/vmm/src/vm/virtio/vsock/connections.rs b/worker/vmm/src/vm/virtio/vsock/connections.rs
-index 85d0b7e1fa45045bde2a023eecdc388dd950a903..b3484c3877f6483aa462a1cd06110a4d326c81fa 100644
+index 85d0b7e1fa45045bde2a023eecdc388dd950a903..efeee743de406ecdb5eefc566264711099756110 100644
 --- a/worker/vmm/src/vm/virtio/vsock/connections.rs
 +++ b/worker/vmm/src/vm/virtio/vsock/connections.rs
 @@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
@@ -2178,12 +2178,12 @@ index 85d0b7e1fa45045bde2a023eecdc388dd950a903..b3484c3877f6483aa462a1cd06110a4d
 +    /// Whether init waits to hear that a caller is still there, or may be kept
 +    /// from asking: it cannot while what it sent before is not read.
 +    pub fn unheard(&self) -> bool {
++        let owed = |to: &Key| self.due.iter().any(|(key, ..)| key == to);
 +        self.untold
-+            || !self.due.is_empty()
-+            || self.open.values().any(|connection| {
++            || self.open.iter().any(|(key, connection)| {
 +                connection.state == State::Established
 +                    && connection.handle == Handle::Held
-+                    && (!connection.incoming.is_empty() || connection.pings.unheard())
++                    && (!connection.incoming.is_empty() || connection.pings.unheard() || owed(key))
 +            })
 +    }
 +
@@ -2208,7 +2208,7 @@ index 85d0b7e1fa45045bde2a023eecdc388dd950a903..b3484c3877f6483aa462a1cd06110a4d
          connection.sent = connection
              .sent
              .wrapping_add(u32::try_from(length).unwrap_or(u32::MAX));
-@@ -946,6 +975,54 @@ mod tests {
+@@ -946,6 +975,68 @@ mod tests {
          assert_eq!(sent(&mut connections), vec![(Op::CreditUpdate, 0, vec![])]);
      }
  
@@ -2258,6 +2258,20 @@ index 85d0b7e1fa45045bde2a023eecdc388dd950a903..b3484c3877f6483aa462a1cd06110a4d
 +        assert!(connections.unheard(), "it was not told of it");
 +        connections.told();
 +        assert!(!connections.unheard());
++    }
++
++    #[test]
++    fn a_connection_that_the_host_let_go_of_is_not_waited_for() {
++        let mut connections = Connections::default();
++        let key = waiting_on_the_machine(&mut connections);
++        let _ = sent(&mut connections);
++        connections.release(key);
++        connections.told();
++        assert!(!connections.unheard());
++        connections.let_go_earlier(LINGER);
++        connections.reset_lapsed();
++        assert!(!connections.unheard(), "its reset is owed to no caller");
++        assert_eq!(sent(&mut connections), vec![(Op::Rst, 0, vec![])]);
 +    }
 +
      #[test]
