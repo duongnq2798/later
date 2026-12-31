@@ -7,7 +7,7 @@
 
 [![tests on each push](https://img.shields.io/github/actions/workflow/status/duongnq2798/later/prove.yml?branch=main&event=push&label=tests)](https://github.com/duongnq2798/later/actions/workflows/prove.yml?query=branch%3Amain+event%3Apush)
 [![virtax 0.1.17 to 0.1.29](https://img.shields.io/badge/virtax-0.1.17_to_0.1.29-8a5a00)](vmm)
-[![planted faults that the checks noticed: 1,910 of 1,910](https://img.shields.io/badge/planted_faults_that_the_checks_noticed-1%2C910_of_1%2C910-1a7337)](results/README.md)
+[![planted faults that the checks noticed: 2,014 of 2,014](https://img.shields.io/badge/planted_faults_that_the_checks_noticed-2%2C014_of_2%2C014-1a7337)](results/README.md)
 [![License: Apache 2.0, patches PolyForm Noncommercial](https://img.shields.io/badge/license-Apache_2.0_·_patches_PolyForm_NC-5b6472)](#license-and-credits)
 
 **[Watch the film](https://duongnq2798.github.io/later/)** ·
@@ -248,7 +248,7 @@ refuses in one sentence. It ends with `PASS` or `FAILED`. On the way it
 2. skips a machine whose clocks are watched from inside, once as it should be and once with each of four planted faults,
    and says whether the watcher noticed them.
 
-No such server at hand? [Here it ran on thirteen of GitHub's](https://github.com/duongnq2798/later/actions/runs/52094433237), one
+No such server at hand? [Here it ran on thirteen of GitHub's](https://github.com/duongnq2798/later/actions/runs/52986062082), one
 for each release from 0.1.17 to 0.1.29. None of them had virtax before.
 
 `./try` leaves two machines running, `node-10.9.0` and `node-10.8.0`. Find the fault of the second, then look at a machine
@@ -322,13 +322,13 @@ docs/              user guide, architecture, development, findings, and why a ho
 
 A round is one run of a group of checks. [The results](results/README.md) have every figure, with the run that it came from.
 
-| In 820 rounds with the present `virtax-vmm`, judged by the present limits; copies with a planted fault are only in the last line | |
+| In 872 rounds with the present `virtax-vmm`, judged by the present limits; copies with a planted fault are only in the last line | |
 |---|---|
-| timers lost or early, times that a clock went back, in 236 rounds | 0 |
+| timers lost or early, times that a clock went back, in 262 rounds | 0 |
 | rows lost of those that Postgres had called committed, at least 7,140 in each of 34 rounds | 0 |
 | requests that a machine did not answer while up to four copies of it were skipped, in 37 rounds | 0 |
 | rounds in which `later find` named wrong seconds for HAProxy or FreeUnit | 0 of 33 |
-| planted faults that were noticed, of 29 kinds | 1,910 of 1,910 |
+| planted faults that were noticed, of 29 kinds | 2,014 of 2,014 |
 
 ## Roadmap
 
