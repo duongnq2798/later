@@ -14,11 +14,15 @@ a call before it passes the call on; its tests make init's messages from their b
 later release takes them too, but for those that a newer folder has.
 
 [0.1.24/](0.1.24) to [0.1.28/](0.1.28) have what the releases since need, and v0.1.29 takes all of it as it is. The most
-of it is the same change among other lines, which `tests/test_patches.py` holds them to. Two are changes of their own:
+of it is the same change among other lines, which `tests/test_patches.py` holds them to. Four are changes of their own:
 
+- Since v0.1.25 a paused machine's clocks stand still. The fourth patch takes the time that they stood off what the
+  machine is ahead, so that it goes back to the host's date once the host has caught up with it.
 - Since v0.1.26 virtax gives a machine one processor more than it shows it, which never runs and puts the machine's memory
   back in sight. KVM ties its clock to the TSC only while the TSCs of all processors go together, so the third patch moves
   that one's along with the others'.
+- Since v0.1.26 the init of a machine asks a caller that was silent for 10 s whether it is still there, and gives it 10 s
+  to answer, by the machine's time. The third patch has the machine wait for that answer before it is moved on.
 - Since v0.1.27 the first processor of a copy runs alone until the copy has taken new randomness. The first patch, which
   has one rule for which processor waits, has that in it.
 

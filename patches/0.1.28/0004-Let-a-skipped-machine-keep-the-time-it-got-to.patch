@@ -191,7 +191,7 @@ index 4aad9979cdaef77ee1205ca096df62cf1e907c6c..3094d9d39647eef7c0657d2817164c28
 +    }
  }
 diff --git a/worker/vmm/src/vm/mod.rs b/worker/vmm/src/vm/mod.rs
-index c796151ac19570b152cf22c49ee1ef9471d2f7c1..5ca2fca9b97665fc3c89ce936303ccae8d5d341e 100644
+index c796151ac19570b152cf22c49ee1ef9471d2f7c1..9e0cd4641d8fbbaba4a58dceca10e1b17f0cb155 100644
 --- a/worker/vmm/src/vm/mod.rs
 +++ b/worker/vmm/src/vm/mod.rs
 @@ -145,6 +145,7 @@ pub struct Vm {
@@ -202,7 +202,16 @@ index c796151ac19570b152cf22c49ee1ef9471d2f7c1..5ca2fca9b97665fc3c89ce936303ccae
      processors: Processors,
      root: Arc<Mutex<pci::Root>>,
      serial: Arc<Mutex<serial::Port>>,
-@@ -1066,6 +1067,8 @@ struct Built {
+@@ -180,6 +181,8 @@ pub struct Vm {
+     /// part inside puts its hour right. An efi machine's are never kept: its
+     /// clocks run on through a pause, and its hour with them.
+     still: Mutex<Option<arch::Still>>,
++    /// Since when they stand still, while they do.
++    stands: Mutex<std::time::Instant>,
+     /// Whether the machine's processors are held paused: the connections to
+     /// init count no silence of its while they are ([`crate::call`]).
+     paused: tokio::sync::watch::Sender<bool>,
+@@ -1066,6 +1069,8 @@ struct Built {
      /// Whether the processors the machine is given are in its comeback page:
      /// not yet in a build deferred until its state comes.
      presence_written: bool,
@@ -211,7 +220,7 @@ index c796151ac19570b152cf22c49ee1ef9471d2f7c1..5ca2fca9b97665fc3c89ce936303ccae
  }
  
  /// Makes the machine's processors and readies its interrupt controller for
-@@ -1421,12 +1424,14 @@ impl Built {
+@@ -1421,12 +1426,14 @@ impl Built {
              giver,
              steps,
              presence_written: !defer,
@@ -226,7 +235,7 @@ index c796151ac19570b152cf22c49ee1ef9471d2f7c1..5ca2fca9b97665fc3c89ce936303ccae
          let legacy = state
              .legacy
              .as_ref()
-@@ -1529,6 +1534,7 @@ impl Built {
+@@ -1529,6 +1536,7 @@ impl Built {
              giver,
              mut steps,
              presence_written,
@@ -234,7 +243,7 @@ index c796151ac19570b152cf22c49ee1ef9471d2f7c1..5ca2fca9b97665fc3c89ce936303ccae
          } = self;
          giver.seal()?;
          if !presence_written {
-@@ -1537,7 +1543,7 @@ impl Built {
+@@ -1537,7 +1545,7 @@ impl Built {
          let size = shape.size;
          let reporting = shape.reporting;
          let kernel = matches!(fittings.boot, crate::fitting::Boot::Kernel { .. });
@@ -243,7 +252,7 @@ index c796151ac19570b152cf22c49ee1ef9471d2f7c1..5ca2fca9b97665fc3c89ce936303ccae
              arch::tell_module_once(&vm, vcpus.first())
                  .context("cannot tell the machine it was moved")?;
          }
-@@ -1672,10 +1678,18 @@ impl Built {
+@@ -1672,12 +1680,21 @@ impl Built {
              root.clone(),
              endings,
              refill.clone(),
@@ -262,8 +271,11 @@ index c796151ac19570b152cf22c49ee1ef9471d2f7c1..5ca2fca9b97665fc3c89ce936303ccae
 +            copy,
              paused_us: std::sync::atomic::AtomicU64::new(0),
              still: Mutex::new(still),
++            stands: Mutex::new(std::time::Instant::now()),
              paused,
-@@ -1834,7 +1848,7 @@ impl Vm {
+             running,
+             replugs,
+@@ -1834,7 +1851,7 @@ impl Vm {
                          Box::new(virtio::stand_in::StandIn::of(device)?),
                      )?;
                  }
@@ -272,7 +284,19 @@ index c796151ac19570b152cf22c49ee1ef9471d2f7c1..5ca2fca9b97665fc3c89ce936303ccae
                  built.set(state)?;
                  built.finish(wanted, How::Carried)
              }
-@@ -2048,6 +2062,12 @@ impl Vm {
+@@ -2030,7 +2047,10 @@ impl Vm {
+             let mut still = lock(&self.still);
+             if still.is_none() {
+                 match self.with_clocks(|vm, vcpus, _| arch::still(vm, vcpus)) {
+-                    Ok(read) => *still = Some(read),
++                    Ok(read) => {
++                        *still = Some(read);
++                        *lock(&self.stands) = std::time::Instant::now();
++                    }
+                     Err(error) => tracing::warn!(
+                         "the machine's clocks are not read at its pause: it will count the pause: {error:#}"
+                     ),
+@@ -2048,6 +2068,12 @@ impl Vm {
          &self.skip
      }
  
@@ -285,16 +309,43 @@ index c796151ac19570b152cf22c49ee1ef9471d2f7c1..5ca2fca9b97665fc3c89ce936303ccae
      /// Lets the machine's processors run only `share` of the time; 1 lets
      /// them run freely again.
      pub fn throttle(&self, share: f64) {
-@@ -2128,7 +2148,7 @@ impl Vm {
+@@ -2073,6 +2099,9 @@ impl Vm {
+             self.maker.joins.hold();
+             return Err(lost);
+         }
++        if lock(&self.still).is_some() {
++            self.stood();
++        }
+         if self.kernel
+             && let Err(error) = self.tell_resumed()
+         {
+@@ -2127,8 +2156,16 @@ impl Vm {
+         lock(&self.root).reset()
      }
  
++    /// What the machine's clocks stood still for until now is taken off what
++    /// they are ahead, and they stand still from now.
++    fn stood(&self) {
++        let now = std::time::Instant::now();
++        let since = std::mem::replace(&mut *lock(&self.stands), now);
++        self.skip.stood(now.duration_since(since));
++    }
++
      fn tell_resumed(&self) -> anyhow::Result<()> {
 -        if comeback::resumed(&self.maker.guest)? {
 +        if comeback::resumed(&self.maker.guest, self.skip.ahead())? {
              self.with_clocks(|vm, vcpus, _| arch::tell_module_once(vm, vcpus.first().copied()))
                  .context("cannot tell the machine it was resumed")?;
          }
-@@ -2251,6 +2271,7 @@ impl Vm {
+@@ -2185,6 +2222,7 @@ impl Vm {
+                 })
+                 .context("cannot set the machine's clocks back before its state is taken")?;
+             *held = Some(again);
++            self.stood();
+             steps.push((String::from("clocks"), started.elapsed().as_micros()));
+         }
+         drop(held);
+@@ -2251,6 +2289,7 @@ impl Vm {
              devices,
              assets: String::new(),
              owed,
@@ -302,3 +353,46 @@ index c796151ac19570b152cf22c49ee1ef9471d2f7c1..5ca2fca9b97665fc3c89ce936303ccae
          };
          drop(serial);
          Ok((state, steps))
+diff --git a/worker/vmm/src/vm/skip/kvm_tests.rs b/worker/vmm/src/vm/skip/kvm_tests.rs
+index 7582f1ea3caff8c1e3fd3c45bd2f6ba5855526e3..efb7a653b59cb0d73a49873c85b99af8f2680f13 100644
+--- a/worker/vmm/src/vm/skip/kvm_tests.rs
++++ b/worker/vmm/src/vm/skip/kvm_tests.rs
+@@ -233,6 +233,19 @@ fn a_paused_machine_goes_on_no_trip() {
+     assert!(!machine.skip.is_going());
+ }
+ 
++/// What it is ahead by comes to nothing, and to no less.
++#[test]
++#[ignore = "needs /dev/kvm"]
++fn a_machine_that_stood_still_is_that_much_less_ahead() {
++    let machine = made(DEAD, with_a_timer);
++    assert_eq!(last(&sent(&machine, QUARTER)).end, End::There);
++    let ahead = machine.skip.ahead();
++    machine.skip.stood(Duration::from_secs(300));
++    assert_eq!(machine.skip.ahead(), ahead - 300_000_000_000);
++    machine.skip.stood(Duration::from_secs(900));
++    assert_eq!(machine.skip.ahead(), 0);
++}
++
+ /// Its timer stays where it was, and all it tells the time by comes an hour
+ /// nearer to it.
+ #[test]
+diff --git a/worker/vmm/src/vm/skip/mod.rs b/worker/vmm/src/vm/skip/mod.rs
+index 34ccc499968f05bbb37ee51e8f84d7faf476a214..d0c4001db6cfa0cb4ab6d9daee7f7158f2c0b1d4 100644
+--- a/worker/vmm/src/vm/skip/mod.rs
++++ b/worker/vmm/src/vm/skip/mod.rs
+@@ -200,6 +200,14 @@ impl Skip {
+         self.reach.ahead.load(Ordering::Relaxed)
+     }
+ 
++    /// The machine's clocks stood still for `time`, and are that much less
++    /// ahead: by nothing, once they stood longer than that.
++    pub fn stood(&self, time: Duration) {
++        let less = |ahead: u64| Some(ahead.saturating_sub(ns(time)));
++        let ahead = &self.reach.ahead;
++        let _ = ahead.fetch_update(Ordering::Relaxed, Ordering::Relaxed, less);
++    }
++
+     pub fn is_going(&self) -> bool {
+         lock(&self.going)
+             .as_ref()

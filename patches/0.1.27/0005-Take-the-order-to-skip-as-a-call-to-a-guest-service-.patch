@@ -923,10 +923,10 @@ index fbadc0c7a8fe41c6b31cce670cdbb40eec39a5e5..09a1f2e09d1f88991132cd6b802cbfe1
 +    assert_eq!(readying(), 0);
 +}
 diff --git a/worker/vmm/src/vm/mod.rs b/worker/vmm/src/vm/mod.rs
-index f685ad83ccbac49e1d25519a8a0102cb2ec0e2bb..212abbd08f77b467cf7bfa6b07d1fd42003d4c6c 100644
+index 8241cda951869d2b9dd622efe8c17db5db3f7b23..b76f24eaaf320d072da1a5052ef10713d9e8df78 100644
 --- a/worker/vmm/src/vm/mod.rs
 +++ b/worker/vmm/src/vm/mod.rs
-@@ -2071,6 +2071,10 @@ impl Vm {
+@@ -2077,6 +2077,10 @@ impl Vm {
          self.processors.throttle(share);
      }
  

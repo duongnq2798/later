@@ -139,7 +139,9 @@ class Patches(unittest.TestCase):
 
 class Doubles(unittest.TestCase):
     # What is needed otherwise from a release on, and not only among other lines.
-    OTHERWISE = {("0.1.22", "0005"), ("0.1.26", "0003"), ("0.1.26", "0006"), ("0.1.27", "0001")}
+    OTHERWISE = {
+        ("0.1.22", "0005"), ("0.1.25", "0004"), ("0.1.26", "0003"), ("0.1.26", "0006"), ("0.1.27", "0001"),
+    }
     # What a pause has said since 0.1.22, which may not go unheard.
     HEARD = {
         "+use crate::vm::vcpu::{Buses, Gate, Processors};": "+use crate::vm::vcpu::{Buses, Gate, Paused, Processors};",
