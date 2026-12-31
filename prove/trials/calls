@@ -1,0 +1,51 @@
+#!/bin/bash
+# Whether a call that is open into a machine, as `vx machine exec` holds one, outlasts a
+# trip of the machine. Since v0.1.26 virtax's init asks a caller that was silent for 10 s
+# whether it is still there, and ends its calls when no answer comes in 10 s, both by the
+# machine's time. It is no group: it judges nothing, and ../../results/trials.md has what
+# it said once.
+#   prove/trials/calls OUT
+# Needs a server on which ./try has put the patched virtax-vmm. It takes an hour.
+out=${1:?prove/trials/calls OUT}
+. "$(dirname "$0")/../lib.sh"
+trap tidy EXIT
+mkdir -p "$out"
+net=$(network originals)
+apart=$(network copies)
+busybox=$(image busybox:1.37)
+idle=$(machine idle "$busybox" --cpus 1 --memory 256M --net "eth0=$net" -- sleep 1000000000)
+point=$(capture "$idle")
+
+# held NAME HOGS WORDS...: a trip, by order.py's words, of a copy that a call is open
+# into, while as many processes as HOGS keep the host's processors busy.
+held() {
+    local name=$1 hogs=$2 copy call told hog=() i code=0
+    shift 2
+    copy=$(copy_of "$point" "$name" "$apart")
+    vx machine exec "$copy" -- sh -c 'echo open; exec sleep 999999999' > "$out/$name.txt" 2>&1 &
+    call=$!
+    soon 20 "the call" grep -x open "$out/$name.txt"
+    for ((i = 0; i < hogs; i++)); do
+        (while :; do :; done) &
+        hog+=($!)
+    done
+    told=$(skip "$copy" 0 "$@")
+    [ "$hogs" = 0 ] || kill "${hog[@]}"
+    sleep 3
+    if kill -0 $call 2> /dev/null; then
+        echo "$name: OPEN"
+    else
+        wait $call || code=$?
+        echo "$name: ENDED with $code: $(tail -1 "$out/$name.txt")"
+    fi
+    echo "told: $told"
+    kill $call 2> /dev/null || true
+    stop "$copy"
+}
+
+for i in 1 2 3; do
+    held "exact-$i" 0 --span 86400 --within 300
+    held "exact-busy-$i" 8 --span 86400 --within 300
+    held "strides-$i" 0 --span 2073600 --within 300 --stride 400
+    held "strides-busy-$i" 8 --span 2073600 --within 300 --stride 400
+done
