@@ -29,7 +29,15 @@ jobs:
       - name: The file was built from these very patches, and passed its tests
         run: |
           built=$(gh run view "$FROM" --json headSha --jq .headSha)
-          git diff --exit-code "$built" HEAD -- patches ':!patches/README.md' tools/build prove/guest/{host.h,ticks.c,reads.c}
+          git diff --exit-code "$built" HEAD -- tools/build prove/guest/{host.h,ticks.c,reads.c}
+          # Those that this release takes: the ones for others may have changed since.
+          git worktree add -q ~/built "$built"
+          for tree in ~/built .; do
+            mapfile -t taken < <("$tree/tools/patches" list)
+            [ "${#taken[@]}" = 6 ]
+            sha256sum "${taken[@]}" | sed 's, .*/, ,' | tee ~/"taken-$(basename "$(realpath "$tree")")"
+          done
+          cmp ~/taken-*
           gh run view "$FROM" --json jobs --jq '.jobs[] | select(.name == "build") | .conclusion' | grep -x success
       - run: gh run download "$FROM" --name virtax-vmm --dir ~/out
       - run: |
