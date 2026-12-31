@@ -75,7 +75,7 @@ index cd44e518eb500b7d53f961679f2d3c7926050b57..16b6bd0639c472bb3004be2354015c15
          .context("the processors did not move their clocks in time")?;
 +        // Left behind it costs the machine no more than that tie, which is
 +        // counted (see `untied`).
-+        if let Some(Err(error)) = helper.map(|helper| set_offset(helper, self.offsets[0])) {
++        if let Some(Err(error)) = helper.map(|helper| set_offset(helper, self.offsets[0].wrapping_sub(by))) {
 +            tracing::warn!("the processor of the refill does not go along: {error:#}");
 +        }
          self.put(read)?;
