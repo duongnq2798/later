@@ -32,10 +32,11 @@ Paths are under `worker/vmm/src/vm/` of virtax's tree. [Patches 1 to 3](../patch
    its state, its TSC and deadline, then its APIC with the IRR, its NMIs and SMIs, and the TSC's offset.
 5. **May it hop, and how far?** `next` in `skip/rules.rs`. A hop needs every processor that the machine has halted, no
    interrupt, NMI or SMI, no disk that owes, no caller to be heard, and a next timer that is still to come and not too
-   near. If not, all are let go, and no clock or timer was changed.
+   near. From virtax 0.1.26 on it also needs the helper processor, which virtax never runs, to be free just then. If not,
+   all are let go, and no clock or timer was changed.
 6. **Moved.** `Clocks::go_on` checks that nobody else moved a TSC, and marks the machine as halfway (`Held::halfway`).
    Each thread sets its TSC's offset (`set_offset`) and then its old deadline again (`arm`). On a trip in steps it
-   calls `KVM_KVMCLOCK_CTRL` between the two. Then `Clocks::put` sets KVM's clock and reads it back, and `Held::whole`
+   calls `KVM_KVMCLOCK_CTRL` between the two. The trip's own thread then sets the helper's TSC offset too. Then `Clocks::put` sets KVM's clock and reads it back, and `Held::whole`
    takes the mark away.
 7. **Let go.** `Held` is dropped, which opens the gate (`Gate::let_go`). Each thread calls `KVM_RUN` again.
 
@@ -89,7 +90,7 @@ Read in Linux 6.17: `lapic.c`, `x86.c` and, for Intel's timer and posted interru
 
 ## What it does not claim
 
-- **That waiting for the outside is safe.** Only disks are known to owe. If the machine waits for a packet, a host
+- **That waiting for the outside is safe.** Only disks are known to owe, and a caller that init has asked. If the machine waits for a packet, a host
   service or a page that the host still has to read in, time can be skipped meanwhile, and the wait can time out.
 - **That steps keep timers on time.** In steps of up to 400 s a hop passes timers by intent. They go off late, and
   none is lost. What is said above of how late a timer is holds for hops from timer to timer.

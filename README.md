@@ -258,7 +258,7 @@ image, and it passes when it ends with 0.
 ```sh
 . ~/later-virtax/env      # only after --install
 
-# When do the timers of Node 10.8.0 stop? It then still answers, but no longer with "ok". Two to three minutes.
+# When do the timers of Node 10.8.0 stop? It then still answers, but no longer with "ok". Two to four minutes.
 ./later find node-10.8.0 --until 26d --ask '[ "$(wget -T 2 -qO- 127.0.0.1:8080)" = ok ]'
 
 # When does a service of yours begin to fail? Is it well on these two days?

@@ -129,7 +129,7 @@ The other 9 were of **clocks-four**, whose own bars were set by its first 23 rou
 that. It had begun with the bars of 1 and 2 processors. By these 6 rounds did not catch a fault, as with 4 processors it
 shows less often, and in 3 on a Xeon 8573C up to 1.2% of the timers were 1 ms late or more. One of these 3 also ran out
 of the 110 s that its look at the disk had. Since then that look has 170 s, and late timers have no bar on Intel with 4
-processors. Two of the four Xeons that were met would have kept it. In none of these 57 rounds did a clock go back or was a
+processors. Two of the four Xeons that were met would have kept it. In none of these 59 rounds did a clock go back or was a
 timer lost or early, but where a fault was planted.
 
 GitHub shows five runs of **try** as failed for jobs beside these rounds. In 51421585345 ziglang.org stood still while
@@ -139,5 +139,7 @@ old words. In 51637926610 `./try undo` left a network behind after `./try` had b
 tests found that `summary.json` had not been written anew for the rows beside it.
 
 Not here are the runs that ended before a round began (51278924034, 51281677832, 52985900930), one that only tried what copies take
-of the storage pool (51321318566), and those of `./try` before 23 December 2026, 19:41 UTC, which left no rows yet: 12
+of the storage pool (51321318566), twelve of 31 December that were cancelled when the patches that they were to try had
+been mended (52947362013, 52947364967, 52947367751, 52953802891, 52953805951, 52953809074, 52953812021, 52953815008,
+52955950018, 52955952979, 52955955790, 52955958384), and those of `./try` before 23 December 2026, 19:41 UTC, which left no rows yet: 12
 of these 18 failed.

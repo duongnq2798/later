@@ -26,7 +26,7 @@ git clone https://github.com/duongnq2798/later && cd later
 
 | | |
 |---|---|
-| `./try` | on a server that has virtax: about three minutes |
+| `./try` | on a server that has virtax: two to five minutes |
 | `./try --install` | on an empty one: runs virtax's own installer first, one minute more |
 | `./try --build` | builds the patched `virtax-vmm` there and fetches none, some seven minutes more; also for another release that the patches fit |
 | `./try undo` | takes it back, but for what `--install` put there; run `later rm` for your own machines first |
@@ -182,7 +182,7 @@ there, slowly.
   pass day 25 in steps. [Taken there exactly](../results/trials.md#haproxy), in some 48 minutes, they fail like 3.5.1.
   When all passes in steps, `later find` says that this can be so.
 - **`later find` asks each copy once.** What builds up with each request is not found.
-- **A machine that is busy is not skipped.** One that reads 4 MiB from its disk every 20 ms gets ahead 8 to 25 times
+- **A machine that is busy is not skipped.** One that reads 4 MiB from its disk every 20 ms gets ahead 7 to 26 times
   as fast as real time, and one that computes gets ahead no faster than it would. What wakes up more often than every
   10 ms, as MySQL 9 does, keeps a machine from going in steps: `later find` and `later fork` end with 3, unless
   `--exactly` is given. A week then takes hours, where an idle service takes a quarter of an hour.
@@ -206,9 +206,8 @@ there, slowly.
   and the point that is kept holds them until `later rm` removes it. When less of the pool is free than virtax keeps
   for new disks, every write waits, in every machine. So `later` looks before each point, and stops where the room may
   not do. Before 0.1.21 virtax keeps 64 MiB for each point even if nothing was written
-  ([virtax#1936](https://github.com/boxd-sh/virtax/issues/1936)). Not even `later rm` can remove a machine that waits so,
-  until there is room ([virtax#1992](https://github.com/boxd-sh/virtax/issues/1992)). virtax 0.1.20 was to mend that;
-  its reporter still met it there and on 0.1.21, and another user on 0.1.22.
+  ([virtax#1936](https://github.com/boxd-sh/virtax/issues/1936)). Before 0.1.26 not even `later rm` can remove a machine
+  that waits so, until there is room ([virtax#1992](https://github.com/boxd-sh/virtax/issues/1992)).
 - **One worker, x86-64, virtax's own guest kernel**, and no `put_away`. Machines of 2 and 4 processors were tried less
   than those of 1, as [results](../results/README.md) shows, and of more not at all.
 
@@ -216,10 +215,10 @@ there, slowly.
 
 - While time is skipped, waiting for something outside the machine can time out: a name that is looked up, or one of
   virtax's host services. So can waiting for a page of the machine's memory that its host still has to read in, where
-  KVM tells the guest of it: only what the disks owe is known.
+  KVM tells the guest of it: only what the disks owe is known, and from virtax 0.1.26 on what the machine's init asks a caller.
 - A fork that is restarted is back at today's date. Its CMOS clock and `/dev/ptp0` show the host's time all along, so a
   program that sets the date by one of them takes it back to today.
-- Capturing a machine moves its clock by up to 41 ms, and its slowest answer then took up to 159 ms. That is so with
+- Capturing a machine moves its clock by up to 42 ms, and its slowest answer then took up to 159 ms. That is so with
   virtax's own `virtax-vmm`, and is not the skipping.
 - Whoever can call the cluster's API can skip any machine on the patched `virtax-vmm`, by `own_risk` an original too.
   `later` skips only what it made.

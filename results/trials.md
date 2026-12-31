@@ -119,5 +119,5 @@ from before it did.
 In steps the releases since v0.1.26 take longer than those before, also without that wait: to day 50 nginx took 217 to
 299 s, and 71 to 91 s before them. From timer to timer no such difference shows.
 
-The waiting takes no time that shows: 24 days in steps took 91 to 104 s without it on the idle host, and 91 to 101 s with
+The waiting takes no time that shows: 24 days in steps took 91 to 104 s without it on the idle host, and 91 to 108 s with
 it. The last job of these runs, which collects verdicts, failed: this script gives none.

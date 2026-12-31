@@ -61,7 +61,8 @@ Time is skipped in two ways:
   as the guest's kernel can go some 440 s without a look at its clock. Timers that are passed go off late.
 
 A skipped machine keeps its own time. virtax sets a machine's date to the host's whenever it comes back from a pause, a
-sleep or a capture, but no longer does so for one that was skipped, as long as that is ahead of the host.
+sleep or a capture, but no longer does so for one that was skipped. From virtax 0.1.25 on, where a paused machine's clocks
+stand still, the time that it stood so is taken off what it is ahead, and at nothing it has the host's date again.
 
 `later` skips only copies, as there is no way back. The vmm refuses a machine that it does not know to be a copy,
 unless the order says `own_risk`.
