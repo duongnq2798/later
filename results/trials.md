@@ -97,3 +97,24 @@ figures. Three rounds of [prove/speed](../prove/speed) on virtax 0.1.19, one pro
 | 2 | Node | 0.066 ms | 0.107 ms | 0.52 ms |
 | 3 | Postgres | 0.066 ms | 0.091 ms | 1.12 ms |
 | 3 | Node | 0.062 ms | 0.091 ms | 0.91 ms |
+
+## A call that is open through a trip
+
+[prove/trials/calls](../prove/trials/calls) holds a `vx machine exec` open into a copy of an idle busybox while the copy
+is skipped, three times in each way: a day from timer to timer or 24 days in steps of 400 s, with the host idle or with
+eight processes that keep its four processors busy. A trip has 300 s, and a day from timer to timer on the busy host
+does not get there in that. Counted are the calls that were still open 3 s after the trip.
+
+Since v0.1.26 virtax's init asks a caller that was silent for 10 s whether it is still there, and gives it 10 s to
+answer, by the machine's time. The third patch has a trip wait for that answer. The first row for 0.1.29 is of a build
+from before it did.
+
+| virtax | exactly, idle | exactly, busy | in steps, idle | in steps, busy | run |
+|---|---|---|---|---|---|
+| 0.1.24 | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 | [1](https://github.com/duongnq2798/later/actions/runs/52950407074) |
+| 0.1.29, a trip that does not wait | 6 of 6 | 6 of 6 | 6 of 6 | 0 of 6 | [2](https://github.com/duongnq2798/later/actions/runs/52950402257) |
+| 0.1.26 | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 | [3](https://github.com/duongnq2798/later/actions/runs/52957625937) |
+| 0.1.29 | 6 of 6 | 6 of 6 | 6 of 6 | 6 of 6 | [4](https://github.com/duongnq2798/later/actions/runs/52957623111) |
+
+The waiting takes no time that shows: 24 days in steps took 91 to 104 s without it on the idle host, and 91 to 101 s with
+it. The last job of these runs, which collects verdicts, failed: this script gives none.
