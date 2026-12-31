@@ -11,7 +11,16 @@ those for it and for v0.1.23. The first, the third and the fourth add and remove
 that hears now what a pause says, and only the lines around them are others. The fifth differs where virtax now ends a
 stream by itself once its answers have ended, which the patch had to add before, and where it reads the first message of
 a call before it passes the call on; its tests make init's messages from their bytes, as a release may add a field. A
-later release takes them too, until it has a folder of its own.
+later release takes them too, but for those that a newer folder has.
+
+[0.1.24/](0.1.24) to [0.1.28/](0.1.28) have what the releases since need, and v0.1.29 takes all of it as it is. The most
+of it is the same change among other lines, which `tests/test_patches.py` holds them to. Two are changes of their own:
+
+- Since v0.1.26 virtax gives a machine one processor more than it shows it, which never runs and puts the machine's memory
+  back in sight. KVM ties its clock to the TSC only while the TSCs of all processors go together, so the third patch moves
+  that one's along with the others'.
+- Since v0.1.27 the first processor of a copy runs alone until the copy has taken new randomness. The first patch, which
+  has one rule for which processor waits, has that in it.
 
 1. Holds all processors of a machine for a moment, each on its own thread.
 2. Reads the clocks of a held machine and moves them on together: the TSCs, the armed timers and KVM's clock.

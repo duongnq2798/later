@@ -302,7 +302,7 @@ index 0000000000000000000000000000000000000000..f0f94a2a5d76bf890ca75e0fc330b2df
 +    }
 +}
 diff --git a/worker/vmm/src/vm/skip/kvm_tests.rs b/worker/vmm/src/vm/skip/kvm_tests.rs
-index af42ed7cf916545ee3b175be981bf1e0f8c9570f..8a45555c21402548affcbccb4a02e2377b3947f6 100644
+index 7582f1ea3caff8c1e3fd3c45bd2f6ba5855526e3..a837b95b776f1bf1ee38445ede6748ff1716a2f6 100644
 --- a/worker/vmm/src/vm/skip/kvm_tests.rs
 +++ b/worker/vmm/src/vm/skip/kvm_tests.rs
 @@ -25,6 +25,7 @@ const HOUR: Trip = Trip {
@@ -313,7 +313,7 @@ index af42ed7cf916545ee3b175be981bf1e0f8c9570f..8a45555c21402548affcbccb4a02e237
  };
  const QUARTER: Trip = Trip {
      span: Duration::from_secs(900),
-@@ -274,6 +275,65 @@ fn moved_on_with_all_its_clocks(machine: &Machine) {
+@@ -276,6 +277,65 @@ fn moved_on_with_all_its_clocks(machine: &Machine) {
      }
  }
  

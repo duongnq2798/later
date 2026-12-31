@@ -138,20 +138,34 @@ class Patches(unittest.TestCase):
 
 
 class Doubles(unittest.TestCase):
+    # What is needed otherwise from a release on, and not only among other lines.
+    OTHERWISE = {("0.1.22", "0005"), ("0.1.26", "0003"), ("0.1.26", "0006"), ("0.1.27", "0001")}
+    # What a pause has said since 0.1.22, which may not go unheard.
+    HEARD = {
+        "+use crate::vm::vcpu::{Buses, Gate, Processors};": "+use crate::vm::vcpu::{Buses, Gate, Paused, Processors};",
+        "+    machine.processors.pause();": "+    assert_eq!(machine.processors.pause(), Paused::Whole);",
+    }
+
     def test_what_differs_only_in_the_lines_around_it_goes_on_doing_so(self):
-        """Else a mend of one of the two would be missing in the other."""
+        """Else a mend of one of them would be missing in the others."""
         def changes(patch):
             lines = patch.read_text(encoding="utf-8").splitlines()
             return [line for line in lines if line[:1] in ("+", "-") and line[:4] not in ("+++ ", "--- ")]
-        # But for what a pause has said since 0.1.22, which may not go unheard.
-        heard = {
-            "+use crate::vm::vcpu::{Buses, Gate, Processors};": "+use crate::vm::vcpu::{Buses, Gate, Paused, Processors};",
-            "+    machine.processors.pause();": "+    assert_eq!(machine.processors.pause(), Paused::Whole);",
-        }
-        for number in ("0001", "0003", "0004"):
-            with self.subTest(number):
-                [first] = (HERE / "patches").glob(f"{number}-*.patch")
-                self.assertEqual(changes(HERE / "patches/0.1.22" / first.name), [heard.get(line, line) for line in changes(first)])
+        folders = sorted((HERE / "patches").glob("[0-9]*/"), key=lambda folder: [int(part) for part in folder.name.split(".")])
+        otherwise = set()
+        for first in sorted((HERE / "patches").glob("0*.patch")):
+            before = changes(first)
+            for patch in filter(pathlib.Path.exists, (folder / first.name for folder in folders)):
+                at, now = (patch.parent.name, first.name[:4]), changes(patch)
+                with self.subTest(at):
+                    if at in self.OTHERWISE:
+                        otherwise.add(at)
+                        self.assertNotEqual(now, before)
+                    else:
+                        # In 0.1.27 one line of the third stands before others.
+                        self.assertCountEqual(now, [self.HEARD.get(line, line) for line in before])
+                before = now
+        self.assertEqual(otherwise, self.OTHERWISE)
 
 
 if __name__ == "__main__":

@@ -347,10 +347,10 @@ index 0000000000000000000000000000000000000000..9b671fdc2eeb205df59dc305c0a3923d
 +}
 diff --git a/worker/vmm/src/vm/skip/kvm_tests.rs b/worker/vmm/src/vm/skip/kvm_tests.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..af42ed7cf916545ee3b175be981bf1e0f8c9570f
+index 0000000000000000000000000000000000000000..7582f1ea3caff8c1e3fd3c45bd2f6ba5855526e3
 --- /dev/null
 +++ b/worker/vmm/src/vm/skip/kvm_tests.rs
-@@ -0,0 +1,285 @@
+@@ -0,0 +1,287 @@
 +//! Trips of a machine that is a processor and a little memory.
 +
 +#![cfg(target_arch = "x86_64")]
@@ -601,6 +601,8 @@ index 0000000000000000000000000000000000000000..af42ed7cf916545ee3b175be981bf1e0
 +fn the_processor_that_a_machine_is_not_shown_is_moved_on_with_it() {
 +    let machine = refilled(DEAD, with_a_timer, true);
 +    moved_on_with_all_its_clocks(&machine);
++    // One that runs has its lock for as long as it sleeps.
++    assert_eq!(machine.processors.pause(), Paused::Whole);
 +    let refill = machine.skip.reach.refill.as_ref().unwrap();
 +    let tsc = msrs(&refill.helper())[0];
 +    let shown = msrs(&lock(&machine.processors.vcpus()[0]))[0];
