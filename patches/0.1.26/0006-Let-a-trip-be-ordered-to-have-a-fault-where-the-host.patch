@@ -302,7 +302,7 @@ index 0000000000000000000000000000000000000000..f0f94a2a5d76bf890ca75e0fc330b2df
 +    }
 +}
 diff --git a/worker/vmm/src/vm/skip/kvm_tests.rs b/worker/vmm/src/vm/skip/kvm_tests.rs
-index efb7a653b59cb0d73a49873c85b99af8f2680f13..8fdbcba6525a4681e76d6780dba080ce29d9cf6a 100644
+index 16200081252953b9d9980a283644586a3c3534ef..d123d8c4f6f2ab5707580238d6045ea71c937cc7 100644
 --- a/worker/vmm/src/vm/skip/kvm_tests.rs
 +++ b/worker/vmm/src/vm/skip/kvm_tests.rs
 @@ -25,6 +25,7 @@ const HOUR: Trip = Trip {
@@ -313,7 +313,7 @@ index efb7a653b59cb0d73a49873c85b99af8f2680f13..8fdbcba6525a4681e76d6780dba080ce
  };
  const QUARTER: Trip = Trip {
      span: Duration::from_secs(900),
-@@ -289,6 +290,65 @@ fn moved_on_with_all_its_clocks(machine: &Machine) {
+@@ -301,6 +302,65 @@ fn moved_on_with_all_its_clocks(machine: &Machine) {
      }
  }
  
@@ -380,7 +380,7 @@ index efb7a653b59cb0d73a49873c85b99af8f2680f13..8fdbcba6525a4681e76d6780dba080ce
  #[test]
  #[ignore = "needs /dev/kvm"]
 diff --git a/worker/vmm/src/vm/skip/mod.rs b/worker/vmm/src/vm/skip/mod.rs
-index 45e4db7640114e38b4aeb916a988d8b4f12a78e2..ec155008437ee8d967f6fcaeb1157650b18df072 100644
+index a713914a2501d4d0ce0e3a7f58deee192f18cec5..a3e4606b73474576ec386c8b5b65a762d17c558a 100644
 --- a/worker/vmm/src/vm/skip/mod.rs
 +++ b/worker/vmm/src/vm/skip/mod.rs
 @@ -4,6 +4,7 @@
@@ -396,7 +396,7 @@ index 45e4db7640114e38b4aeb916a988d8b4f12a78e2..ec155008437ee8d967f6fcaeb1157650
  use super::{Ending, pci, refill};
  use asleep::{Asleep, Unpolled};
 +use faults::Fault;
- use patience::{GivenUp, Noted, Patience, Unheard};
+ use patience::{GivenUp, Noted, Patience};
  use rules::{Look, Next, Stay, Way};
  use spread::Spread;
 @@ -64,6 +66,7 @@ pub struct Trip {
@@ -424,7 +424,7 @@ index 45e4db7640114e38b4aeb916a988d8b4f12a78e2..ec155008437ee8d967f6fcaeb1157650
  ];
  
  impl Told {
-@@ -301,6 +305,8 @@ struct Run {
+@@ -311,6 +315,8 @@ struct Run {
      now: u64,
      hops: u64,
      farthest: u64,
@@ -433,7 +433,7 @@ index 45e4db7640114e38b4aeb916a988d8b4f12a78e2..ec155008437ee8d967f6fcaeb1157650
      stayed: BTreeMap<&'static str, u64>,
      looks: u64,
      late: u64,
-@@ -334,6 +340,7 @@ impl Run {
+@@ -343,6 +349,7 @@ impl Run {
              now: 0,
              hops: 0,
              farthest: 0,
@@ -441,7 +441,7 @@ index 45e4db7640114e38b4aeb916a988d8b4f12a78e2..ec155008437ee8d967f6fcaeb1157650
              stayed: BTreeMap::new(),
              looks: 0,
              late: 0,
-@@ -359,6 +366,9 @@ impl Run {
+@@ -368,6 +375,9 @@ impl Run {
          let Some(asleep) = Asleep::of(held, PATIENCE)? else {
              return Ok(());
          };
@@ -451,7 +451,7 @@ index 45e4db7640114e38b4aeb916a988d8b4f12a78e2..ec155008437ee8d967f6fcaeb1157650
          let Some(clocks) = Clocks::learn(&self.reach.vm, held)? else {
              return Ok(());
          };
-@@ -401,6 +411,7 @@ impl Run {
+@@ -410,6 +420,7 @@ impl Run {
              ("hop_held_ns_p99", self.held.at(99)),
              ("hop_held_ns_p100", self.held.at(100)),
              ("hop_farthest_ns", self.farthest),
@@ -459,7 +459,7 @@ index 45e4db7640114e38b4aeb916a988d8b4f12a78e2..ec155008437ee8d967f6fcaeb1157650
          ]);
          let mut gone_ns = 0;
          if let Some(learnt) = &self.learnt {
-@@ -553,7 +564,7 @@ impl Run {
+@@ -561,7 +572,7 @@ impl Run {
              now: sight.now,
              unheard,
              cpus: &sight.cpus,
@@ -468,7 +468,7 @@ index 45e4db7640114e38b4aeb916a988d8b4f12a78e2..ec155008437ee8d967f6fcaeb1157650
          };
          let way = Way {
              until: learnt.until,
-@@ -572,16 +583,28 @@ impl Run {
+@@ -580,16 +591,28 @@ impl Run {
          if refill.is_some() && helper.is_none() {
              return Ok(Step::Late);
          }

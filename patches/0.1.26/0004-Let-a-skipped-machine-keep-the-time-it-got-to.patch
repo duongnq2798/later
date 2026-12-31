@@ -58,7 +58,7 @@ index 4c7b8af4c6342c0c012125f4759718474672de80..4b3aa628e914b0f6a0b49d3eeff4da72
 +    }
  }
 diff --git a/worker/vmm/src/vm/comeback.rs b/worker/vmm/src/vm/comeback.rs
-index 8465e71f24b4511d79adb5e706a977fb80c34a1d..ff3a894a623fb828a6c5fa0238233f81ce7f9829 100644
+index 8465e71f24b4511d79adb5e706a977fb80c34a1d..2c1073855a303e17269d1b547e8601d88f0c5cdc 100644
 --- a/worker/vmm/src/vm/comeback.rs
 +++ b/worker/vmm/src/vm/comeback.rs
 @@ -103,14 +103,21 @@ pub fn booted(memory: &GuestMemoryMmap) -> anyhow::Result<()> {
@@ -85,7 +85,7 @@ index 8465e71f24b4511d79adb5e706a977fb80c34a1d..ff3a894a623fb828a6c5fa0238233f81
              random: random()?,
              ..before
          },
-@@ -133,12 +140,12 @@ pub fn knows(memory: &GuestMemoryMmap, what: u32) -> anyhow::Result<bool> {
+@@ -133,17 +140,25 @@ pub fn knows(memory: &GuestMemoryMmap, what: u32) -> anyhow::Result<bool> {
  /// the page changes, so a carry not yet taken in is not lost and the
  /// machine's generation stays what it is. A page whose module does not know
  /// of resumes is left alone, and `false` says that the machine is not to be
@@ -100,8 +100,22 @@ index 8465e71f24b4511d79adb5e706a977fb80c34a1d..ff3a894a623fb828a6c5fa0238233f81
 +    if before.knows & KNOWS_RESUMES == 0 || ahead > 0 {
          return Ok(false);
      }
++    let now = now()?;
      let page = Page {
-@@ -192,10 +199,10 @@ mod tests {
++        // The module takes the later of the two times: a carry that it has not
++        // taken in yet may have had none to give.
++        time: if before.time == ITS_OWN {
++            now
++        } else {
++            before.time
++        },
+         resumes: before.resumes.wrapping_add(1),
+-        resumed: now()?,
++        resumed: now,
+         ..before
+     };
+     memory.write_slice(page.as_bytes(), GuestAddress(arch::COMEBACK))?;
+@@ -192,10 +207,10 @@ mod tests {
          let memory = memory();
          booted(&memory).unwrap();
          knows(&memory);
@@ -114,7 +128,7 @@ index 8465e71f24b4511d79adb5e706a977fb80c34a1d..ff3a894a623fb828a6c5fa0238233f81
          let page = read(&memory).unwrap().unwrap();
          assert_eq!(page.resumes, 1);
          assert!(page.resumed >= carried.time);
-@@ -205,7 +212,7 @@ mod tests {
+@@ -205,7 +220,7 @@ mod tests {
          assert_eq!(page.time, carried.time);
          assert_eq!(page.knows, KNOWS_RESUMES);
          assert_eq!(generation(&memory), generation_before);
@@ -123,7 +137,7 @@ index 8465e71f24b4511d79adb5e706a977fb80c34a1d..ff3a894a623fb828a6c5fa0238233f81
          assert_eq!(read(&memory).unwrap().unwrap().resumes, 2);
      }
  
-@@ -214,8 +221,8 @@ mod tests {
+@@ -214,8 +229,8 @@ mod tests {
          let memory = memory();
          booted(&memory).unwrap();
          knows(&memory);
@@ -134,7 +148,7 @@ index 8465e71f24b4511d79adb5e706a977fb80c34a1d..ff3a894a623fb828a6c5fa0238233f81
          let page = read(&memory).unwrap().unwrap();
          assert_eq!(page.resumes, 1);
          assert_eq!(page.knows, KNOWS_RESUMES);
-@@ -227,10 +234,10 @@ mod tests {
+@@ -227,10 +242,10 @@ mod tests {
          let memory = memory();
          booted(&memory).unwrap();
          let before = read(&memory).unwrap().unwrap();
@@ -147,7 +161,7 @@ index 8465e71f24b4511d79adb5e706a977fb80c34a1d..ff3a894a623fb828a6c5fa0238233f81
      }
  
      #[test]
-@@ -239,7 +246,7 @@ mod tests {
+@@ -239,7 +254,7 @@ mod tests {
          booted(&memory).unwrap();
          let first = generation(&memory);
          assert_eq!(read(&memory).unwrap().unwrap().sequence, 0);
@@ -156,7 +170,7 @@ index 8465e71f24b4511d79adb5e706a977fb80c34a1d..ff3a894a623fb828a6c5fa0238233f81
          let page = read(&memory).unwrap().unwrap();
          assert_eq!(page.sequence, 1);
          assert_eq!(page.why, Why::Carried as u32);
-@@ -247,7 +254,7 @@ mod tests {
+@@ -247,7 +262,7 @@ mod tests {
          assert_ne!(page.random, [0; RANDOM]);
          let second = generation(&memory);
          assert_ne!(first, second);
@@ -165,7 +179,7 @@ index 8465e71f24b4511d79adb5e706a977fb80c34a1d..ff3a894a623fb828a6c5fa0238233f81
          assert_eq!(read(&memory).unwrap().unwrap().sequence, 2);
          assert_ne!(generation(&memory), second);
      }
-@@ -256,7 +263,23 @@ mod tests {
+@@ -256,7 +271,28 @@ mod tests {
      fn a_machine_from_before_the_page_starts_counting_at_one() {
          let memory = memory();
          assert_eq!(read(&memory).unwrap(), None);
@@ -188,10 +202,15 @@ index 8465e71f24b4511d79adb5e706a977fb80c34a1d..ff3a894a623fb828a6c5fa0238233f81
 +        assert_ne!(page.random, before.random);
 +        assert!(!resumed(&memory, 1).unwrap());
 +        assert_eq!(read(&memory).unwrap().unwrap(), page);
++        // The host has caught up with it before it took that in.
++        assert!(resumed(&memory, 0).unwrap());
++        let told = read(&memory).unwrap().unwrap();
++        assert_ne!(told.resumed, 0);
++        assert_eq!((told.time, told.sequence), (told.resumed, page.sequence));
 +    }
  }
 diff --git a/worker/vmm/src/vm/mod.rs b/worker/vmm/src/vm/mod.rs
-index 2602d086a27c0026c36a77df76f5fa3f2a6b856b..8f84c73cf528ffcb976b473882277a3af146212e 100644
+index 2602d086a27c0026c36a77df76f5fa3f2a6b856b..4ac71325baef667e0496343b21f7d6e7d20b1ccd 100644
 --- a/worker/vmm/src/vm/mod.rs
 +++ b/worker/vmm/src/vm/mod.rs
 @@ -145,6 +145,7 @@ pub struct Vm {
@@ -202,16 +221,7 @@ index 2602d086a27c0026c36a77df76f5fa3f2a6b856b..8f84c73cf528ffcb976b473882277a3a
      processors: Processors,
      root: Arc<Mutex<pci::Root>>,
      serial: Arc<Mutex<serial::Port>>,
-@@ -180,6 +181,8 @@ pub struct Vm {
-     /// part inside puts its hour right. An efi machine's are never kept: its
-     /// clocks run on through a pause, and its hour with them.
-     still: Mutex<Option<arch::Still>>,
-+    /// Since when they stand still, while they do.
-+    stands: Mutex<std::time::Instant>,
-     /// Whether the machine's processors are held paused: the connections to
-     /// init count no silence of its while they are ([`crate::call`]).
-     paused: tokio::sync::watch::Sender<bool>,
-@@ -1066,6 +1069,8 @@ struct Built {
+@@ -1066,6 +1067,8 @@ struct Built {
      /// Whether the processors the machine is given are in its comeback page:
      /// not yet in a build deferred until its state comes.
      presence_written: bool,
@@ -220,7 +230,7 @@ index 2602d086a27c0026c36a77df76f5fa3f2a6b856b..8f84c73cf528ffcb976b473882277a3a
  }
  
  /// Makes the machine's processors and readies its interrupt controller for
-@@ -1421,12 +1426,14 @@ impl Built {
+@@ -1421,12 +1424,14 @@ impl Built {
              giver,
              steps,
              presence_written: !defer,
@@ -235,7 +245,7 @@ index 2602d086a27c0026c36a77df76f5fa3f2a6b856b..8f84c73cf528ffcb976b473882277a3a
          let legacy = state
              .legacy
              .as_ref()
-@@ -1529,6 +1536,7 @@ impl Built {
+@@ -1529,6 +1534,7 @@ impl Built {
              giver,
              mut steps,
              presence_written,
@@ -243,7 +253,7 @@ index 2602d086a27c0026c36a77df76f5fa3f2a6b856b..8f84c73cf528ffcb976b473882277a3a
          } = self;
          giver.seal()?;
          if !presence_written {
-@@ -1537,7 +1545,7 @@ impl Built {
+@@ -1537,7 +1543,7 @@ impl Built {
          let size = shape.size;
          let reporting = shape.reporting;
          let kernel = matches!(fittings.boot, crate::fitting::Boot::Kernel { .. });
@@ -252,13 +262,16 @@ index 2602d086a27c0026c36a77df76f5fa3f2a6b856b..8f84c73cf528ffcb976b473882277a3a
              arch::tell_module(&vm).context("cannot tell the machine it was moved")?;
          }
          if matches!(wanted, Wanted::Pause) {
-@@ -1657,12 +1665,21 @@ impl Built {
+@@ -1657,10 +1663,21 @@ impl Built {
              root.clone(),
              endings,
              refill.clone(),
 -            0,
 +            ahead,
          );
++        if still.is_some() {
++            skip.stands_still(std::time::Instant::now());
++        }
 +        // A copy brings its mother's hardware address, and is given another;
 +        // a machine that comes back from where it slept is given its own.
 +        let copy = ahead > 0
@@ -271,10 +284,7 @@ index 2602d086a27c0026c36a77df76f5fa3f2a6b856b..8f84c73cf528ffcb976b473882277a3a
 +            copy,
              paused_us: std::sync::atomic::AtomicU64::new(0),
              still: Mutex::new(still),
-+            stands: Mutex::new(std::time::Instant::now()),
              paused,
-             running,
-             replugs,
 @@ -1813,7 +1830,7 @@ impl Vm {
                          Box::new(virtio::stand_in::StandIn::of(device)?),
                      )?;
@@ -291,7 +301,7 @@ index 2602d086a27c0026c36a77df76f5fa3f2a6b856b..8f84c73cf528ffcb976b473882277a3a
 -                    Ok(read) => *still = Some(read),
 +                    Ok(read) => {
 +                        *still = Some(read);
-+                        *lock(&self.stands) = std::time::Instant::now();
++                        self.skip.stands_still(std::time::Instant::now());
 +                    }
                      Err(error) => tracing::warn!(
                          "the machine's clocks are not read at its pause: it will count the pause: {error:#}"
@@ -309,43 +319,45 @@ index 2602d086a27c0026c36a77df76f5fa3f2a6b856b..8f84c73cf528ffcb976b473882277a3a
      /// Lets the machine's processors run only `share` of the time; 1 lets
      /// them run freely again.
      pub fn throttle(&self, share: f64) {
-@@ -2052,6 +2078,9 @@ impl Vm {
+@@ -2052,19 +2078,20 @@ impl Vm {
              self.maker.joins.hold();
              return Err(lost);
          }
-+        if lock(&self.still).is_some() {
-+            self.stood();
++        if let Some(still) = lock(&self.still).take() {
++            let back = self.with_clocks(|vm, vcpus, helper| set_back(vm, vcpus, helper, &still));
++            self.skip.goes_on(back.is_ok());
++            if let Err(error) = back {
++                tracing::warn!(
++                    "the machine's clocks are not set back at its resume: it counts the pause: {error:#}"
++                );
++            }
 +        }
          if self.kernel
              && let Err(error) = self.tell_resumed()
          {
-@@ -2106,8 +2135,16 @@ impl Vm {
-         lock(&self.root).reset()
+             tracing::warn!("the machine is resumed without its clock put right: {error:#}");
+         }
+-        if let Some(still) = lock(&self.still).take()
+-            && let Err(error) =
+-                self.with_clocks(|vm, vcpus, helper| set_back(vm, vcpus, helper, &still))
+-        {
+-            tracing::warn!(
+-                "the machine's clocks are not set back at its resume: it counts the pause: {error:#}"
+-            );
+-        }
+         self.paused.send_replace(false);
+         self.processors.resume();
+         self.running.set(true);
+@@ -2107,7 +2134,7 @@ impl Vm {
      }
  
-+    /// What the machine's clocks stood still for until now is taken off what
-+    /// they are ahead, and they stand still from now.
-+    fn stood(&self) {
-+        let now = std::time::Instant::now();
-+        let since = std::mem::replace(&mut *lock(&self.stands), now);
-+        self.skip.stood(now.duration_since(since));
-+    }
-+
      fn tell_resumed(&self) -> anyhow::Result<()> {
 -        if comeback::resumed(&self.maker.guest)? {
 +        if comeback::resumed(&self.maker.guest, self.skip.ahead())? {
              arch::tell_module(&self.vm).context("cannot tell the machine it was resumed")?;
          }
          Ok(())
-@@ -2155,6 +2192,7 @@ impl Vm {
-                 })
-                 .context("cannot set the machine's clocks back before its state is taken")?;
-             *held = Some(again);
-+            self.stood();
-             steps.push((String::from("clocks"), started.elapsed().as_micros()));
-         }
-         drop(held);
-@@ -2221,6 +2259,7 @@ impl Vm {
+@@ -2221,6 +2248,7 @@ impl Vm {
              devices,
              assets: String::new(),
              owed,
@@ -354,10 +366,10 @@ index 2602d086a27c0026c36a77df76f5fa3f2a6b856b..8f84c73cf528ffcb976b473882277a3a
          drop(serial);
          Ok((state, steps))
 diff --git a/worker/vmm/src/vm/skip/kvm_tests.rs b/worker/vmm/src/vm/skip/kvm_tests.rs
-index 7582f1ea3caff8c1e3fd3c45bd2f6ba5855526e3..efb7a653b59cb0d73a49873c85b99af8f2680f13 100644
+index 7582f1ea3caff8c1e3fd3c45bd2f6ba5855526e3..16200081252953b9d9980a283644586a3c3534ef 100644
 --- a/worker/vmm/src/vm/skip/kvm_tests.rs
 +++ b/worker/vmm/src/vm/skip/kvm_tests.rs
-@@ -233,6 +233,19 @@ fn a_paused_machine_goes_on_no_trip() {
+@@ -233,6 +233,31 @@ fn a_paused_machine_goes_on_no_trip() {
      assert!(!machine.skip.is_going());
  }
  
@@ -368,9 +380,21 @@ index 7582f1ea3caff8c1e3fd3c45bd2f6ba5855526e3..efb7a653b59cb0d73a49873c85b99af8
 +    let machine = made(DEAD, with_a_timer);
 +    assert_eq!(last(&sent(&machine, QUARTER)).end, End::There);
 +    let ahead = machine.skip.ahead();
-+    machine.skip.stood(Duration::from_secs(300));
-+    assert_eq!(machine.skip.ahead(), ahead - 300_000_000_000);
-+    machine.skip.stood(Duration::from_secs(900));
++    let before = |seconds| Instant::now() - Duration::from_secs(seconds);
++    machine.skip.stands_still(before(300));
++    machine.skip.goes_on(false);
++    assert_eq!(machine.skip.ahead(), ahead, "they ran on");
++    machine.skip.stands_still(before(300));
++    let less = ahead - 300_000_000_000;
++    let still = machine.skip.ahead();
++    assert!(still <= less && less - still < 10_000_000_000, "{still}");
++    machine.skip.goes_on(true);
++    let on = machine.skip.ahead();
++    assert!(on <= still && less - on < 10_000_000_000, "{on}");
++    assert_eq!(machine.skip.ahead(), on);
++    machine.skip.stands_still(before(901));
++    assert_eq!(machine.skip.ahead(), 0);
++    machine.skip.goes_on(true);
 +    assert_eq!(machine.skip.ahead(), 0);
 +}
 +
@@ -378,21 +402,47 @@ index 7582f1ea3caff8c1e3fd3c45bd2f6ba5855526e3..efb7a653b59cb0d73a49873c85b99af8
  /// nearer to it.
  #[test]
 diff --git a/worker/vmm/src/vm/skip/mod.rs b/worker/vmm/src/vm/skip/mod.rs
-index 34ccc499968f05bbb37ee51e8f84d7faf476a214..45e4db7640114e38b4aeb916a988d8b4f12a78e2 100644
+index d8581439191b681843d9263ce58cf6c636dddb53..a713914a2501d4d0ce0e3a7f58deee192f18cec5 100644
 --- a/worker/vmm/src/vm/skip/mod.rs
 +++ b/worker/vmm/src/vm/skip/mod.rs
-@@ -200,6 +200,14 @@ impl Skip {
-         self.reach.ahead.load(Ordering::Relaxed)
+@@ -170,6 +170,8 @@ impl Going {
+ pub struct Skip {
+     reach: Arc<Reach>,
+     going: Mutex<Option<Going>>,
++    /// Since when the machine's clocks stand still, while they do.
++    stands: Mutex<Option<Instant>>,
+ }
+ 
+ impl Skip {
+@@ -192,12 +194,29 @@ impl Skip {
+                 ahead: ahead.into(),
+             }),
+             going: Mutex::default(),
++            stands: Mutex::default(),
+         }
      }
  
-+    /// The machine's clocks stood still for `time`, and are that much less
-+    /// ahead: by nothing, once they stood longer than that.
-+    pub fn stood(&self, time: Duration) {
-+        let less = |ahead: u64| ahead.saturating_sub(ns(time));
-+        let ahead = &self.reach.ahead;
-+        ahead.update(Ordering::Relaxed, Ordering::Relaxed, less);
+-    /// Right while no trip is under way.
++    /// Right while no trip is under way: also while the machine's clocks stand
++    /// still, and the host's come nearer to them. Nothing, once they are past.
+     pub fn ahead(&self) -> u64 {
+-        self.reach.ahead.load(Ordering::Relaxed)
++        let stood = lock(&self.stands).map_or(0, |since| ns(since.elapsed()));
++        let ahead = self.reach.ahead.load(Ordering::Relaxed);
++        ahead.saturating_sub(stood)
 +    }
 +
++    pub fn stands_still(&self, since: Instant) {
++        *lock(&self.stands) = Some(since);
++    }
++
++    /// The machine's clocks go on: from where they stood if they were set
++    /// `back` to it, and else they never stood.
++    pub fn goes_on(&self, back: bool) {
++        if back {
++            self.reach.ahead.store(self.ahead(), Ordering::Relaxed);
++        }
++        *lock(&self.stands) = None;
+     }
+ 
      pub fn is_going(&self) -> bool {
-         lock(&self.going)
-             .as_ref()

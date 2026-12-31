@@ -174,7 +174,7 @@ index d2114987443f3e98812e03511b200ba59a22a582..c796151ac19570b152cf22c49ee1ef94
              .processors
              .vcpus()
 diff --git a/worker/vmm/src/vm/pci.rs b/worker/vmm/src/vm/pci.rs
-index 577fc5a1f9bdefb62ce494eda71c06cb222b478d..b9e6abec184b1e9659ad3213dd92ade8c506c5b5 100644
+index 577fc5a1f9bdefb62ce494eda71c06cb222b478d..029e0743526e9a599a122bf46efa0f3f05b7cec1 100644
 --- a/worker/vmm/src/vm/pci.rs
 +++ b/worker/vmm/src/vm/pci.rs
 @@ -51,6 +51,17 @@ pub trait Function: Send {
@@ -187,8 +187,8 @@ index 577fc5a1f9bdefb62ce494eda71c06cb222b478d..b9e6abec184b1e9659ad3213dd92ade8
 +    fn owes(&self) -> bool {
 +        false
 +    }
-+    /// Whether the machine asked by the function if the far end of a call into
-+    /// it is still there, and has not heard.
++    /// Whether the machine may have asked by the function if the far end of a
++    /// call into it is still there, and has not heard.
 +    fn unheard(&self) -> bool {
 +        false
 +    }
@@ -653,10 +653,10 @@ index 0000000000000000000000000000000000000000..7582f1ea3caff8c1e3fd3c45bd2f6ba5
 +    }
 +}
 diff --git a/worker/vmm/src/vm/skip/mod.rs b/worker/vmm/src/vm/skip/mod.rs
-index 0526427860a99ceff033dc5c6eca01a590798866..34ccc499968f05bbb37ee51e8f84d7faf476a214 100644
+index 0526427860a99ceff033dc5c6eca01a590798866..d8581439191b681843d9263ce58cf6c636dddb53 100644
 --- a/worker/vmm/src/vm/skip/mod.rs
 +++ b/worker/vmm/src/vm/skip/mod.rs
-@@ -1,5 +1,583 @@
+@@ -1,5 +1,580 @@
  //! Skips a machine's idle time: whenever all its processors sleep and nothing
  //! is owed to it, its clocks are moved on together to its next timer, which
 -//! then goes off at once.
@@ -686,7 +686,7 @@ index 0526427860a99ceff033dc5c6eca01a590798866..34ccc499968f05bbb37ee51e8f84d7fa
 +use super::vcpu::Wanted;
 +use super::{Ending, pci, refill};
 +use asleep::{Asleep, Unpolled};
-+use patience::{GivenUp, Noted, Patience, Unheard};
++use patience::{GivenUp, Noted, Patience};
 +use rules::{Look, Next, Stay, Way};
 +use spread::Spread;
 +
@@ -947,7 +947,6 @@ index 0526427860a99ceff033dc5c6eca01a590798866..34ccc499968f05bbb37ee51e8f84d7fa
 +    before: u64,
 +    learnt: Option<Learnt>,
 +    patience: Patience,
-+    unheard: Unheard,
 +    /// When what the machine did was last noted.
 +    noted: Instant,
 +    now: u64,
@@ -981,7 +980,6 @@ index 0526427860a99ceff033dc5c6eca01a590798866..34ccc499968f05bbb37ee51e8f84d7fa
 +            began: Instant::now(),
 +            learnt: None,
 +            patience: Patience::default(),
-+            unheard: Unheard::default(),
 +            noted: Instant::now(),
 +            now: 0,
 +            hops: 0,
@@ -1192,11 +1190,10 @@ index 0526427860a99ceff033dc5c6eca01a590798866..34ccc499968f05bbb37ee51e8f84d7fa
 +        };
 +        // The disks before the processors: see `Look`. A root that another
 +        // has just now is as good as one that owes.
-+        let (disk_owes, asked) = match self.reach.root.try_lock() {
++        let (disk_owes, unheard) = match self.reach.root.try_lock() {
 +            Ok(root) => (root.owes(), root.unheard()),
 +            Err(_) => (true, false),
 +        };
-+        let unheard = self.unheard.holds(asked, Instant::now());
 +        let Some(sight) = learnt.clocks.see(held)? else {
 +            return Ok(Step::Late);
 +        };
@@ -1243,17 +1240,17 @@ index 0526427860a99ceff033dc5c6eca01a590798866..34ccc499968f05bbb37ee51e8f84d7fa
 +}
 diff --git a/worker/vmm/src/vm/skip/patience.rs b/worker/vmm/src/vm/skip/patience.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..c5ca06e1bfd54044a4bd8371fc806e2cd65e8bc1
+index 0000000000000000000000000000000000000000..9e714d16e8de52273931e923335df45989c62f08
 --- /dev/null
 +++ b/worker/vmm/src/vm/skip/patience.rs
-@@ -0,0 +1,202 @@
+@@ -0,0 +1,172 @@
 +//! When a trip that gets nowhere is given up, and what is said of it. This
 +//! file uses std alone, so that its tests run anywhere.
 +//!
 +//! A machine that computes lives at the pace of the host, and that is
 +//! progress. One that sleeps and yet is never moved on is not.
 +
-+use std::time::{Duration, Instant};
++use std::time::Duration;
 +
 +/// How long a machine that all but sleeps may go without being moved on.
 +pub const WINDOW: Duration = Duration::from_secs(10);
@@ -1334,23 +1331,6 @@ index 0000000000000000000000000000000000000000..c5ca06e1bfd54044a4bd8371fc806e2c
 +    }
 +}
 +
-+/// How long an answer to init may take that a caller is still there. One that
-+/// is not there never answers, and init is to find that out.
-+const HEARD: Duration = Duration::from_secs(1);
-+
-+/// Since when init waits for that answer.
-+#[derive(Debug, Default)]
-+pub struct Unheard(Option<Instant>);
-+
-+impl Unheard {
-+    /// Whether the machine is to be held up for it `now`.
-+    pub fn holds(&mut self, asked: bool, now: Instant) -> bool {
-+        self.0 = asked.then(|| self.0.unwrap_or(now));
-+        self.0
-+            .is_some_and(|since| now.duration_since(since) < HEARD)
-+    }
-+}
-+
 +#[cfg(test)]
 +mod tests {
 +    use super::*;
@@ -1410,19 +1390,6 @@ index 0000000000000000000000000000000000000000..c5ca06e1bfd54044a4bd8371fc806e2c
 +            given_up.is_some_and(|after| after <= 50_000),
 +            "{given_up:?}"
 +        );
-+    }
-+
-+    #[test]
-+    fn a_caller_that_does_not_answer_holds_the_machine_up_for_a_second_only() {
-+        let mut unheard = Unheard::default();
-+        let began = Instant::now();
-+        assert!(!unheard.holds(false, began));
-+        assert!(unheard.holds(true, began + MS));
-+        assert!(unheard.holds(true, began + MS * 1_000));
-+        assert!(!unheard.holds(true, began + MS * 1_001));
-+        assert!(!unheard.holds(true, began + MS * 5_000));
-+        assert!(!unheard.holds(false, began + MS * 5_001));
-+        assert!(unheard.holds(true, began + MS * 5_002), "the next is new");
 +    }
 +
 +    #[test]
@@ -2131,7 +2098,7 @@ index 76586602bf36f7dedfef17534f865fccd267529b..5f22f8c3c733a425a4df0eae849e53e8
  /// is paused, saved, taken up again and restored as it was set.
  #[test]
 diff --git a/worker/vmm/src/vm/virtio/vsock/connections.rs b/worker/vmm/src/vm/virtio/vsock/connections.rs
-index 85d0b7e1fa45045bde2a023eecdc388dd950a903..81ced9d4c1bf672077dd0f309883bac1d7913510 100644
+index 85d0b7e1fa45045bde2a023eecdc388dd950a903..b3484c3877f6483aa462a1cd06110a4d326c81fa 100644
 --- a/worker/vmm/src/vm/virtio/vsock/connections.rs
 +++ b/worker/vmm/src/vm/virtio/vsock/connections.rs
 @@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
@@ -2158,7 +2125,40 @@ index 85d0b7e1fa45045bde2a023eecdc388dd950a903..81ced9d4c1bf672077dd0f309883bac1
          }
      }
  
-@@ -326,6 +329,7 @@ impl Connections {
+@@ -178,6 +181,8 @@ pub struct Connections {
+     next_port: u32,
+     open: HashMap<Key, Connection>,
+     due: VecDeque<(Key, Op, u32)>,
++    /// A packet was taken from the machine or given to it, and it was not told.
++    untold: bool,
+     signs: tokio::sync::watch::Sender<u64>,
+ }
+ 
+@@ -188,6 +193,7 @@ impl Default for Connections {
+             next_port: FIRST_PORT,
+             open: HashMap::new(),
+             due: VecDeque::new(),
++            untold: false,
+             signs: tokio::sync::watch::channel(0).0,
+         }
+     }
+@@ -229,6 +235,7 @@ impl Connections {
+     pub fn reset(&mut self) {
+         self.driver = Driver::Absent;
+         self.due.clear();
++        self.untold = false;
+         self.open.retain(|_, connection| {
+             connection.outgoing.clear();
+             if matches!(connection.state, State::Requested | State::Established) {
+@@ -252,6 +259,7 @@ impl Connections {
+     }
+ 
+     pub fn receive(&mut self, header: &Header, payload: &[u8]) {
++        self.untold = true;
+         if header.src_cid != GUEST_CID || header.dst_cid != HOST_CID {
+             tracing::debug!(
+                 ?header,
+@@ -326,6 +334,7 @@ impl Connections {
                      self.owe(key, Op::Rst, 0);
                  }
                  Handle::Held => {
@@ -2166,39 +2166,105 @@ index 85d0b7e1fa45045bde2a023eecdc388dd950a903..81ced9d4c1bf672077dd0f309883bac1
                      connection.incoming.extend(payload);
                      connection.wake_reader();
                  }
-@@ -371,6 +375,22 @@ impl Connections {
+@@ -371,6 +380,23 @@ impl Connections {
          }
      }
  
-+    /// The machine was told of all that [`Connections::next`] gave it.
++    /// The machine was told of every packet that was taken from it or given.
 +    pub fn told(&mut self) {
-+        for connection in self.open.values_mut() {
-+            connection.pings.told();
-+        }
++        self.untold = false;
 +    }
 +
-+    /// Whether init waits to hear that a caller is still there.
++    /// Whether init waits to hear that a caller is still there, or may be kept
++    /// from asking: it cannot while what it sent before is not read.
 +    pub fn unheard(&self) -> bool {
-+        self.open.values().any(|connection| {
-+            connection.state == State::Established
-+                && connection.handle == Handle::Held
-+                && connection.pings.unheard()
-+        })
++        self.untold
++            || !self.due.is_empty()
++            || self.open.values().any(|connection| {
++                connection.state == State::Established
++                    && connection.handle == Handle::Held
++                    && (!connection.incoming.is_empty() || connection.pings.unheard())
++            })
 +    }
 +
      /// Resets the connections the host let go of that waited [`LINGER`] for
      /// the machine: how long until the next of those left lapses, if any.
      pub fn reset_lapsed(&mut self) -> Option<Duration> {
-@@ -449,6 +469,7 @@ impl Connections {
+@@ -423,6 +449,7 @@ impl Connections {
+     pub fn next(&mut self, room: usize) -> Option<(Header, Vec<u8>)> {
+         self.settle();
+         if let Some((key, op, flags)) = self.due.pop_front() {
++            self.untold = true;
+             let header = match self.open.get_mut(&key) {
+                 Some(connection) => {
+                     if op == Op::Shutdown {
+@@ -448,7 +475,9 @@ impl Connections {
+         let first = front.len().min(length);
          payload.extend_from_slice(&front[..first]);
          payload.extend_from_slice(&back[..length - first]);
++        self.untold = true;
          connection.outgoing.drain(..length);
 +        connection.pings.host_sent(&payload);
          connection.sent = connection
              .sent
              .wrapping_add(u32::try_from(length).unwrap_or(u32::MAX));
+@@ -946,6 +975,54 @@ mod tests {
+         assert_eq!(sent(&mut connections), vec![(Op::CreditUpdate, 0, vec![])]);
+     }
+ 
++    /// Has the host read all that the machine sent it.
++    fn read_all(connections: &mut Connections, key: Key) {
++        let mut bytes = vec![0; ROOM];
++        let read = connections.poll_read(key, &context(), &mut ReadBuf::new(&mut bytes));
++        assert!(matches!(read, Poll::Ready(Ok(()))));
++    }
++
++    #[test]
++    fn a_ping_of_the_machines_is_unheard_until_it_is_told_of_the_answer() {
++        let mut connections = Connections::default();
++        let key = established(&mut connections);
++        connections.told();
++        assert!(!connections.unheard());
++        let ping = [0, 0, 8, 6, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8];
++        connections.receive(&guest(key, Op::Rw, 0, ping.len()), &ping);
++        connections.told();
++        assert!(connections.unheard(), "not read yet");
++        read_all(&mut connections, key);
++        assert!(connections.unheard(), "read, and not answered");
++        let mut answer = [vec![0; 24], ping.to_vec()].concat();
++        answer[24 + 4] = 1;
++        let written = connections.poll_write(key, &context(), &answer);
++        assert!(matches!(written, Poll::Ready(Ok(_))));
++        assert!(connections.unheard(), "answered, and not given");
++        assert_eq!(sent(&mut connections), vec![(Op::Rw, 0, answer)]);
++        assert!(connections.unheard(), "given, and the machine not told");
++        connections.told();
++        assert!(!connections.unheard());
++    }
++
++    #[test]
++    fn a_machine_out_of_room_may_be_kept_from_asking_until_it_is_told_of_more() {
++        let mut connections = Connections::default();
++        let key = established(&mut connections);
++        // Data for a stream, as long as the frame says.
++        let mut bytes = vec![0; ROOM];
++        bytes[..3].copy_from_slice(&u32::try_from(ROOM - 9).unwrap().to_be_bytes()[1..]);
++        connections.receive(&guest(key, Op::Rw, 0, ROOM), &bytes);
++        connections.told();
++        assert!(connections.unheard(), "the host has not read it");
++        read_all(&mut connections, key);
++        assert!(connections.unheard(), "the machine is owed the room");
++        assert_eq!(sent(&mut connections), vec![(Op::CreditUpdate, 0, vec![])]);
++        assert!(connections.unheard(), "it was not told of it");
++        connections.told();
++        assert!(!connections.unheard());
++    }
++
+     #[test]
+     fn closing_is_said_after_the_last_bytes() {
+         let mut connections = Connections::default();
 diff --git a/worker/vmm/src/vm/virtio/vsock/mod.rs b/worker/vmm/src/vm/virtio/vsock/mod.rs
-index 6260f83a17200c2e544cfdc0a3820281c6467e6d..f3c89954139cb5e9ac7a7d55d7d0ece6742d7c3c 100644
+index 6260f83a17200c2e544cfdc0a3820281c6467e6d..5a67292f324646d82dfadcdfc32c51570bd11983 100644
 --- a/worker/vmm/src/vm/virtio/vsock/mod.rs
 +++ b/worker/vmm/src/vm/virtio/vsock/mod.rs
 @@ -1,5 +1,6 @@
@@ -2219,24 +2285,30 @@ index 6260f83a17200c2e544cfdc0a3820281c6467e6d..f3c89954139cb5e9ac7a7d55d7d0ece6
      fn save_more(&self, device: &mut crate::proto::saved::Device) {
          device.next_port = lock(&self.shared.connections).next_port();
      }
-@@ -390,7 +395,11 @@ impl Device {
-                 received(memory, &mut rx.queue, &self.shared.connections, &self.stop)?;
-             self.taking = taking;
-             spent |= more;
-+            let owing = self.owed.rx || used;
-             tell(memory, rx, &mut self.owed.rx, used, more);
-+            if owing && !self.owed.rx {
-+                lock(&self.shared.connections).told();
-+            }
-             if stopped
-                 && taking == Taking::Open
-                 && let Some(tx) = &mut self.tx
+@@ -326,6 +331,7 @@ impl Device {
+                 tell(memory, active, owed, false, false);
+             }
+         }
++        lock(&self.shared.connections).told();
+     }
+ 
+     /// Serves the device's queues for one pass: whether a pass spent its
+@@ -407,6 +413,9 @@ impl Device {
+                 tell(memory, tx, &mut self.owed.tx, used, more);
+             }
+         }
++        if !self.owed.tx && !self.owed.rx {
++            lock(&self.shared.connections).told();
++        }
+         Ok(spent)
+     }
+ }
 diff --git a/worker/vmm/src/vm/virtio/vsock/pings.rs b/worker/vmm/src/vm/virtio/vsock/pings.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..621e4a576666516a23654e1886a753fe1d33d3c4
+index 0000000000000000000000000000000000000000..3ea2a91b61f912a60b6763157ead4feab97755aa
 --- /dev/null
 +++ b/worker/vmm/src/vm/virtio/vsock/pings.rs
-@@ -0,0 +1,163 @@
+@@ -0,0 +1,152 @@
 +//! Whether init waits to hear that the far end of a connection is still there.
 +//! It asks by HTTP/2's own ping once nothing came for 10 s, and ends the
 +//! connection, and every call on it, when 10 s more bring no answer. Both are
@@ -2302,8 +2374,6 @@ index 0000000000000000000000000000000000000000..621e4a576666516a23654e1886a753fe
 +pub struct Pings {
 +    machine: Frames,
 +    host: Frames,
-+    /// How many answers the machine was given and told of.
-+    told: u64,
 +}
 +
 +impl Default for Pings {
@@ -2311,7 +2381,6 @@ index 0000000000000000000000000000000000000000..621e4a576666516a23654e1886a753fe
 +        Self {
 +            machine: Frames::after(0),
 +            host: Frames::after(PREFACE),
-+            told: 0,
 +        }
 +    }
 +}
@@ -2325,13 +2394,9 @@ index 0000000000000000000000000000000000000000..621e4a576666516a23654e1886a753fe
 +        self.host.read(bytes);
 +    }
 +
-+    /// The machine was told of all that it was given until now.
-+    pub fn told(&mut self) {
-+        self.told = self.host.answered;
-+    }
-+
++    /// Whether the machine has asked and was not given the answer.
 +    pub fn unheard(&self) -> bool {
-+        self.machine.asked > self.told
++        self.machine.asked > self.host.answered
 +    }
 +}
 +
@@ -2360,17 +2425,14 @@ index 0000000000000000000000000000000000000000..621e4a576666516a23654e1886a753fe
 +    }
 +
 +    #[test]
-+    fn a_ping_is_unheard_until_the_machine_is_told_of_its_answer() {
++    fn a_ping_is_unheard_until_its_answer() {
 +        let mut pings = Pings::default();
 +        assert!(!pings.unheard());
 +        pings.machine_sent(&asks(0));
 +        assert!(pings.unheard());
-+        pings.told();
-+        assert!(pings.unheard(), "nothing was given yet");
 +        pings.host_sent(b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n");
++        assert!(pings.unheard());
 +        pings.host_sent(&asks(ACK));
-+        assert!(pings.unheard(), "it was given, and the machine not told");
-+        pings.told();
 +        assert!(!pings.unheard());
 +        pings.machine_sent(&asks(0));
 +        assert!(pings.unheard(), "and so for the next");
@@ -2384,7 +2446,6 @@ index 0000000000000000000000000000000000000000..621e4a576666516a23654e1886a753fe
 +        pings.machine_sent(&asks(0));
 +        pings.host_sent(&[0; PREFACE]);
 +        pings.host_sent(&asks(0));
-+        pings.told();
 +        assert!(pings.unheard());
 +    }
 +
