@@ -190,14 +190,12 @@ there, slowly.
   counts these, and does not blame the time for a check that fails after. A fork has no way out but one: where the
   cluster has host services, it still reaches them, with a date that is weeks ahead. `later` says so where it is so.
 - **Let the service be the machine's own command, and not one that `vx machine exec` runs.** In a machine made from a
-  point, and so in each copy that `later` makes, such a program is ended as soon as it prints. On virtax 0.1.21 it is
-  ended there within half a minute though it prints nothing
-  ([virtax#2141](https://github.com/boxd-sh/virtax/issues/2141)); [on 0.1.22 and
-  0.1.23](https://github.com/duongnq2798/later/actions/runs/52083100967) that is mended. The original serves on. `later
-  find` then names a fault less than half a minute ahead that is not the service's, or ends with 3 when the program is
-  gone at once. A program that its caller lets go of went on in the copies there and [on 0.1.20 and
-  0.1.21](https://github.com/duongnq2798/later/actions/runs/51902790463):
-  `vx machine exec ID -- sh -c "setsid sh -c 'SERVICE' < /dev/null > /dev/null 2>&1 &"`.
+  point, and so in each copy that `later` makes, such a program is ended as soon as it prints. Though it prints nothing it
+  is ended there within half a minute on virtax 0.1.21 ([virtax#2141](https://github.com/boxd-sh/virtax/issues/2141)) and
+  [from 0.1.26 on](https://github.com/duongnq2798/later/actions/runs/52987368627), in copies made with `vx` alone too; on
+  0.1.22 to 0.1.25 it goes on. The original serves on. `later find` then names a fault less than half a minute ahead that
+  is not the service's, or ends with 3 when the program is gone at once. A program that its caller lets go of goes on in
+  the copies on all of these: `vx machine exec ID -- sh -c "setsid sh -c 'SERVICE' < /dev/null > /dev/null 2>&1 &"`.
 - **Before virtax 0.1.20 a copy's disk can be older than its memory**
   ([virtax#1987](https://github.com/boxd-sh/virtax/issues/1987)): each time that virtax had to try a capture again while
   the machine wrote, and now and then otherwise. What was written last is then missing on the copy's disk, and nothing
