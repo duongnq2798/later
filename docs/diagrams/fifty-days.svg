@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 705" width="960" height="705" role="img" aria-labelledby="fifty-days-title fifty-days-desc">
 <title id="fifty-days-title">50 days ahead, in minutes</title>
-<desc id="fifty-days-desc">A line for each program over an axis of 50 days. HAProxy 3.5.1 (rate-limit sessions, unvisited) begins to fail on day 24.9; found in 4 min 26 s. FreeUnit 1.37.3 (with an idle_timeout of a week) begins to fail on day 42.7; found in 4 min 02 s. Node 10.8.0 (with a fault fixed in 10.9.0) begins to fail on day 24.9; found in 1 min 57 s. 19 stock services are at work on day 50: HAProxy, no limit after 1 min 14 s, nginx 1 after 1 min 16 s, Node 24 after 1 min 17 s, Apache httpd 2 after 1 min 19 s, memcached 1 after 1 min 34 s, MariaDB 12 after 1 min 46 s, Redis 8 after 2 min 01 s, Valkey 9 after 2 min 09 s, registry 3 after 2 min 19 s, Caddy 2 after 2 min 30 s, Traefik 3 after 2 min 32 s, Postgres 18 after 3 min 08 s, NATS 2 after 3 min 32 s, RabbitMQ 4 after 4 min 27 s, MongoDB 8 after 7 min 43 s, Vault 2.2 after 8 min 06 s, Prometheus 3 after 8 min 20 s, Gitea 28 after 8 min 34 s, Consul 2.1 after 32 min 53 s.</desc>
+<desc id="fifty-days-desc">A line for each program over an axis of 50 days. HAProxy 3.5.1 (rate-limit sessions, unvisited) begins to fail on day 24.9; found in 4 min 26 s. FreeUnit 1.37.3 (with an idle_timeout of a week) begins to fail on day 42.7; found in 4 min 08 s. Node 10.8.0 (with a fault fixed in 10.9.0) begins to fail on day 24.9; found in 2 min 01 s. 19 stock services are at work on day 50: Apache httpd 2 after 1 min 21 s, HAProxy, no limit after 1 min 21 s, Node 24 after 1 min 22 s, nginx 1 after 1 min 22 s, memcached 1 after 1 min 44 s, MariaDB 12 after 1 min 53 s, Redis 8 after 2 min 26 s, registry 3 after 2 min 32 s, Traefik 3 after 2 min 39 s, Valkey 9 after 2 min 40 s, Caddy 2 after 2 min 41 s, Postgres 18 after 3 min 28 s, NATS 2 after 4 min 20 s, RabbitMQ 4 after 5 min 08 s, MongoDB 8 after 8 min 00 s, Prometheus 3 after 8 min 33 s, Gitea 28 after 8 min 41 s, Vault 2.2 after 8 min 52 s, Consul 2.1 after 38 min 40 s.</desc>
 <style>.s{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif}.m{font-family:ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace}</style>
 <defs><marker id="line" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="#7b8492"/></marker><marker id="new" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="#8a5a00"/></marker><marker id="good" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="#1a7238"/></marker><marker id="bad" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0.6L8 4L0 7.4z" fill="#c0262e"/></marker></defs>
 <rect x="0.5" y="0.5" width="959" height="704" rx="10" fill="#ffffff" stroke="#d5dae1"/>
@@ -51,79 +51,79 @@
 <path d="M496.52 129.06L502.4 134.94M502.4 129.06L496.52 134.94" stroke="#ffffff" stroke-width="1.6" fill="none"/>
 <text class="s" x="485.46" y="125" font-size="12" fill="#c0262e" font-weight="600" text-anchor="end">fails after 24 d 20 h 31 min</text>
 <text class="m" x="928" y="132" font-size="13" fill="#1b1f27" text-anchor="end">4 min 26 s</text>
-<text class="s" x="928" y="147" font-size="11.5" fill="#57606c" text-anchor="end">found to within 2.83 s</text>
+<text class="s" x="928" y="147" font-size="11.5" fill="#57606c" text-anchor="end">found to within 2.84 s</text>
 <text class="s" x="32" y="174" font-size="13" fill="#1b1f27" font-weight="600">FreeUnit 1.37.3</text>
 <text class="s" x="32" y="189" font-size="11.5" fill="#57606c">with an idle_timeout of a week</text>
 <circle cx="688.73" cy="174" r="8.5" fill="#c0262e" stroke="#ffffff" stroke-width="1.5"/>
 <path d="M685.79 171.06L691.67 176.94M691.67 171.06L685.79 176.94" stroke="#ffffff" stroke-width="1.6" fill="none"/>
 <text class="s" x="674.73" y="167" font-size="12" fill="#c0262e" font-weight="600" text-anchor="end">fails from day 42.7 to 49.7</text>
-<text class="m" x="928" y="174" font-size="13" fill="#1b1f27" text-anchor="end">4 min 02 s</text>
+<text class="m" x="928" y="174" font-size="13" fill="#1b1f27" text-anchor="end">4 min 08 s</text>
 <text class="s" x="928" y="189" font-size="11.5" fill="#57606c" text-anchor="end">found to within 4.13 s</text>
 <text class="s" x="32" y="216" font-size="13" fill="#1b1f27" font-weight="600">Node 10.8.0</text>
 <text class="s" x="32" y="231" font-size="11.5" fill="#57606c">with a fault fixed in 10.9.0</text>
 <circle cx="499.46" cy="216" r="8.5" fill="#c0262e" stroke="#ffffff" stroke-width="1.5"/>
 <path d="M496.52 213.06L502.4 218.94M502.4 213.06L496.52 218.94" stroke="#ffffff" stroke-width="1.6" fill="none"/>
 <text class="s" x="485.46" y="209" font-size="12" fill="#c0262e" font-weight="600" text-anchor="end">fails after 24 d 20 h 31 min</text>
-<text class="m" x="928" y="216" font-size="13" fill="#1b1f27" text-anchor="end">1 min 57 s</text>
-<text class="s" x="928" y="231" font-size="11.5" fill="#57606c" text-anchor="end">found to within 0.79 s</text>
-<text class="s" x="32" y="268" font-size="13" fill="#1b1f27">HAProxy, no limit</text>
+<text class="m" x="928" y="216" font-size="13" fill="#1b1f27" text-anchor="end">2 min 01 s</text>
+<text class="s" x="928" y="231" font-size="11.5" fill="#57606c" text-anchor="end">found to within 0.8 s</text>
+<text class="s" x="32" y="268" font-size="13" fill="#1b1f27">Apache httpd 2</text>
 <circle cx="766" cy="264" r="4.5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
-<text class="m" x="928" y="268" font-size="13" fill="#1b1f27" text-anchor="end">1 min 14 s</text>
-<text class="s" x="32" y="287" font-size="13" fill="#1b1f27">nginx 1</text>
+<text class="m" x="928" y="268" font-size="13" fill="#1b1f27" text-anchor="end">1 min 21 s</text>
+<text class="s" x="32" y="287" font-size="13" fill="#1b1f27">HAProxy, no limit</text>
 <circle cx="766" cy="283" r="4.5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
-<text class="m" x="928" y="287" font-size="13" fill="#1b1f27" text-anchor="end">1 min 16 s</text>
+<text class="m" x="928" y="287" font-size="13" fill="#1b1f27" text-anchor="end">1 min 21 s</text>
 <text class="s" x="32" y="306" font-size="13" fill="#1b1f27">Node 24</text>
 <circle cx="766" cy="302" r="4.5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
-<text class="m" x="928" y="306" font-size="13" fill="#1b1f27" text-anchor="end">1 min 17 s</text>
-<text class="s" x="32" y="325" font-size="13" fill="#1b1f27">Apache httpd 2</text>
+<text class="m" x="928" y="306" font-size="13" fill="#1b1f27" text-anchor="end">1 min 22 s</text>
+<text class="s" x="32" y="325" font-size="13" fill="#1b1f27">nginx 1</text>
 <circle cx="766" cy="321" r="4.5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
-<text class="m" x="928" y="325" font-size="13" fill="#1b1f27" text-anchor="end">1 min 19 s</text>
+<text class="m" x="928" y="325" font-size="13" fill="#1b1f27" text-anchor="end">1 min 22 s</text>
 <text class="s" x="32" y="344" font-size="13" fill="#1b1f27">memcached 1</text>
 <circle cx="766" cy="340" r="4.5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
-<text class="m" x="928" y="344" font-size="13" fill="#1b1f27" text-anchor="end">1 min 34 s</text>
+<text class="m" x="928" y="344" font-size="13" fill="#1b1f27" text-anchor="end">1 min 44 s</text>
 <text class="s" x="32" y="363" font-size="13" fill="#1b1f27">MariaDB 12</text>
 <circle cx="766" cy="359" r="4.5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
-<text class="m" x="928" y="363" font-size="13" fill="#1b1f27" text-anchor="end">1 min 46 s</text>
+<text class="m" x="928" y="363" font-size="13" fill="#1b1f27" text-anchor="end">1 min 53 s</text>
 <text class="s" x="32" y="382" font-size="13" fill="#1b1f27">Redis 8</text>
 <circle cx="766" cy="378" r="4.5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
-<text class="m" x="928" y="382" font-size="13" fill="#1b1f27" text-anchor="end">2 min 01 s</text>
-<text class="s" x="32" y="401" font-size="13" fill="#1b1f27">Valkey 9</text>
+<text class="m" x="928" y="382" font-size="13" fill="#1b1f27" text-anchor="end">2 min 26 s</text>
+<text class="s" x="32" y="401" font-size="13" fill="#1b1f27">registry 3</text>
 <circle cx="766" cy="397" r="4.5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
-<text class="m" x="928" y="401" font-size="13" fill="#1b1f27" text-anchor="end">2 min 09 s</text>
-<text class="s" x="32" y="420" font-size="13" fill="#1b1f27">registry 3</text>
+<text class="m" x="928" y="401" font-size="13" fill="#1b1f27" text-anchor="end">2 min 32 s</text>
+<text class="s" x="32" y="420" font-size="13" fill="#1b1f27">Traefik 3</text>
 <circle cx="766" cy="416" r="4.5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
-<text class="m" x="928" y="420" font-size="13" fill="#1b1f27" text-anchor="end">2 min 19 s</text>
-<text class="s" x="32" y="439" font-size="13" fill="#1b1f27">Caddy 2</text>
+<text class="m" x="928" y="420" font-size="13" fill="#1b1f27" text-anchor="end">2 min 39 s</text>
+<text class="s" x="32" y="439" font-size="13" fill="#1b1f27">Valkey 9</text>
 <circle cx="766" cy="435" r="4.5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
-<text class="m" x="928" y="439" font-size="13" fill="#1b1f27" text-anchor="end">2 min 30 s</text>
-<text class="s" x="32" y="458" font-size="13" fill="#1b1f27">Traefik 3</text>
+<text class="m" x="928" y="439" font-size="13" fill="#1b1f27" text-anchor="end">2 min 40 s</text>
+<text class="s" x="32" y="458" font-size="13" fill="#1b1f27">Caddy 2</text>
 <circle cx="766" cy="454" r="4.5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
-<text class="m" x="928" y="458" font-size="13" fill="#1b1f27" text-anchor="end">2 min 32 s</text>
+<text class="m" x="928" y="458" font-size="13" fill="#1b1f27" text-anchor="end">2 min 41 s</text>
 <text class="s" x="32" y="477" font-size="13" fill="#1b1f27">Postgres 18</text>
 <circle cx="766" cy="473" r="4.5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
-<text class="m" x="928" y="477" font-size="13" fill="#1b1f27" text-anchor="end">3 min 08 s</text>
+<text class="m" x="928" y="477" font-size="13" fill="#1b1f27" text-anchor="end">3 min 28 s</text>
 <text class="s" x="32" y="496" font-size="13" fill="#1b1f27">NATS 2</text>
 <circle cx="766" cy="492" r="4.5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
-<text class="m" x="928" y="496" font-size="13" fill="#1b1f27" text-anchor="end">3 min 32 s</text>
+<text class="m" x="928" y="496" font-size="13" fill="#1b1f27" text-anchor="end">4 min 20 s</text>
 <text class="s" x="32" y="515" font-size="13" fill="#1b1f27">RabbitMQ 4</text>
 <circle cx="766" cy="511" r="4.5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
-<text class="m" x="928" y="515" font-size="13" fill="#1b1f27" text-anchor="end">4 min 27 s</text>
+<text class="m" x="928" y="515" font-size="13" fill="#1b1f27" text-anchor="end">5 min 08 s</text>
 <text class="s" x="32" y="534" font-size="13" fill="#1b1f27">MongoDB 8</text>
 <circle cx="766" cy="530" r="4.5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
-<text class="m" x="928" y="534" font-size="13" fill="#1b1f27" text-anchor="end">7 min 43 s</text>
-<text class="s" x="32" y="553" font-size="13" fill="#1b1f27">Vault 2.2</text>
+<text class="m" x="928" y="534" font-size="13" fill="#1b1f27" text-anchor="end">8 min 00 s</text>
+<text class="s" x="32" y="553" font-size="13" fill="#1b1f27">Prometheus 3</text>
 <circle cx="766" cy="549" r="4.5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
-<text class="m" x="928" y="553" font-size="13" fill="#1b1f27" text-anchor="end">8 min 06 s</text>
-<text class="s" x="32" y="572" font-size="13" fill="#1b1f27">Prometheus 3</text>
+<text class="m" x="928" y="553" font-size="13" fill="#1b1f27" text-anchor="end">8 min 33 s</text>
+<text class="s" x="32" y="572" font-size="13" fill="#1b1f27">Gitea 28</text>
 <circle cx="766" cy="568" r="4.5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
-<text class="m" x="928" y="572" font-size="13" fill="#1b1f27" text-anchor="end">8 min 20 s</text>
-<text class="s" x="32" y="591" font-size="13" fill="#1b1f27">Gitea 28</text>
+<text class="m" x="928" y="572" font-size="13" fill="#1b1f27" text-anchor="end">8 min 41 s</text>
+<text class="s" x="32" y="591" font-size="13" fill="#1b1f27">Vault 2.2</text>
 <circle cx="766" cy="587" r="4.5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
-<text class="m" x="928" y="591" font-size="13" fill="#1b1f27" text-anchor="end">8 min 34 s</text>
+<text class="m" x="928" y="591" font-size="13" fill="#1b1f27" text-anchor="end">8 min 52 s</text>
 <text class="s" x="32" y="610" font-size="13" fill="#1b1f27">Consul 2.1</text>
 <circle cx="766" cy="606" r="4.5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
-<text class="m" x="928" y="610" font-size="13" fill="#1b1f27" text-anchor="end">32 min 53 s</text>
-<text class="s" x="32" y="651" font-size="12" fill="#57606c">Medians of 18 to 30 rounds each, on virtax 0.1.17 to 0.1.23.</text>
+<text class="m" x="928" y="610" font-size="13" fill="#1b1f27" text-anchor="end">38 min 40 s</text>
+<text class="s" x="32" y="651" font-size="12" fill="#57606c">Medians of 30 to 42 rounds each, on virtax 0.1.17 to 0.1.29.</text>
 <path d="M32 659H928" fill="none" stroke="#d5dae1" stroke-width="1"/>
 <circle cx="40" cy="679" r="5" fill="#1a7238" stroke="#ffffff" stroke-width="1.5"/>
 <text class="s" x="60" y="683" font-size="12" fill="#57606c">at work on day 50</text>
