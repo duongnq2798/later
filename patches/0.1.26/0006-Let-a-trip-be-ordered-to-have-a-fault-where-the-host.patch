@@ -380,7 +380,7 @@ index efb7a653b59cb0d73a49873c85b99af8f2680f13..8fdbcba6525a4681e76d6780dba080ce
  #[test]
  #[ignore = "needs /dev/kvm"]
 diff --git a/worker/vmm/src/vm/skip/mod.rs b/worker/vmm/src/vm/skip/mod.rs
-index d0c4001db6cfa0cb4ab6d9daee7f7158f2c0b1d4..863360126325b1172aed09a866382e29a401cf49 100644
+index 45e4db7640114e38b4aeb916a988d8b4f12a78e2..ec155008437ee8d967f6fcaeb1157650b18df072 100644
 --- a/worker/vmm/src/vm/skip/mod.rs
 +++ b/worker/vmm/src/vm/skip/mod.rs
 @@ -4,6 +4,7 @@

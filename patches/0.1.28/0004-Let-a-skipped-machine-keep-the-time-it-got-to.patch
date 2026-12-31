@@ -378,7 +378,7 @@ index 7582f1ea3caff8c1e3fd3c45bd2f6ba5855526e3..efb7a653b59cb0d73a49873c85b99af8
  /// nearer to it.
  #[test]
 diff --git a/worker/vmm/src/vm/skip/mod.rs b/worker/vmm/src/vm/skip/mod.rs
-index 34ccc499968f05bbb37ee51e8f84d7faf476a214..d0c4001db6cfa0cb4ab6d9daee7f7158f2c0b1d4 100644
+index 34ccc499968f05bbb37ee51e8f84d7faf476a214..45e4db7640114e38b4aeb916a988d8b4f12a78e2 100644
 --- a/worker/vmm/src/vm/skip/mod.rs
 +++ b/worker/vmm/src/vm/skip/mod.rs
 @@ -200,6 +200,14 @@ impl Skip {
@@ -388,9 +388,9 @@ index 34ccc499968f05bbb37ee51e8f84d7faf476a214..d0c4001db6cfa0cb4ab6d9daee7f7158
 +    /// The machine's clocks stood still for `time`, and are that much less
 +    /// ahead: by nothing, once they stood longer than that.
 +    pub fn stood(&self, time: Duration) {
-+        let less = |ahead: u64| Some(ahead.saturating_sub(ns(time)));
++        let less = |ahead: u64| ahead.saturating_sub(ns(time));
 +        let ahead = &self.reach.ahead;
-+        let _ = ahead.fetch_update(Ordering::Relaxed, Ordering::Relaxed, less);
++        ahead.update(Ordering::Relaxed, Ordering::Relaxed, less);
 +    }
 +
      pub fn is_going(&self) -> bool {
