@@ -1,0 +1,39 @@
+#!/bin/bash
+# Group calls: whether a call that is open into a machine stays open while the
+# machine is skipped.
+#   prove/calls OUT
+out=${1:?prove/calls OUT}
+. "$(dirname "$0")/lib.sh"
+trap tidy EXIT
+mkdir -p "$out"
+net=$(network originals)
+apart=$(network copies)
+busybox=$(image busybox:1.37)
+idle=$(machine idle "$busybox" --cpus 1 --memory 256M --net "eth0=$net" -- sleep 1000000000)
+point=$(capture "$idle")
+
+# held NAME HOGS WORDS...: a trip of a copy that a call is open into.
+held() {
+    local name=$1 hogs=$2 copy call told hog=() i code=0
+    shift 2
+    copy=$(copy_of "$point" "$name" "$apart")
+    vx machine exec "$copy" -- sh -c 'echo open; exec sleep 999999999' > "$out/$name.txt" 2>&1 &
+    call=$!
+    soon 20 "the call" grep -x open "$out/$name.txt"
+    for ((i = 0; i < hogs; i++)); do (while :; do :; done) & hog+=($!); done
+    told=$(skip "$copy" 0 "$@")
+    [ "$hogs" = 0 ] || kill "${hog[@]}"
+    sleep 3
+    if kill -0 $call 2> /dev/null; then echo "$name: OPEN"; else wait $call || code=$?; echo "$name: ENDED with $code: $(tail -2 "$out/$name.txt")"; fi
+    echo "inside: $(inside "$copy" sh -c 'pgrep -f 999999999 || echo none')"
+    echo "told: $told"
+    vx machine logs "$copy" --tail 8 2>&1 | grep -i "keep\|serve\|connection" || true
+    kill $call 2> /dev/null || true
+    stop "$copy"
+}
+for i in 1 2 3; do
+    held "exact-$i" 0 --span 86400 --within 300
+    held "exact-busy-$i" 8 --span 86400 --within 300
+    held "strides-$i" 0 --span 2073600 --within 300 --stride 400
+    held "strides-busy-$i" 8 --span 2073600 --within 300 --stride 400
+done
