@@ -2,14 +2,19 @@
 @font-face { font-family: Archivo; src: url(fonts/archivo.woff2) format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap }
 @font-face { font-family: "Plex Mono"; src: url(fonts/plex-mono-400.woff2) format("woff2"); font-weight: 400; font-display: swap }
 @font-face { font-family: "Plex Mono"; src: url(fonts/plex-mono-600.woff2) format("woff2"); font-weight: 600; font-display: swap }
-@font-face { font-family: "Archivo stand-in"; src: local("Arial"), local("Liberation Sans"); size-adjust: 100%; ascent-override: 87.8%; descent-override: 21%; line-gap-override: 0% }
+/* Until the fonts are there, others stand in for them, stretched to the same width, so that nothing moves. */
+@font-face { font-family: "Archivo stand-in"; src: local("Arial"), local("Liberation Sans"); font-weight: 400; size-adjust: 98.1%; ascent-override: 89.5%; descent-override: 21.4%; line-gap-override: 0% }
+@font-face { font-family: "Archivo stand-in"; src: local("Arial"), local("Liberation Sans"); font-weight: 500; size-adjust: 102.5%; ascent-override: 85.7%; descent-override: 20.5%; line-gap-override: 0% }
+@font-face { font-family: "Archivo stand-in"; src: local("Arial Bold"), local("Liberation Sans Bold"); font-weight: 600 900; size-adjust: 98%; ascent-override: 89.6%; descent-override: 21.4%; line-gap-override: 0% }
+@font-face { font-family: "Count stand-in"; src: local("Arial Bold"), local("Liberation Sans Bold"); font-weight: 700; size-adjust: 119%; ascent-override: 73.8%; descent-override: 17.6%; line-gap-override: 0% }
+@font-face { font-family: "Plex stand-in"; src: local("Consolas"); size-adjust: 109.1% }
 
 :root {
   --sun: #ffc928; --sun-deep: #e3ac00; --on-sun: #4b3a00;
   --ink: #17150d; --on-ink: #f4f3ea; --ink-dim: #b2afa0; --ink-line: #4a473a;
   --paper: #f3f5f2; --sun-pale: #f8e4a5; --dim: #55594f; --line: #d3d7cf; --line-strong: #84897d;
   --fail: #c3290e; --fail-on-ink: #ff8266;
-  --sans: Archivo, "Archivo stand-in", Arial, sans-serif; --mono: "Plex Mono", Consolas, monospace;
+  --sans: Archivo, "Archivo stand-in", Arial, sans-serif; --mono: "Plex Mono", "Plex stand-in", Menlo, monospace;
   --out: cubic-bezier(.23, 1, .32, 1); --quick: 160ms; --base: 260ms;
   --gap: clamp(72px, 9vw, 128px);
 }
@@ -52,7 +57,7 @@ button { font: inherit; color: inherit; cursor: pointer }
 .now h1 { margin-top: clamp(12px, 2.4vw, 32px) }
 .now .lead { margin-top: 16px }
 .counter { container-type: inline-size; margin-top: clamp(20px, 3.2vw, 44px) }
-.count { font-size: 12.2cqi; font-weight: 700; font-stretch: 112%; line-height: .9; letter-spacing: -.02em; white-space: nowrap;
+.count { font-family: Archivo, "Count stand-in", Arial, sans-serif; font-size: 12.2cqi; font-weight: 700; font-stretch: 112%; line-height: .9; letter-spacing: -.02em; white-space: nowrap;
   font-variant-numeric: tabular-nums lining-nums; font-kerning: none; margin-left: -.04em }
 #sign { display: inline-block; width: .74em }
 .now:not(.over) #sign, #zeros { color: var(--faint) }
