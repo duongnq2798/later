@@ -9,7 +9,7 @@
   // faster, and slower again before the end, so that its last second passes at its real pace.
   const FAST = 7 * DAY / 1000, WARM = 900, NEAR = 230, LAST = 700;
   const now = $("now"), hold = $("hold"), bits = $("bits");
-  const opened = Date.now();
+  let opened = Date.now();
   let skipped = 0, held = 0, holding = false, ended = 0, since = 0, before = 0, drawn = 0, last = 0, seen = true, asked = 0;
   const cells = Array.from({ length: 32 }, () => bits.appendChild(document.createElement("i")));
 
@@ -66,9 +66,11 @@
   }
   function again() {
     skipped = held = ended = last = 0;
+    drawn = -1e9;
+    if (Date.now() - opened >= OVER) opened = Date.now();
     now.classList.remove("over");
     $("word").textContent = "Hold to skip ahead";
-    $("line").textContent = when;
+    $("line").textContent = when();
     $("status").textContent = "The counter is back at now.";
     state("rest");
     wake();
@@ -104,6 +106,8 @@
   let by = "";
   hold.addEventListener("pointerdown", event => {
     if (event.button) return;
+    // Edge turns the press of a screen reader into a mouse without pressure. Its click is taken below.
+    if (event.pointerType === "mouse" && !event.pressure) { by = ""; return; }
     // Not before it has been said what the overflow means.
     by = !ended ? "hold" : performance.now() - ended > 1200 ? "again" : "early";
     if (!ended) { hold.setPointerCapture(event.pointerId); press(); }
@@ -125,15 +129,15 @@
   hold.addEventListener("keyup", event => { if (event.key === " " || event.key === "Enter") { event.preventDefault(); release(); } });
   hold.addEventListener("click", event => {
     // A screen reader clicks without a pointer: it cannot hold, so it is taken to the end.
-    if (event.detail === 0 && !by) { if (ended) again(); else toLast(); }
+    if (!by) { if (ended) again(); else toLast(); }
     else if (by === "again" && ended) again();
     by = "";
   });
   function toLast() { if (!ended) { skipped = Math.max(skipped, OVER - 1500 - (Date.now() - opened)); wake(); } }
   $("last").addEventListener("click", toLast);
 
-  const when = "Overflows on " + new Date(opened + OVER).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
-  $("line").textContent = when;
+  const when = () => "Overflows on " + new Date(opened + OVER).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  $("line").textContent = when();
   state("rest");
   new IntersectionObserver(all => { seen = all[all.length - 1].isIntersecting; if (seen) wake(); }).observe(now);
   document.addEventListener("visibilitychange", () => { if (document.hidden) release(); else if (seen) wake(); });

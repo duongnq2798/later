@@ -55,12 +55,12 @@
     $("often").textContent = `In ${limit.took_s.length} rounds the stretch that it named was never wider than ${limit.wide_s} s, and the median search took ${time(limit.median_s)}.`;
     $("median").textContent = time(limit.median_s);
     const axis = make("div", { class: "axis" });
-    for (let day = 0; day <= ahead; day += 10) axis.append(make("span", { style: `left:${day / ahead * 100}%` }, day ? `day ${day}` : "today"));
-    const rows = [make("div", { class: "day heads" }, make("span"), axis, make("span", { class: "took" }, "it took"), make("span", { class: "range" }, "all rounds"))];
+    for (const day of [0, 25, ahead]) axis.append(make("span", { style: `left:${day / ahead * 100}%` }, day ? `day ${day}` : "today"));
+    const rows = [make("div", { class: "day heads" }, make("span"), axis, make("span", { class: "took" }, "median"), make("span", { class: "range" }, "shortest to longest"))];
     const add = (one, at, way, about, more) => {
       const row = make("div", { class: more ? "day ends-early there" : "day there" },
         make("span", { class: "name" }, one.name, ...(more ? [make("small", {}, one.needs)] : [])), way,
-        make("span", { class: "took" }, time(one.median_s), ...(more ? [make("small", {}, more)] : [])),
+        make("span", { class: "took" }, time(one.median_s)),
         make("span", { class: "range" }, `${short(one.took_s[0])} to ${short(one.took_s[one.took_s.length - 1])}`));
       row.title = about;
       Object.assign(row, { took: one.median_s, share: at });
@@ -69,10 +69,10 @@
     for (const one of ends) {
       const fails = one.begins_s, whole = Math.floor(fails);
       const at = one.stops_s ? `from day ${(fails / DAY).toFixed(1)} to ${(one.stops_s / DAY).toFixed(1)}` : `after ${Math.floor(whole / DAY)} d ${Math.floor(whole % DAY / 3600)} h ${Math.floor(whole % 3600 / 60)} min`;
-      const way = make("div", { class: "way" }, make("i", { class: "gone" }), make("em", { style: `left:${share(fails)}` }, `fails ${at}`));
+      const way = make("div", { class: "way" }, make("i", { class: "gone" }), make("em", {}, `fails ${at}, found to within\u00a0${one.wide_s}\u00a0s`));
       if (one.stops_s) way.append(make("u", { style: `left:${share(fails)};width:${share(one.stops_s - fails)}` }));
       way.append(make("b", { class: "no", style: `left:${share(fails)}` }));
-      add(one, fails / DAY / ahead, way, `Median of ${one.took_s.length} rounds of "later find", in which the stretch that it named was never wider than ${one.wide_s} s.`, `within\u00a0${one.wide_s}\u00a0s`);
+      add(one, fails / DAY / ahead, way, `Median of ${one.took_s.length} rounds of "later find", in which the stretch that it named was never wider than ${one.wide_s} s.`, true);
     }
     for (const one of services) add(one, 1, make("div", { class: "way" }, make("i", { class: "gone" }), make("b", { class: "ok", style: `left:${25 / ahead * 100}%` }), make("b", { class: "ok", style: "left:100%" })), `Median of ${one.took_s.length} rounds. It was asked on day 25 and on day ${ahead}.`);
     going++;
@@ -146,6 +146,8 @@
         across = Math.max(1, Math.floor(svg.clientWidth / PITCH));
         const high = Math.ceil(dots.length / across) * PITCH;
         svg.style.height = `${high}px`;
+        svg.setAttribute("viewBox", `0 0 ${svg.clientWidth} ${high}`);
+        svg.setAttribute("preserveAspectRatio", "xMinYMin meet");
         dots.forEach((dot, at) => { dot.setAttribute("cx", (at % across + 0.5) * PITCH); dot.setAttribute("cy", (Math.floor(at / across) + 0.5) * PITCH); });
       };
       const under = event => {

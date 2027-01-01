@@ -41,9 +41,9 @@
     <div class="tell">
       <p class="line" id="line">A signed 32-bit counter of milliseconds</p>
       <div class="says">
-        <p id="rest">This signed 32-bit counter of milliseconds started when you opened the page. One like it stops an HAProxy that limits its sessions and has no visitors. Hold the button to get there now.</p>
+        <p id="rest">This signed 32-bit counter of milliseconds started when you opened the page. One like it stops an HAProxy that limits its sessions, once nobody has visited it for 25 days. Hold the button to get there now.</p>
         <p id="ahead">In the search recorded below, HAProxy still answered on a copy this old.</p>
-        <p id="over">Three visitors came to an HAProxy 3.5.1 with <code>rate-limit sessions</code>, then nobody for 24 days, 20 hours and 31 minutes. From then on it answers no one. In <span id="median">4 min 26 s</span>, the median of its rounds, <b class="name">later</b> finds the seconds in which that begins.</p>
+        <p id="over">Three visitors came to an HAProxy 3.5.1 with <code>rate-limit sessions</code>, then nobody for 24 days, 20 hours and 31 minutes. For the next 25 days it answers no one. In <span id="median">4 min 26 s</span>, the median of its rounds, <b class="name">later</b> finds the seconds in which that begins.</p>
       </div>
       <div class="do">
         <button type="button" class="hold" id="hold"><span class="fill" id="fill"></span><span class="word" id="word">Hold to skip ahead</span></button>
@@ -146,10 +146,10 @@
       <h2 id="try-head">Try it on your own server</h2>
       <p class="lead"><code>./try</code> says what it will change, then finds a real fault weeks ahead.</p>
       <dl class="orders">
-        <div><dt>Get it</dt><dd><code>git clone https://github.com/duongnq2798/later &amp;&amp; cd later</code></dd></div>
+        <div><dt>Get it</dt><dd><code>git clone https://github.com/<wbr>duongnq2798/<wbr>later &amp;&amp; cd later</code></dd></div>
         <div><dt>On a server that has virtax</dt><dd><code>./try</code></dd></div>
         <div><dt>On an empty Ubuntu 26.04</dt><dd><code>./try --install</code></dd></div>
-        <div><dt>Undo it</dt><dd><code>./try undo</code></dd></div>
+        <div><dt>Put virtax&rsquo;s own program back</dt><dd><code>./try undo</code></dd></div>
       </dl>
       <p class="unseen" role="status" id="copied"></p>
     </div>
