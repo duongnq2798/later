@@ -30,7 +30,8 @@ answer within 5 s.
 We tried only an `idle_timeout` of a week. By the source it fails in the last `idle_timeout` before each 2^32 ms of
 uptime: with no spare process and the default of 15 s, in the last 15 s. NGINX Unit has the comparison [since
 0.5](https://github.com/nginx/unit/commit/9cd4fdbdb78e035254e8094b5cff2155857ab764), of February 2018. On 25 December
-2026 [a fix](https://github.com/freeunitorg/freeunit/pull/1238) went into FreeUnit's master, not yet into a release. It
+2026 [a fix](https://github.com/freeunitorg/freeunit/pull/1238) went into FreeUnit's master, and on 31 December into
+[release 1.37.4](https://github.com/freeunitorg/freeunit/releases/tag/1.37.4), whose notes give thanks for the report. It
 is their own, follows the same idea as the change in our report, and covers more. We ran it: of [600 requests in those
 days](../results/trials.md#freeunits-master) all got an answer, and 432 of 600 on the commit before it.
 

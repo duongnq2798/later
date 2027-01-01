@@ -91,7 +91,8 @@ but only if they are there when it starts. `later` takes a service that already 
 - **FreeUnit 1.37.3**, which continues NGINX Unit, all but stops answering from day 42.7 to day 49.7 of its machine's uptime, if
   it has no spare process and an `idle_timeout` of a week. We found no report of that, and [made
   one](https://github.com/freeunitorg/freeunit/issues/1220). [A
-  fix](https://github.com/freeunitorg/freeunit/pull/1238) went into its master the next day.
+  fix](https://github.com/freeunitorg/freeunit/pull/1238) went into its master the next day, and is in [release
+  1.37.4](https://github.com/freeunitorg/freeunit/releases/tag/1.37.4), whose notes give thanks for the report.
 
 It also names the moment of an end that is meant to come: **Vault 2.2** ends a login after 32 days, as documented, even if
 it is renewed.
