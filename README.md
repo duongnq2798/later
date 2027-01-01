@@ -10,7 +10,8 @@
 [![planted faults that the checks noticed: 2,014 of 2,014](https://img.shields.io/badge/planted_faults_that_the_checks_noticed-2%2C014_of_2%2C014-1a7337)](results/README.md)
 [![License: Apache 2.0, patches PolyForm Noncommercial](https://img.shields.io/badge/license-Apache_2.0_·_patches_PolyForm_NC-5b6472)](#license-and-credits)
 
-**[Watch the film](https://duongnq2798.github.io/later/)** ·
+**[Demo page](https://duongnq2798.github.io/later/)** ·
+**[Watch the film](https://duongnq2798.github.io/later/#film)** ·
 [Try it](#getting-started) ·
 [User guide](docs/USER_GUIDE.md) ·
 [Architecture](docs/ARCHITECTURE.md) ·
@@ -30,8 +31,8 @@ shell that asks the service whether it is well. The service and its kernel are n
 `./try undo` puts virtax's own back.
 
 <div align="center">
-<a href="https://duongnq2798.github.io/later/"><img src="docs/film.jpg" width="760" alt="A still of the film, with a play button: in a terminal, later finds that HAProxy begins to fail between 24 days 20 h 31 min 25.1 s and 27.9 s ahead, in 3 of 3 tries. A note says that 2^31 ms is 24 days 20 h 31 min 23.6 s."></a>
-<br><em>The film: 2 min 49 s, with sound and captions. A real run in one take, recorded on a GitHub runner.</em>
+<a href="https://duongnq2798.github.io/later/#film"><img src="docs/film.jpg" width="760" alt="A still of the film, with a play button: in a terminal, later finds that HAProxy begins to fail between 24 days 20 h 31 min 25.1 s and 27.9 s ahead, in 3 of 3 tries. A note says that 2^31 ms is 24 days 20 h 31 min 23.6 s."></a>
+<br><em>The film: 2 min 48 s, with sound and captions. A real run in one take, recorded on a GitHub runner.</em>
 </div>
 
 ## The problem
@@ -40,6 +41,14 @@ Take a virtax machine made from Docker's official image of HAProxy 3.5.1, limite
 (`rate-limit sessions`). Three visitors come, one after the other, and all get an answer. Then nobody comes for 24 days,
 20 hours and 31 minutes, and from that second on it answers nobody: 2^31 ms have gone by, and a counter's age no longer
 fits into a signed 32-bit number. [3.5.2 fails as well](results/trials.md#haproxy).
+
+<div align="center">
+<a href="https://duongnq2798.github.io/later/"><picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/counter.png">
+  <img src="docs/counter.gif" width="960" alt="The counter of the demo page: a button is held, and a signed 32-bit number of milliseconds runs ahead from a few seconds to 24 days, 20 hours and 31 minutes. There its sign flips from plus to minus, the page turns from yellow to black, and it says that HAProxy stops answering.">
+</picture></a>
+<br><em>Such a counter runs on the <a href="https://duongnq2798.github.io/later/">demo page</a>. Hold its button to see the sign flip.</em>
+</div>
 
 A test would have to wait 25 days to see that. Setting the date does not help: timers and uptime follow the monotonic
 clock, which Linux lets nobody set.
@@ -95,7 +104,7 @@ services, nginx, Postgres and Redis among them, were taken 50 days ahead and did
   <img src="docs/diagrams/fifty-days.svg" width="960" alt="A line for each program over 50 days. HAProxy 3.5.1 with rate-limit sessions begins to fail 24 days, 20 hours and 31 minutes after its last visitors, Node 10.8.0 after as long an uptime, FreeUnit 1.37.3 on day 42.7. Nineteen stock services are at work on day 50, most of them after one to nine minutes.">
 </picture>
 
-*Drawn from the rows in [results/](results/README.md). [The page of the film](https://duongnq2798.github.io/later/#figures) plays
+*Drawn from the rows in [results/](results/README.md). [The demo page](https://duongnq2798.github.io/later/#figures) plays
 it, and has a dot with its log for each planted fault.*
 
 ### What is new
