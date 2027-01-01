@@ -42,13 +42,13 @@ Take a virtax machine made from Docker's official image of HAProxy 3.5.1, limite
 20 hours and 31 minutes, and from that second on it answers nobody: 2^31 ms have gone by, and a counter's age no longer
 fits into a signed 32-bit number. [3.5.2 fails as well](results/trials.md#haproxy).
 
-<div align="center">
+<p align="center">
 <a href="https://duongnq2798.github.io/later/"><picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/counter.png">
   <img src="docs/counter.gif" width="960" alt="The counter of the demo page: a button is held, and a signed 32-bit number of milliseconds runs ahead from a few seconds to 24 days, 20 hours and 31 minutes. There its sign flips from plus to minus, the page turns from yellow to black, and it says that HAProxy stops answering.">
 </picture></a>
 <br><em>Such a counter runs on the <a href="https://duongnq2798.github.io/later/">demo page</a>. Hold its button to see the sign flip.</em>
-</div>
+</p>
 
 A test would have to wait 25 days to see that. Setting the date does not help: timers and uptime follow the monotonic
 clock, which Linux lets nobody set.
