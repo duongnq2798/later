@@ -12,16 +12,17 @@
     "days": ["The date", "paused, captured, copied, hibernated"],
     "disks": ["Postgres and its disk", "rows, logs, file system"],
     "serving": ["Serving meanwhile", "a stall, a lost answer, the date"],
-    "stock": ["Stock services", "beside them an old Node that has to fail"],
+    "stock": ["Stock services", "with an old Node that must fail"],
     "odd": ["Odd machines", "date set back, stopped, half moved"],
   };
   const $ = id => document.getElementById(id);
+  const capital = text => text.replace(/^./, a => a.toUpperCase());
   const count = value => value.toLocaleString("en-US");
   const sum = values => values.reduce((a, b) => a + b, 0);
-  const time = s => s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s`;
+  const time = s => s < 60 ? `${s}\u00a0s` : `${Math.floor(s / 60)}\u00a0min\u00a0${String(s % 60).padStart(2, "0")}\u00a0s`;
   const short = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-  const when = at => new Date(at).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) + " UTC";
-  const WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+  const when = at => new Date(at).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+  const WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen"];
   const word = value => WORDS[value] || count(value);
   const span = names => names.length > 1 ? `${names[0]} to ${names[names.length - 1]}` : names[0];
   const number = url => (url.match(/runs\/(\d+)/) || [])[1] || "run";
@@ -46,14 +47,18 @@
   function days(said) {
     const { ends, services, ahead_days: ahead } = said;
     const share = s => `${s / DAY / ahead * 100}%`;
-    $("days-head").textContent = `${ahead} days ahead, in minutes`;
-    $("days-says").replaceChildren(`${services.length} stock services got there and did their work, asked on day 25 and on day ${ahead}. ` +
-      `${word(ends.length).replace(/^./, a => a.toUpperCase())} published images fail on the way, and `, make("code", {}, "later"), " names the seconds in which that begins.");
+    const first = services.find(one => one.name.startsWith("nginx")) || services[0];
+    $("days-head").textContent = `${ahead === 50 ? "Fifty" : ahead} days ahead, in minutes`;
+    $("days-says").textContent = `${services.length} stock services got there and still did their work, on day 25 and on day ${ahead}. ` +
+      `${first.name.replace(/ \d+$/, "")} took ${time(first.median_s)}. ${capital(word(ends.length))} others, set up as their rows say, fail on the way.`;
+    const limit = ends.find(one => one.name.startsWith("HAProxy"));
+    $("often").textContent = `In ${limit.took_s.length} rounds the stretch that it named was never wider than ${limit.wide_s} s, and the median search took ${time(limit.median_s)}.`;
+    $("median").textContent = time(limit.median_s);
     const axis = make("div", { class: "axis" });
     for (let day = 0; day <= ahead; day += 10) axis.append(make("span", { style: `left:${day / ahead * 100}%` }, day ? `day ${day}` : "today"));
-    const rows = [make("div", { class: "day heads" }, make("span"), axis, make("span", { class: "took" }, "it took"), make("span", { class: "range" }, "fastest to slowest round"))];
+    const rows = [make("div", { class: "day heads" }, make("span"), axis, make("span", { class: "took" }, "it took"), make("span", { class: "range" }, "all rounds"))];
     const add = (one, at, way, about, more) => {
-      const row = make("div", { class: more ? "day ends there" : "day there" },
+      const row = make("div", { class: more ? "day ends-early there" : "day there" },
         make("span", { class: "name" }, one.name, ...(more ? [make("small", {}, one.needs)] : [])), way,
         make("span", { class: "took" }, time(one.median_s), ...(more ? [make("small", {}, more)] : [])),
         make("span", { class: "range" }, `${short(one.took_s[0])} to ${short(one.took_s[one.took_s.length - 1])}`));
@@ -64,12 +69,12 @@
     for (const one of ends) {
       const fails = one.begins_s, whole = Math.floor(fails);
       const at = one.stops_s ? `from day ${(fails / DAY).toFixed(1)} to ${(one.stops_s / DAY).toFixed(1)}` : `after ${Math.floor(whole / DAY)} d ${Math.floor(whole % DAY / 3600)} h ${Math.floor(whole % 3600 / 60)} min`;
-      const way = make("div", { class: "way" }, make("i"), make("em", { style: `left:${share(fails)}` }, `fails ${at}`));
+      const way = make("div", { class: "way" }, make("i", { class: "gone" }), make("em", { style: `left:${share(fails)}` }, `fails ${at}`));
       if (one.stops_s) way.append(make("u", { style: `left:${share(fails)};width:${share(one.stops_s - fails)}` }));
-      way.append(make("b", { style: `left:${share(fails)}` }, "\u00d7"));
-      add(one, fails / DAY / ahead, way, `Median of ${one.took_s.length} rounds of "later find", in which the stretch that it named was never wider than ${one.wide_s} s.`, `to within ${one.wide_s} s`);
+      way.append(make("b", { class: "no", style: `left:${share(fails)}` }));
+      add(one, fails / DAY / ahead, way, `Median of ${one.took_s.length} rounds of "later find", in which the stretch that it named was never wider than ${one.wide_s} s.`, `within\u00a0${one.wide_s}\u00a0s`);
     }
-    for (const one of services) add(one, 1, make("div", { class: "way" }, make("i"), make("b", { style: "left:100%" })), `Median of ${one.took_s.length} rounds. It was asked on day 25 and on day ${ahead}.`);
+    for (const one of services) add(one, 1, make("div", { class: "way" }, make("i", { class: "gone" }), make("b", { class: "ok", style: `left:${25 / ahead * 100}%` }), make("b", { class: "ok", style: "left:100%" })), `Median of ${one.took_s.length} rounds. It was asked on day 25 and on day ${ahead}.`);
     going++;
     $("days").classList.remove("going");
     $("days").replaceChildren(...rows);
@@ -79,11 +84,12 @@
   function still(said) {
     for (const row of lines()) {
       row.classList.add("there");
-      row.querySelector("i").style.transform = `scaleX(${row.share})`;
+      row.querySelector(".gone").style.transform = `scaleX(${row.share})`;
     }
     const rounds = [...said.ends, ...said.services].map(one => one.took_s.length);
-    $("gone").textContent = `Times are medians of ${Math.min(...rounds)} to ${Math.max(...rounds)} rounds. Played ${FASTER} times as fast as it went, each line at an even pace.`;
-    $("again").textContent = "Play it";
+    $("gone").textContent = `Times are medians of ${Math.min(...rounds)} to ${Math.max(...rounds)} rounds. Played back ${FASTER} times faster.`;
+    $("again").textContent = "Play the days";
+    $("again").hidden = false;
   }
   function play(said) {
     const mine = ++going, rows = lines(), last = Math.max(...rows.map(row => row.took));
@@ -97,7 +103,7 @@
       const s = (now - begun) / 1000 * FASTER;
       for (const row of rows) {
         const part = Math.min(1, s / row.took);
-        row.querySelector("i").style.transform = `scaleX(${part * row.share})`;
+        row.querySelector(".gone").style.transform = `scaleX(${part * row.share})`;
         if (part === 1) row.classList.add("there");
       }
       if (s < last) {
@@ -117,7 +123,7 @@
   function field(said) {
     const { faults, runs, planted, noticed } = said;
     $("field-head").textContent = noticed === planted ? `${count(planted)} planted faults, all noticed` : `${count(noticed)} of ${count(planted)} planted faults noticed`;
-    const hint = `${faults.length} kinds of fault. Point at a dot, or touch it, to see what was spoilt.`;
+    const hint = `${faults.length} kinds of fault. ${matchMedia("(hover: none)").matches ? "Touch" : "Point at"} a dot to see what was spoilt.`;
     $("field-says").textContent = hint;
     const parts = [];
     const PITCH = 11;
@@ -154,7 +160,7 @@
         svg.classList.toggle("dimmed", Boolean(dot));
         for (const one of dots) one.classList.toggle("same", Boolean(dot) && one.fault === dot.fault);
         dot?.classList.add("on");
-        $("field-says").textContent = dot ? `${dot.fault.spoilt} ${dot.kind === "noticed" ? "Noticed" : "Not noticed"} in run ${number(dot.run.url)}, ${when(dot.run.at)}, virtax ${span(dot.run.virtax)}.` : hint;
+        $("field-says").textContent = dot ? `${dot.fault.spoilt} ${dot.kind === "noticed" ? "Noticed" : "Not noticed"} in run ${number(dot.run.url)}, ${when(dot.run.at)} UTC, virtax ${span(dot.run.virtax)}.${by === "mouse" ? "" : " Touch it again for its log."}` : hint;
       };
       svg.addEventListener("pointermove", event => { if (event.pointerType === "mouse") show(under(event)); });
       svg.addEventListener("pointerleave", event => { if (event.pointerType === "mouse") show(null); });
@@ -180,31 +186,25 @@
   const arrange = () => { for (const svg of $("field").querySelectorAll("svg")) svg.arrange(); };
 
   function draw(said, fresh) {
-    $("figures").hidden = false;
-    const { ends, services, releases, runs } = said;
+    const { releases, runs } = said;
     asof(said, fresh);
-    const limit = ends.find(one => one.name.startsWith("HAProxy")), first = services.find(one => one.name.startsWith("nginx")) || services[0];
-    const names = releases.map(one => one.virtax);
-    $("big").replaceChildren(...[
-      [`${limit.wide_s} s`, `or less: how closely each of ${limit.took_s.length} rounds named when HAProxy begins to fail, ${(limit.begins_s / DAY).toFixed(1)} days after its last visitors`],
-      [time(first.median_s), `for ${first.name.replace(/ \d+$/, "")} to live ${said.ahead_days} days, in the median of ${first.took_s.length} rounds`],
-      [count(said.noticed), said.noticed === said.planted ? `faults planted in these rounds to try the checks, and every one was noticed` : `planted faults noticed, of ${count(said.planted)}`],
-      [`${names.length} releases`, `of virtax have a patched virtax-vmm that was built and tested for them, ${span(names)}`],
-    ].map(([figure, about]) => make("div", {}, make("dt", {}, about), make("dd", {}, figure))));
     days(said);
     field(said);
-    $("releases-head").textContent = `On ${word(releases.length)} releases of virtax`;
+    const names = releases.map(one => one.virtax);
+    $("releases-head").textContent = `The ${word(releases.length)} releases of virtax it was tested on, ${span(names)}`;
     table($("releases"), ["virtax", "virtax-vmm", ["./try passed", "n"], ["Faults noticed", "n"]], [...releases].reverse().map(one => [
       one.virtax, link(`${HOME}blob/main/vmm/${one.virtax}.lock`, one.vmm.slice(0, 8)), [`${one.try_right} of ${one.try}`, "n"], [`${one.noticed} of ${one.planted}`, "n"]]));
-    table($("runs"), ["When", "virtax", ["Rounds right", "n"], "Log"], runs.slice(0, releases.length).map(one => [
+    table($("runs"), ["When (UTC)", "virtax", ["Rounds right", "n"], "Log"], runs.slice(0, releases.length).map(one => [
       when(one.at), span(one.virtax), [`${one.right} of ${one.rounds}`, "n"], link(one.url, number(one.url))]));
   }
   function asof(said, fresh) {
-    $("asof").replaceChildren(`${count(said.rounds)} rounds on GitHub's machines with the present virtax-vmm, judged by the present limits, the newest of ${when(said.newest)}. ` +
+    $("asof").replaceChildren(`These figures come from ${count(said.rounds)} rounds on GitHub's machines, the newest of ${when(said.newest)} UTC. ` +
       (fresh ? "Read from the repository just now. " : "As saved with this page. "), make("a", { href: `${HOME}tree/main/results` }, "Every round, with its figures and its log"));
   }
 
   const usable = said => said && said.format === 1 && said.newest && said.runs.length && said.services.length && said.releases.length
+    && said.faults?.length && said.faults.every(one => Array.isArray(one.noticed) && Array.isArray(one.missed))
+    && [...said.ends, ...said.services].every(one => one.took_s?.length)
     && said.ends.some(one => one.name.startsWith("HAProxy")) && said.runs.every(one => one.url.startsWith(HOME));
   async function read(url) {
     const answer = await fetch(url, { signal: AbortSignal.timeout(8000), cache: "no-cache" });
@@ -216,8 +216,6 @@
 
   let shown = null, played = false;
   function begin() {
-    // It was not there yet when the browser looked for it.
-    if (location.hash === "#figures") $("figures").scrollIntoView();
     $("again").addEventListener("click", () => {
       played = true;
       if ($("days").classList.contains("going")) end(shown); else play(shown);
@@ -238,6 +236,7 @@
     const saved = JSON.parse($("saved")?.textContent || "null") || await read("summary.json").catch(() => null);
     if (saved) { draw(shown = saved, false); begin(); }
     const now = await newest;
+    if (!saved && !now) document.documentElement.classList.remove("js-figures");
     if (now && (!saved || now.newest >= saved.newest)) {
       const same = saved && JSON.stringify(now) === JSON.stringify(saved);
       const running = $("days").classList.contains("going");

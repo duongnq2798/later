@@ -4,148 +4,170 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>later: see your service fail weeks from now, in minutes</title>
 <meta name="description" content="Runs copies of a live virtax machine weeks into the future, in minutes, and finds when its service begins to fail.">
-<style>
-  :root { color-scheme: dark }
-  body { margin: 0; background: #101216; color: #e6e6e6; font: 18px/1.55 system-ui, sans-serif }
-  main { max-width: 1200px; margin: 0 auto; padding: 32px 16px 56px }
-  h1 { font: 700 44px/1.1 ui-monospace, "Cascadia Mono", Consolas, monospace; margin: 0 0 8px; letter-spacing: -1px }
-  h2 { font-size: 20px; margin: 0 0 8px }
-  p { margin: 0 0 12px; max-width: 72ch }
-  video { display: block; width: 100%; height: auto; border-radius: 8px; border: 1px solid #343b49; box-sizing: border-box; margin: 20px 0 10px }
-  .dim { color: #98a0ad; font-size: 16px }
-  a { color: #7fd18b }
-  a:focus-visible, video:focus-visible, pre:focus-visible { outline: 2px solid #ffd479; outline-offset: 3px }
-  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 24px 48px; margin-top: 36px }
-  pre { margin: 0 0 12px; padding: 14px 18px; background: #1b1f27; border: 1px solid #343b49; border-radius: 8px; overflow-x: auto;
-        font: 15px/1.6 ui-monospace, "Cascadia Mono", Consolas, monospace }
-  .figures { margin-top: 56px }
-  .figures h2 { font-size: 26px; line-height: 1.25; margin: 0 0 6px }
-  .figures section { margin-top: 56px }
-  .figures .two { margin-top: 0 }
-  .figures button { font: inherit; font-size: 16px; color: #ffd479; background: none; border: 1px solid #6b5a2e; border-radius: 6px; padding: 6px 14px; min-height: 40px; cursor: pointer }
-  .figures button:hover { background: #2b2517 }
-  .figures button:focus-visible, summary:focus-visible { outline: 2px solid #ffd479; outline-offset: 3px }
-  .big { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 28px 40px; margin: 24px 0 0; padding: 24px 0; border: solid #343b49; border-width: 1px 0 }
-  .big div { display: flex; flex-direction: column-reverse; justify-content: flex-end }
-  .big dd { margin: 0; font: 700 34px/1.2 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: -1px; color: #ffd479; white-space: nowrap }
-  .big dt { color: #b9c0cb; font-size: 16px; line-height: 1.45; margin-top: 4px }
-  .bar { display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: center; margin: 14px 0 18px }
-  .bar p { margin: 0 }
-  .days { --name: 230px; --took: 124px; --range: 176px; font-size: 16px; line-height: 1.3 }
-  .day { display: grid; grid-template-columns: var(--name) minmax(0, 1fr) var(--took) var(--range); gap: 0 20px; align-items: center; min-height: 28px }
-  .day.ends { min-height: 60px }
-  .day:hover .name { color: #fff }
-  .day small { display: block; color: #98a0ad; font-size: 14px }
-  .took, .range, .axis { font-variant-numeric: tabular-nums }
-  .took { text-align: right; white-space: nowrap }
-  .took small { white-space: normal }
-  .range { color: #98a0ad; font-size: 15px; white-space: nowrap }
-  .axis, .heads, .heads .range { color: #98a0ad; font-size: 14px }
-  .axis { position: relative; height: 24px }
-  .axis span { position: absolute; transform: translateX(-50%); white-space: nowrap }
-  .axis span:first-child { transform: none }
-  .axis span:last-child { transform: translateX(-100%) }
-  .way { position: relative; align-self: stretch; background: repeating-linear-gradient(90deg, #262c36 0 1px, transparent 1px 20%) }
-  .way::after { content: ""; position: absolute; right: 0; top: 0; bottom: 0; width: 1px; background: #262c36 }
-  .way i { position: absolute; left: 0; top: calc(50% - 1.5px); height: 3px; width: 100%; background: #7fd18b; transform-origin: 0 50% }
-  .ends .way i { background: #ffd479 }
-  .way b { position: absolute; z-index: 1; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: #7fd18b }
-  .ends .way b { width: 18px; height: 18px; margin: -9px 0 0 -9px; background: #ff8a80; color: #101216; font: 700 14px/18px system-ui, sans-serif; text-align: center }
-  .way em { position: absolute; top: 4px; font-style: normal; font-size: 14px; color: #ff8a80; background: linear-gradient(#101216, #101216) content-box; white-space: nowrap; transform: translateX(-100%); padding-right: 14px }
-  .way u { position: absolute; top: calc(50% - 1.5px); height: 3px; background: repeating-linear-gradient(90deg, #ff8a80 0 5px, transparent 5px 9px) }
-  .going .way b, .going .way em, .going .way u, .going .took { visibility: hidden }
-  .going .heads .took, .going .there .way b, .going .there .way em, .going .there .way u, .going .there .took { visibility: visible }
-  .field { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 18px 20px; margin: 12px 0 20px }
-  .field h3 { font-size: 16px; font-weight: 400; line-height: 1.35; margin: 0 }
-  .field h3 small { display: block; color: #98a0ad; font-size: 14px }
-  .field svg { display: block; width: 100%; cursor: pointer; touch-action: manipulation }
-  .field circle { fill: #7fd18b }
-  .field .dimmed circle { fill: #3d5a44 }
-  .field .dimmed circle.same { fill: #7fd18b }
-  .field circle.missed { fill: #ff8a80 }
-  .field .dimmed circle.on { fill: #ffd479 }
-  .days code { font: inherit }
-  .says { min-height: 3.1em; margin: 0; max-width: none }
-  table { border-collapse: collapse; width: 100%; font-size: 16px; font-variant-numeric: tabular-nums }
-  th { text-align: left; font-weight: 400; color: #98a0ad; font-size: 14px; vertical-align: bottom }
-  th, td { padding: 9px 16px 9px 0; border-bottom: 1px solid #262c36; white-space: nowrap }
-  th:last-child, td:last-child { padding-right: 0 }
-  td.long { white-space: normal }
-  th.n, td.n { text-align: right }
-  .wide { overflow-x: auto }
-  details { margin-top: 12px }
-  summary { cursor: pointer; color: #7fd18b; padding: 8px 0 }
-  @media (max-width: 900px) { .range { display: none } .day { grid-template-columns: var(--name) minmax(0, 1fr) var(--took) } }
-  @media (max-width: 640px) {
-    .days { --name: 112px; --took: 82px; font-size: 14px }
-    .day { gap: 0 10px }
-    .day small, .way em, .axis, .heads { font-size: 12px }
-    .axis span:not(:first-child):not(:last-child) { display: none }
-    .day.ends { min-height: 84px }
-    .way em { top: 2px; padding-right: 0; transform: none; left: 0 !important; white-space: normal; background: none }
-    .says { position: sticky; top: 0; z-index: 1; min-height: 6.2em; padding: 6px 0; background: #101216 }
-    #runs { font-size: 14px }
-    #runs td:nth-child(-n+2) { white-space: normal }
-    #runs th, #runs td { padding-right: 10px }
-    .field { grid-template-columns: minmax(0, 1fr); gap: 8px }
-    .field svg { margin-bottom: 14px }
-    .figures h2 { font-size: 23px }
-  }
-</style>
+<meta name="theme-color" content="#ffc928">
+<meta property="og:title" content="later: see your service fail weeks from now, in minutes">
+<meta property="og:description" content="Runs copies of a live virtax machine weeks into the future, in minutes, and finds when its service begins to fail.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://duongnq2798.github.io/later/">
+<meta property="og:image" content="https://duongnq2798.github.io/later/still.jpg">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="summary.json" as="fetch" crossorigin>
+<link rel="stylesheet" href="page.css">
+<script>document.documentElement.classList.add("js", "js-figures")</script>
+
+<a class="past" href="#film">Skip to the film</a>
+<header class="now" id="now">
+  <div class="in top">
+    <a class="mark" href="#now" aria-label="later"><span aria-hidden="true"><i>l</i><i>a</i><i>t</i><i>e</i><i>r</i></span></a>
+    <nav aria-label="Page">
+      <a href="#film">Film</a>
+      <a href="#search">Search</a>
+      <a href="#figures">Results</a>
+      <a href="#try">Try it</a>
+      <a href="https://github.com/duongnq2798/later#readme">Code</a>
+    </nav>
+  </div>
+  <div class="in">
+    <h1>See your service fail weeks from now, in&nbsp;minutes</h1>
+    <p class="lead"><b class="name">later</b> takes copies of a live virtax machine weeks ahead and finds the seconds in which its service begins to fail. The machine itself keeps serving.</p>
+
+    <div class="counter" aria-hidden="true">
+      <p class="count"><span id="sign">+</span><span id="zeros">0,000,000,00</span><span id="digits">0</span></p>
+      <div class="bits" id="bits"></div>
+      <p class="weights"><span style="--bit:31">sign</span><span style="--bit:30" class="wide">12.4 days</span><span style="--bit:26">18.6 hours</span><span style="--bit:22" class="wide">1.2 hours</span><span style="--bit:16">66 s</span><span style="--bit:10" class="wide">1 s</span><span style="--bit:0">1 ms</span></p>
+    </div>
+
+    <div class="tell">
+      <p class="line" id="line">A signed 32-bit counter of milliseconds</p>
+      <div class="says">
+        <p id="rest">This signed 32-bit counter of milliseconds started when you opened the page. One like it stops an HAProxy that limits its sessions and has no visitors. Hold the button to get there now.</p>
+        <p id="ahead">In the search recorded below, HAProxy still answered on a copy this old.</p>
+        <p id="over">Three visitors came to an HAProxy 3.5.1 with <code>rate-limit sessions</code>, then nobody for 24 days, 20 hours and 31 minutes. From then on it answers no one. In <span id="median">4 min 26 s</span>, the median of its rounds, <b class="name">later</b> finds the seconds in which that begins.</p>
+      </div>
+      <div class="do">
+        <button type="button" class="hold" id="hold"><span class="fill" id="fill"></span><span class="word" id="word">Hold to skip ahead</span></button>
+        <a class="watch" href="#film" id="watch">Watch the film, 2:48</a>
+        <button type="button" class="plain" id="last">Go to the last second</button>
+      </div>
+    </div>
+    <p class="unseen" role="status" id="status"></p>
+  </div>
+</header>
+
 <main>
-  <h1>later</h1>
-  <p>Runs copies of a live virtax machine weeks into the future, in minutes, and finds when its service begins to fail.</p>
-  <p><a href="#figures">What it measured</a> · <a href="#try">Try it</a> · <a href="https://github.com/duongnq2798/later#readme">The code</a></p>
-  <video controls playsinline preload="metadata" poster="poster.jpg" src="later.mp4" width="1920" height="1080"></video>
-  <p class="dim">2 minutes 49 seconds, with sound and captions. A real run of four terminals, recorded in one take on a GitHub
-    runner with virtax 0.1.21. Where it is shown faster, the film says how much. The notes and captions were added after.
-    The planted faults it counts are those of the 460 rounds that counted on 25 December 2026; <a
-    href="https://github.com/duongnq2798/later/blob/main/results/README.md">the results</a> have those since. The voice is
-    Kokoro-82M, an open model, and the music is by ElevenLabs. <a
-    href="https://github.com/duongnq2798/later/tree/wip-demo/film">The recording, and what draws the film from it</a></p>
-  <div class="figures" id="figures" hidden>
-    <h2>What it measured</h2>
-    <p class="dim" id="asof"></p>
-    <dl class="big" id="big"></dl>
-    <section>
-      <h2 id="days-head"></h2>
-      <p id="days-says"></p>
-      <div class="bar"><button type="button" id="again">Play it</button><p class="dim" id="gone"></p></div>
+  <section class="film" id="film" aria-labelledby="film-head">
+    <div class="in">
+      <h2 id="film-head">A real run, filmed in one take</h2>
+      <video id="video" controls playsinline preload="metadata" poster="still.jpg" src="later.mp4" width="1920" height="1080"></video>
+      <ol class="parts" id="parts">
+        <li><button type="button" data-from="0"><b>0:00</b> A live HAProxy is forked</button></li>
+        <li><button type="button" data-from="16"><b>0:16</b> An hour passes in 4.3 s</button></li>
+        <li><button type="button" data-from="45.7"><b>0:45</b> Inside the copy, 25 days on</button></li>
+        <li><button type="button" data-from="66.7"><b>1:06</b> The seconds in which it begins to fail</button></li>
+        <li><button type="button" data-from="94.7"><b>1:34</b> virtax&rsquo;s own control node, 50 days on</button></li>
+        <li><button type="button" data-from="138"><b>2:18</b> Faults planted on purpose</button></li>
+      </ol>
+      <p class="small">Four terminals on a GitHub runner, with virtax 0.1.21. Where the film is sped up, it says by how much. Labels
+        and captions were added later. Its count of planted faults is of 25 December 2026; <a
+        href="https://github.com/duongnq2798/later/blob/main/results/README.md">the results</a> have the newest. Voice:
+        Kokoro-82M, an open model. Music: ElevenLabs. <a
+        href="https://github.com/duongnq2798/later/tree/wip-demo/film">The recording, and the code that makes the film</a></p>
+    </div>
+  </section>
+
+  <section class="search" id="search" aria-labelledby="search-head">
+    <div class="in">
+      <h2 id="search-head">Day by day, then by halves, down to 2.8&nbsp;seconds</h2>
+      <div class="beside">
+        <p>One recorded search for the HAProxy fault. <b class="name">later</b> asked 48 times, each time on a copy of the running machine, and was
+          done after 3 min 29 s.</p>
+        <p class="key"><span><i class="ok"></i>answered</span><span><i class="no"></i>no answer</span><span><u></u>looked at next</span></p>
+      </div>
+      <div class="bar"><button type="button" class="again" id="replay">Play the search</button><p class="small" id="asked">Each mark tells when it was asked.</p></div>
+      <div class="steps" id="steps" role="img" aria-label="Five rows, each a closer look at the one above. Copies up to day 24 answer and the one of day 25 does not. Further checks narrow that day to the 2.8 seconds from 24 days 20 h 31 min 24.6 s to 27.4 s, just past 2 to the 31st milliseconds.">
+<!-- draw-search.py writes from here -->
+      <div class="step"><p>26 days</p>
+        <div class="track"><u style="left:92.31%;width:3.84%"></u><i class="ok" style="left:0.0%" data-at="+1s" data-took="5"></i><i class="ok" style="left:3.85%" data-at="+1d" data-took="5"></i><i class="ok" style="left:7.69%" data-at="+2d" data-took="5"></i><i class="ok" style="left:11.54%" data-at="+3d" data-took="5"></i><i class="ok" style="left:15.38%" data-at="+4d" data-took="5"></i><i class="ok" style="left:19.23%" data-at="+5d" data-took="5"></i><i class="ok" style="left:23.08%" data-at="+6d" data-took="5"></i><i class="ok" style="left:26.92%" data-at="+7d" data-took="5"></i><i class="ok" style="left:30.77%" data-at="+8d" data-took="5"></i><i class="ok" style="left:34.62%" data-at="+9d" data-took="5"></i><i class="ok" style="left:38.46%" data-at="+10d" data-took="5"></i><i class="ok" style="left:42.31%" data-at="+11d" data-took="5"></i><i class="ok" style="left:46.15%" data-at="+12d" data-took="5"></i><i class="ok" style="left:50.0%" data-at="+13d" data-took="5"></i><i class="ok" style="left:53.85%" data-at="+14d" data-took="5"></i><i class="ok" style="left:57.69%" data-at="+15d" data-took="5"></i><i class="ok" style="left:61.54%" data-at="+16d" data-took="5"></i><i class="ok" style="left:65.38%" data-at="+17d" data-took="5"></i><i class="ok" style="left:69.23%" data-at="+18d" data-took="5"></i><i class="ok" style="left:73.08%" data-at="+19d" data-took="5"></i><i class="ok" style="left:76.92%" data-at="+20d" data-took="5"></i><i class="ok" style="left:80.77%" data-at="+21d" data-took="5"></i><i class="ok" style="left:84.62%" data-at="+22d" data-took="5"></i><i class="ok" style="left:88.46%" data-at="+23d" data-took="5"></i><i class="ok" style="left:92.31%" data-at="+24d" data-took="5"></i><i class="no" style="left:96.15%" data-at="+25d" data-took="5"></i></div>
+        <p class="ends"><span>now</span><span>+26d</span></p></div>
+      <svg class="zoom" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path d="M92.31 0H96.15L100 10H0Z"/></svg>
+      <div class="step"><p>1 day</p>
+        <div class="track"><u style="left:81.25%;width:6.25%"></u><i class="ok" style="left:50.0%" data-at="+24d12h" data-took="4"></i><i class="ok" style="left:75.0%" data-at="+24d18h" data-took="4"></i><i class="no" style="left:87.5%" data-at="+24d21h" data-took="4"></i><i class="ok" style="left:81.25%" data-at="+24d19h30m" data-took="4"></i></div>
+        <p class="ends"><span>+24d</span><span>+25d</span></p></div>
+      <svg class="zoom" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path d="M81.25 0H87.5L100 10H0Z"/></svg>
+      <div class="step"><p>1 h 30 min</p>
+        <div class="track"><u style="left:62.5%;width:12.5%"></u><i class="no" style="left:100.0%" data-at="+24d21h2.1s" data-took="10"></i><i class="ok" style="left:50.0%" data-at="+24d20h15m1.1s" data-took="6"></i><i class="no" style="left:75.0%" data-at="+24d20h37m31.6s" data-took="4"></i><i class="ok" style="left:62.5%" data-at="+24d20h26m16.4s" data-took="4"></i></div>
+        <p class="ends"><span>+24d19h30m</span><span>+24d21h2.1s</span></p></div>
+      <svg class="zoom" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path d="M62.5 0H75.0L100 10H0Z"/></svg>
+      <div class="step"><p>11 min</p>
+        <div class="track"><u style="left:45.11%;width:1.78%"></u><i class="no" style="left:50.01%" data-at="+24d20h31m54.1s" data-took="3"></i><i class="ok" style="left:25.01%" data-at="+24d20h29m5.3s" data-took="3"></i><i class="ok" style="left:37.51%" data-at="+24d20h30m29.7s" data-took="3"></i><i class="ok" style="left:43.76%" data-at="+24d20h31m11.9s" data-took="3"></i><i class="no" style="left:46.89%" data-at="+24d20h31m33s" data-took="3"></i><i class="ok" style="left:45.33%" data-at="+24d20h31m22.5s" data-took="3"></i></div>
+        <p class="ends"><span>+24d20h26m16.4s</span><span>+24d20h37m31.6s</span></p></div>
+      <svg class="zoom" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path d="M45.11 0H46.89L100 10H0Z"/></svg>
+      <div class="step last"><p>12 s</p>
+        <div class="track"><u style="left:30.0%;width:23.33%"><span>begins here</span></u><b class="limit" style="left:22.07%"><span>2<sup>31</sup>&nbsp;ms</span></b><i class="no" style="left:56.67%" data-at="+24d20h31m27.8s" data-took="3"></i><i class="no" style="left:35.0%" data-at="+24d20h31m25.2s" data-took="3"></i><i class="ok" style="left:24.17%" data-at="+24d20h31m23.9s" data-took="3"></i><i class="ok" style="left:30.0%" data-at="+24d20h31m24.6s" data-took="3"></i><i class="ok" style="left:5.0%" data-at="+24d20h31m21.6s" data-took="3"></i><i class="no" style="left:52.5%" data-at="+24d20h31m27.3s" data-took="3"></i><i class="ok" style="left:5.0%" data-at="+24d20h31m21.6s" data-took="3"></i><i class="no" style="left:52.5%" data-at="+24d20h31m27.3s" data-took="3"></i></div>
+        <p class="ends"><span>+24d20h31m21s</span><span>+24d20h31m33s</span></p></div>
+      <svg class="zoom" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path d="M30.0 0H53.33L100 10H0Z"/></svg>
+      <!-- to here -->
+      </div>
+      <blockquote><p>The check begins to fail between <b>+24d20h31m24.6s</b> and <b>+24d20h31m27.4s</b>, in 3 of 3 tries</p></blockquote>
+      <p class="after">That is <a href="https://github.com/duongnq2798/later/blob/main/results/examples.txt">what it printed</a>.
+        <span id="often">In 33 rounds the stretch that it named was never wider than 2.84 s, and the median search took 4 min 26 s.</span>
+        <a href="https://github.com/duongnq2798/later/blob/main/docs/FINDINGS.md">Why HAProxy fails when it does</a></p>
+    </div>
+  </section>
+
+  <section class="figures" id="figures" aria-labelledby="days-head">
+    <div class="in">
+      <h2 id="days-head">Fifty days ahead, in minutes</h2>
+      <div class="beside"><p id="days-says">19 stock services got there and still did their work, on day 25 and on day 50.</p>
+        <p class="key"><span><u></u>days skipped</span><span><i class="ok"></i>did its work</span><span><i class="no"></i>fails</span></p></div>
+      <div class="bar"><button type="button" class="again" id="again" hidden>Play the days</button><p class="small" id="gone"></p></div>
       <div class="days" id="days"></div>
-    </section>
-    <section>
-      <h2 id="field-head"></h2>
-      <p>Would the checks notice if something went wrong? To find out, faults are planted for them, among them in a timer,
-        a clock, a disk or an answer. Each dot is one planted fault, and opens the log of its run at GitHub.</p>
-      <div>
-        <p class="dim says" id="field-says"></p>
+      <noscript><p>The charts need JavaScript. <a
+        href="https://github.com/duongnq2798/later/blob/main/results/README.md">The same figures as tables</a></p></noscript>
+
+      <h2 id="field-head">2,014 planted faults, all noticed</h2>
+      <div class="beside"><p>Would the checks notice if something went wrong? Faults are planted to find out: in a timer, a clock, a
+        disk, an answer. Each dot is one of them, and opens the log of its run at GitHub.</p></div>
+      <div class="told">
+        <p class="small says-dot" id="field-says" aria-live="polite"></p>
         <div class="field" id="field"></div>
       </div>
-      <details><summary id="kinds-head"></summary><div class="wide"><table id="kinds"></table></div></details>
-    </section>
-    <div class="two">
-      <section><h2 id="releases-head"></h2><div class="wide"><table id="releases"></table></div></section>
-      <section><h2>The newest runs behind these figures</h2><div class="wide"><table id="runs"></table></div></section>
+      <details><summary id="kinds-head">The kinds of fault as a table</summary><div class="wide" tabindex="0" role="region" aria-labelledby="kinds-head"><table id="kinds"></table></div></details>
+
+      <details><summary id="releases-head">The releases of virtax it was tested on</summary><div class="wide" tabindex="0" role="region" aria-labelledby="releases-head"><table id="releases"></table></div></details>
+      <details><summary id="runs-head">The newest runs, with their logs</summary><div class="wide" tabindex="0" role="region" aria-labelledby="runs-head"><table id="runs"></table></div></details>
+      <p class="small asof" id="asof"><a href="https://github.com/duongnq2798/later/tree/main/results">Every round, with its figures and its log</a></p>
     </div>
-  </div>
-  <noscript><p>The charts of what was measured need JavaScript. <a
-    href="https://github.com/duongnq2798/later/blob/main/results/README.md">The same figures as a table</a></p></noscript>
-  <div class="two">
-    <section>
-      <h2 id="try">Try it</h2>
-      <pre tabindex="0">git clone https://github.com/duongnq2798/later &amp;&amp; cd later
-./try            # on a server that has virtax
-./try --install  # on an empty Ubuntu 26.04</pre>
-      <p class="dim">It says what it will change, finds a real fault weeks ahead, and <code>./try undo</code> takes it back.</p>
-    </section>
-    <section>
-      <h2>Read on</h2>
-      <p><a href="https://github.com/duongnq2798/later#readme">The code, and how it works</a><br>
-        <a href="https://github.com/duongnq2798/later/blob/main/docs/ARCHITECTURE.md">Architecture</a><br>
-        <a href="https://github.com/duongnq2798/later/blob/main/docs/FINDINGS.md">What it found in HAProxy, FreeUnit and Vault</a><br>
-        <a href="https://github.com/duongnq2798/later/blob/main/results/README.md">What was proved, with every figure</a></p>
-    </section>
-  </div>
+  </section>
+
+  <section class="try" id="try" aria-labelledby="try-head">
+    <div class="in">
+      <h2 id="try-head">Try it on your own server</h2>
+      <p class="lead"><code>./try</code> says what it will change, then finds a real fault weeks ahead.</p>
+      <dl class="orders">
+        <div><dt>Get it</dt><dd><code>git clone https://github.com/duongnq2798/later &amp;&amp; cd later</code></dd></div>
+        <div><dt>On a server that has virtax</dt><dd><code>./try</code></dd></div>
+        <div><dt>On an empty Ubuntu 26.04</dt><dd><code>./try --install</code></dd></div>
+        <div><dt>Undo it</dt><dd><code>./try undo</code></dd></div>
+      </dl>
+      <p class="unseen" role="status" id="copied"></p>
+    </div>
+  </section>
 </main>
+
+<footer>
+  <div class="in">
+    <ul>
+      <li><a href="https://github.com/duongnq2798/later#readme">The code, and how it works</a></li>
+      <li><a href="https://github.com/duongnq2798/later/blob/main/docs/USER_GUIDE.md">User guide</a></li>
+      <li><a href="https://github.com/duongnq2798/later/blob/main/docs/ARCHITECTURE.md">Architecture</a></li>
+      <li><a href="https://github.com/duongnq2798/later/blob/main/docs/FINDINGS.md">What it found, and why</a></li>
+      <li><a href="https://github.com/duongnq2798/later/blob/main/results/README.md">What was proved, with every figure</a></li>
+    </ul>
+    <p class="small">Made for the virtax holiday hackathon, from 22 December 2026 on. This page sets no cookies. It reads its newest figures from GitHub.</p>
+  </div>
+</footer>
+<script src="clock.js"></script>
 <script src="figures.js"></script>
 </html>
